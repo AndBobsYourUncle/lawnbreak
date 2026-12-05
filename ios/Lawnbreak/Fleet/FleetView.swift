@@ -1,0 +1,72 @@
+import SwiftUI
+import LawnbreakKit
+
+/// Every controller at a glance, grouped by site, with bulk actions across any selection.
+struct FleetView: View {
+    @Environment(FleetStore.self) private var fleet
+    /// Opens one controller (switches to its Today screen).
+    let open: (String) -> Void
+    @State private var bulk = false
+    @State private var adding = false
+    // -debugFleetProgram Lawn opens that fleet program (screenshots)
+    @State private var path: [String] = []
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    FleetHero()
+                    if !fleet.found.isEmpty { FoundCard() }
+                    if !fleet.records.isEmpty { FleetProgramsSection() }
+                    if fleet.records.isEmpty {
+                        Card {
+                            HStack(spacing: 12) {
+                                SearchingMark()
+                                Text("Looking for Lawnbreak controllers on this network…")
+                            }
+                        }
+                    }
+                    ForEach(fleet.sites, id: \.name) { site in
+                        SectionTitle(text: site.name.isEmpty ? (fleet.sites.count == 1 ? "Controllers" : "No site") : site.name)
+                        VStack(spacing: 10) {
+                            ForEach(site.controllers, id: \.id) { c in
+                                Button { open(c.id) } label: { ControllerRow(controller: c) }
+                                    .buttonStyle(.plain)
+                                    .contextMenu {
+                                        Button("Stop watering", systemImage: "stop.fill") {
+                                            Task { _ = await fleet.run(.stop, on: [c.id]) }
+                                        }
+                                        Button("Rain delay 1 day", systemImage: "cloud.rain") {
+                                            Task { _ = await fleet.run(.rainDelay(days: 1), on: [c.id]) }
+                                        }
+                                    }
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.bottom, 24)
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle("Fleet")
+            .navigationDestination(for: String.self) { tag in FleetProgramView(tag: tag) }
+            .task {
+                if let t = UserDefaults.standard.string(forKey: "debugFleetProgram"), path.isEmpty {
+                    try? await Task.sleep(for: .seconds(2))
+                    path = [t]
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { adding = true } label: { Label("Add controller", systemImage: "plus") }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { bulk = true } label: { Label("Bulk actions", systemImage: "square.stack.3d.up.fill") }
+                        .disabled(fleet.records.isEmpty)
+                }
+            }
+            .sheet(isPresented: $bulk) { BulkSheet() }
+            .sheet(isPresented: $adding) { AddControllerSheet().presentationDetents([.medium, .large]) }
+        }
+    }
+}

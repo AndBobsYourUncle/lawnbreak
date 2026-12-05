@@ -1,0 +1,165 @@
+import SwiftUI
+import LawnbreakKit
+
+struct TodayView: View {
+    @Environment(ControllerStore.self) private var store
+    @State private var runZone: ModuleStatus.Zone?
+    @State private var renameZone: ModuleStatus.Zone?
+    @State private var newName = ""
+    @State private var kindZone: ModuleStatus.Zone?
+    @State private var showHidden = false
+    @State private var newKind = ""
+    @State private var editingNames = false
+    @State private var walkTest = false
+    @State private var showHistory = UserDefaults.standard.bool(forKey: "debugHistory")   // -debugHistory YES (screenshots)
+    @State private var noteZone: ModuleStatus.Zone?
+    @State private var flagZone: ModuleStatus.Zone?
+    @State private var flagNote = ""
+
+    /// The zone cards: hidden (unused) zones only when asked for, or while one is watering anyway (from the dial).
+    private func shownZones(_ s: ModuleStatus?) -> [ModuleStatus.Zone] {
+        guard let s else { return ZoneCard.placeholders }
+        return s.zones.filter { showHidden || !$0.isHidden || $0.active }
+    }
+
+    private var isStale: Bool {
+        switch store.link { case .offline, .searching: return true; default: return false }
+    }
+
+    // two across on a phone, more on an iPad or a Mac window
+    private let columns = [GridItem(.adaptive(minimum: 160), spacing: 12)]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    LinkStrip()   // always there, fixed height: only its words change, nothing moves
+                    if store.status == nil, case .offline = store.link {
+                        ConnectionBanner()   // can't connect and nothing to show: say why, big
+                    }
+                    if !(store.status == nil && store.noAccess) {   // not added: nothing to wait for
+                    HeroCard()
+                    // Before the first status: the same cards, greyed out (not stand-ins swapped for the real ones,
+                    // which briefly showed both and slid). Only their contents change when it arrives.
+                    let s = store.status
+                    let waiting = s == nil
+                    Group {
+                        RainDelayCard(days: s?.rain_delay_days ?? 0)
+                        if store.may("manager") || s?.dry != nil { KeepDryCard() }
+                        SectionTitle(text: "Zones", trailing: AnyView(
+                            Button("Edit zones") { editingNames = true }.font(.lbStrong).opacity(waiting ? 0 : 1)))
+                    }
+                    .redacted(reason: waiting ? .placeholder : [])
+                    .allowsHitTesting(!waiting)
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        ForEach(shownZones(s)) { z in
+                            // one view either way (an if/else would swap views, and that swap is what slid)
+                            ZoneCard(zone: z, run: s?.current?.zone == z.zone ? s?.current : nil)
+                                    .redacted(reason: waiting ? .placeholder : [])
+                                    .allowsHitTesting(!waiting)
+                                    .onTapGesture { if store.canAsk { runZone = z } }
+                                    .contextMenu {
+                                        Button("Water…", systemImage: "play.fill") { runZone = z }
+                                        Button("Rename…", systemImage: "pencil") { newName = z.name; renameZone = z }
+                                        Button(z.isHidden ? "Show this zone" : "Hide (not in use)", systemImage: z.isHidden ? "eye" : "eye.slash") {
+                                            Task { if let e = await store.setHidden([z.zone: !z.isHidden]) { store.errorMessage = e } }
+                                        }
+                                        Menu {
+                                            ZoneKindChoices(zones: s?.zones ?? [], selection: Binding(get: { z.kind ?? "" }, set: { k in
+                                                Task { if let e = await store.setKinds([z.zone: k]) { store.errorMessage = e } }
+                                            }), newKind: { newKind = ""; kindZone = z })
+                                        } label: {
+                                            Label("Waters: \(z.kind.map(ZoneKind.title) ?? "not set")", systemImage: "leaf")
+                                        }
+                                        if z.note != nil {
+                                            Button("See the problem", systemImage: "exclamationmark.triangle") { noteZone = z }
+                                        } else {
+                                            Button("Flag a problem…", systemImage: "exclamationmark.triangle") { flagNote = ""; flagZone = z }
+                                        }
+                                    }
+                        }
+                    }
+                    if let n = s?.zones.filter(\.isHidden).count, n > 0 {
+                        Button(showHidden ? "Hide the \(n) unused zone\(n == 1 ? "" : "s")" : "\(n) hidden zone\(n == 1 ? "" : "s") not in use · Show",
+                               action: { withAnimation { showHidden.toggle() } })
+                            .font(.lbCaption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                    }
+                    if !waiting {
+                        NavigationLink { HistoryView() } label: { HistoryCard() }
+                            .buttonStyle(.plain)
+                        Button { walkTest = true } label: {
+                            Card(padding: 14) {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "figure.walk").font(.title2).foregroundStyle(Theme.sproutText).frame(width: 34)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Walk test").font(.lbCardTitle)
+                                        Text("Run each zone briefly and check it works.").font(.lbCaption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!store.canCommand)
+                    }
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.bottom, 24)
+                .frame(maxWidth: 1000)                // fills an iPad held upright; a column on a wide Mac window
+                .frame(maxWidth: .infinity, alignment: .leading)   // under the title, which sits at the left
+                // last known state: shown, but visibly not live. Only the dimming animates, never the layout.
+                .animation(.easeInOut(duration: 0.3)) { $0.opacity(store.status != nil && isStale ? 0.55 : 1) }
+            }
+            .background(Color(.systemGroupedBackground))
+            .navigationTitle(store.name)
+            .toolbar { ControllerSwitcher() }
+            .refreshable { store.activate(); await store.refreshPrograms() }
+            .sheet(item: $runZone) { z in RunSheet(zone: z).presentationDetents([.height(420)]) }
+            .sheet(isPresented: $editingNames) { ZoneNamesSheet() }
+            .fullScreenCover(isPresented: $walkTest) { WalkTestView().environment(store) }
+            .navigationDestination(isPresented: $showHistory) { HistoryView() }
+            #if DEBUG
+            .task {
+                if UserDefaults.standard.bool(forKey: "debugWalk"), store.id.hasPrefix("sim-") {
+                    try? await Task.sleep(for: .seconds(3))
+                    walkTest = true
+                }
+            }
+            #endif
+            .sheet(item: $noteZone) { z in ZoneNoteSheet(zone: z).environment(store) }
+            .sheet(item: $flagZone) { z in
+                ProblemSheet(controllerID: store.id, zone: z, note: $flagNote) { text in
+                    flagZone = nil
+                    Task { if let e = await store.flag(zone: z.zone, text) { store.errorMessage = e } }
+                }
+            }
+            .alert("New kind", isPresented: Binding(get: { kindZone != nil }, set: { if !$0 { kindZone = nil } })) {
+                TextField("e.g. Veggie patch", text: $newKind)
+                Button("Save") {
+                    let k = String(newKind.trimmingCharacters(in: .whitespaces).prefix(24))
+                    if let z = kindZone, !k.isEmpty { Task { if let e = await store.setKinds([z.zone: k]) { store.errorMessage = e } } }
+                    kindZone = nil
+                }
+                Button("Cancel", role: .cancel) { kindZone = nil }
+            } message: {
+                if let z = kindZone { Text("What \(z.name) waters. Keep dry can then keep just these zones dry.") }
+            }
+            .alert("Rename zone", isPresented: Binding(get: { renameZone != nil }, set: { if !$0 { renameZone = nil } })) {
+                TextField("Name", text: $newName)
+                Button("Save") {
+                    if let z = renameZone { store.rename(zone: z.zone, to: newName.trimmingCharacters(in: .whitespaces)) }
+                    renameZone = nil
+                }
+                Button("Cancel", role: .cancel) { renameZone = nil }
+            } message: {
+                if let z = renameZone { Text("Zone \(z.zone). Leave it empty for the default name.") }
+            }
+            .alert("Couldn't do that",
+                   isPresented: Binding(get: { store.errorMessage != nil }, set: { if !$0 { store.errorMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(store.errorMessage ?? "") }
+        }
+    }
+}

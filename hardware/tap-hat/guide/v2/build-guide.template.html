@@ -1,0 +1,888 @@
+<title>Tap HAT v2 Assembly</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: one reading column of numbered steps; each step pairs instructions with a to-scale board view that highlights that step's parts. */
+:root {
+  --bg: #f2f4f1; --surface: #ffffff; --fg: #17201b; --muted: #5a675f; --line: #d3dbd4;
+  --mask: #276447; --mask-edge: #174230; --silk: #eef1ea; --pad: #c7cbd0; --hole: #1b2420;
+  --hot: #e07a2e; --hot-soft: rgba(224,122,46,.28); --done: #8fd0aa; --done-soft: rgba(143,208,170,.22);
+  --stop: #c2412f; --stop-soft: rgba(194,65,47,.12); --note: #eef5f0; --code-bg: #e8ede8;
+  --f-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --f-body: "Inter", -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1512; --surface: #161e1a; --fg: #e4ebe6; --muted: #95a49a; --line: #2a3630;
+  --mask: #1f553b; --mask-edge: #3b7a5a; --silk: #e8ece6; --pad: #b4b9bf; --hole: #0b100d;
+  --hot: #f0924a; --hot-soft: rgba(240,146,74,.3); --done: #7cc29a; --done-soft: rgba(124,194,154,.2);
+  --stop: #ef6b57; --stop-soft: rgba(239,107,87,.14); --note: #18251f; --code-bg: #1f2a24; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1512; --surface: #161e1a; --fg: #e4ebe6; --muted: #95a49a; --line: #2a3630;
+  --mask: #1f553b; --mask-edge: #3b7a5a; --silk: #e8ece6; --pad: #b4b9bf; --hole: #0b100d;
+  --hot: #f0924a; --hot-soft: rgba(240,146,74,.3); --done: #7cc29a; --done-soft: rgba(124,194,154,.2);
+  --stop: #ef6b57; --stop-soft: rgba(239,107,87,.14); --note: #18251f; --code-bg: #1f2a24; color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--f-body); }
+.wrap { max-width: 1080px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; display: grid; gap: 2.5rem; }
+h1, h2, h3 { font-family: var(--f-display); line-height: 1.15; text-wrap: balance; margin: 0 }
+h1 { font-size: clamp(2rem, 5vw, 3rem); letter-spacing: -.02em }
+h2 { font-size: 1.45rem; letter-spacing: -.01em }
+h3 { font-size: 1.05rem; margin-top: .4rem }
+p { margin: 0 } ul, ol { margin: 0; padding-left: 1.25rem; display: grid; gap: .35rem }
+.mono, .ref { font-family: var(--f-mono); font-size: .88em }
+.ref { font-weight: 600 }
+.lede { color: var(--muted); max-width: 62ch; font-size: 1.05rem }
+.eyebrow { font: 600 .74rem/1 var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted) }
+
+header.top { display: grid; gap: 1rem }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; color: var(--muted); font-size: .92rem }
+.progress { display: grid; gap: .5rem; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem }
+.progress-row { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; font-variant-numeric: tabular-nums }
+.bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden }
+.bar > i { display: block; height: 100%; width: 0; background: var(--hot); transition: width .3s }
+.toc { display: flex; flex-wrap: wrap; gap: .4rem }
+.toc a { font: 500 .82rem/1 var(--f-mono); color: var(--fg); text-decoration: none; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); display: inline-flex; gap: .4rem; align-items: center }
+.toc a.complete { border-color: var(--done); background: var(--done-soft) }
+.toc a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px }
+
+.step { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: 1.5rem 2rem; align-items: start; border-top: 1px solid var(--line); padding-top: 2rem; scroll-margin-top: 1rem }
+.step.wide { grid-template-columns: minmax(0, 1fr) }
+.step-body { display: grid; gap: 1rem; min-width: 0 }
+.step-head { display: grid; gap: .45rem }
+.step-head .num { font: 600 .8rem/1 var(--f-mono); color: var(--hot); letter-spacing: .08em }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem }
+.chip { font: 500 .74rem/1 var(--f-mono); padding: .35rem .5rem; border-radius: 5px; background: var(--code-bg); color: var(--fg) }
+.chip.top { background: var(--hot-soft) } .chip.bottom { background: var(--done-soft) }
+.callout { border-left: 3px solid var(--hot); background: var(--note); padding: .75rem 1rem; border-radius: 0 8px 8px 0; display: grid; gap: .35rem }
+.callout.stop { border-color: var(--stop); background: var(--stop-soft) }
+.callout b { font-family: var(--f-display) }
+.pass { color: var(--done); font-weight: 600 } .fail { color: var(--stop); font-weight: 600 }
+:root:not([data-theme="dark"]) .pass { color: #1e7a4a }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pass { color: var(--done) } }
+
+.parts { list-style: none; padding: 0; display: grid; gap: .35rem }
+.parts li { display: flex }
+.parts label { display: flex; align-items: center; gap: .65rem; width: 100%; padding: .5rem .65rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; min-width: 0; flex-wrap: wrap }
+.parts label:hover { border-color: var(--hot) }
+.parts input { width: 1.15rem; height: 1.15rem; accent-color: var(--hot); flex: none; margin: 0 }
+.parts .what { flex: 1 1 12rem; min-width: 0 }
+.parts .hint { color: var(--muted); font-size: .88rem }
+.parts input:checked ~ .what { opacity: .55; text-decoration: line-through; text-decoration-color: var(--muted) }
+.bands { flex: none; height: 18px; width: 64px }
+
+.boardbox { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 1rem); display: grid; gap: .5rem; min-width: 0 }
+.board { width: 100%; max-width: 100%; height: auto; display: block; background: transparent }
+.board-bar { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap }
+.legend { display: flex; flex-wrap: wrap; gap: .3rem .8rem; font-size: .78rem; color: var(--muted) }
+.legend i { display: inline-block; width: .8rem; height: .8rem; border-radius: 3px; vertical-align: -1px; margin-right: .3rem }
+button { font: 500 .82rem/1 var(--f-body); color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .45rem .7rem; cursor: pointer }
+button:hover { border-color: var(--hot) }
+button.danger { border-color: var(--stop); color: var(--stop) }
+
+table { border-collapse: collapse; width: 100%; font-size: .92rem }
+.tbl { overflow-x: auto }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top }
+th { font: 600 .74rem/1.2 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+td { font-variant-numeric: tabular-nums }
+.joints { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem }
+.joints figure { margin: 0; display: grid; gap: .35rem; text-align: center; font-size: .85rem }
+.joints svg { width: 100%; height: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px }
+.joints figcaption b { display: block; font-family: var(--f-display) }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem }
+a { color: var(--hot); text-underline-offset: 2px }
+.links { list-style: none; padding: 0; gap: .7rem }
+.links li { display: grid; gap: .1rem }
+.links a { font-weight: 600 }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; display: grid; gap: .6rem; min-width: 0 }
+footer { color: var(--muted); font-size: .88rem; border-top: 1px solid var(--line); padding-top: 1.5rem }
+
+/* board SVG classes */
+.b-mask { fill: var(--mask); stroke: var(--mask-edge); stroke-width: .3 }
+.b-silk { fill: none; stroke: var(--silk); stroke-width: .16; opacity: .55 }
+.b-silk-fill { fill: var(--silk); opacity: .55 }
+.b-text { fill: var(--silk); opacity: .7; font: 600 1.15px var(--f-mono) }
+.b-pad { fill: var(--pad) }
+.b-hole { fill: var(--hole) }
+.b-zone-hot { fill: var(--hot-soft); stroke: var(--hot); stroke-width: .35 }
+.b-zone-done { fill: var(--done-soft); stroke: none }
+.b-zone-stop { fill: none; stroke: var(--stop); stroke-width: .4; stroke-dasharray: .8 .5 }
+.b-zone-focus { fill: var(--hot-soft); stroke: var(--hot); stroke-width: .7 }
+.b-pad-hot { fill: var(--hot) }
+.b-label { font: 700 1.55px var(--f-mono); fill: #fff; paint-order: stroke; stroke: #000; stroke-width: .35; stroke-opacity: .55; text-anchor: middle; dominant-baseline: central; pointer-events: none }
+.b-mark { fill: none; stroke: #fff; stroke-width: .35 }
+.b-mark-label { font: 700 1.5px var(--f-mono); fill: #fff; paint-order: stroke; stroke: var(--stop); stroke-width: .45; dominant-baseline: central }
+.b-side { font: 700 1.6px var(--f-mono); fill: var(--muted) }
+.b-chip { fill: #1d1f22; stroke: #55595f; stroke-width: .15 }
+.b-chip-dot { fill: #e9ecef }
+.b-chip-text { font: 700 1.5px var(--f-mono); fill: #e9ecef; text-anchor: middle; dominant-baseline: central }
+.b-chip-ref { font: 600 1.1px var(--f-mono); fill: var(--hot); text-anchor: middle; dominant-baseline: central }
+.part-break { display: grid; gap: .5rem; border-top: 3px solid var(--hot); padding-top: 1.5rem }
+.sw { display: inline-block; width: .8rem; height: .8rem; border-radius: 2px; margin-right: .4rem; vertical-align: -1px; border: 1px solid var(--line) }
+.fig { margin: 0; display: grid; gap: .5rem; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: .9rem; min-width: 0 }
+.fig svg { width: 100%; height: auto; max-width: 100% }
+.fig figcaption { font-size: .9rem }
+.fig-housing { fill: #f4f1e8; stroke: #a9a08c; stroke-width: 1.2 }
+.fig-window { fill: #6b6656 }
+.fig-terminal { fill: #c9ced4; stroke: #8d949c; stroke-width: 1 }
+.fig-lance { fill: #aab1b9; stroke: #6f767e; stroke-width: .8 }
+.fig-arrow { stroke: var(--hot); stroke-width: 3 }
+.fig-arrowhead { fill: var(--hot) }
+.fig-leader { stroke: var(--muted); stroke-width: .8 }
+.fig-stubs path { stroke-width: 4; stroke-linecap: round }
+.fig-board { fill: var(--mask) }
+.fig-pinlab { font: 600 8px var(--f-mono); fill: var(--silk) }
+.fig-bracket { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3 }
+.fig-loops path { fill: none; stroke-width: 3.2; stroke-linecap: round }
+.fig-label { font: 500 9px var(--f-body); fill: var(--muted) }
+.fig-num { font: 700 9px var(--f-mono); fill: #6b6656 }
+.b-ghost { fill: none; stroke: var(--silk); stroke-width: .16; opacity: .18 }
+.b-landmark { font: 700 1.9px var(--f-mono); fill: var(--silk); opacity: .55; text-anchor: middle; dominant-baseline: central; pointer-events: none }
+.b-pin { font: 700 1.05px var(--f-mono); fill: #fff; paint-order: stroke; stroke: #000; stroke-width: .3; stroke-opacity: .7; dominant-baseline: central }
+.b-pin.key { fill: var(--hot); stroke-opacity: .9 }
+
+@media (max-width: 760px) {
+  .step { grid-template-columns: minmax(0, 1fr) }
+  .boardbox { position: static; order: -1 }
+  .joints { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+}
+@media (prefers-reduced-motion: reduce) { .bar > i { transition: none } }
+</style>
+
+<div class="wrap">
+<header class="top">
+  <span class="eyebrow">Rainbird tap HAT v2 · build guide</span>
+  <h1>Tap HAT v2 Assembly</h1>
+  <p class="lede">Every part goes in from the top and gets soldered on the bottom, except the 40-pin header, which goes in from the bottom. Work through the steps in order. The board view next to each step shows exactly where that step's parts go, drawn to scale from the real board file. Tick parts off as you go; this browser remembers your progress.</p>
+  <div class="meta"><span>16 resistors · 8 capacitors · 4 chips · 2 breakouts · 1 relay · 1 LED</span><span>About 2–3 hours, unhurried</span><span>Pi header at the top of every diagram</span></div>
+  <div class="progress">
+    <div class="progress-row"><strong id="prog-text">0 of 0 parts done</strong><span>
+      <button id="reset">Clear all ticks</button>
+      <button id="reset-yes" class="danger" hidden>Yes, clear them</button>
+    </span></div>
+    <div class="bar"><i id="prog-bar"></i></div>
+    <nav class="toc" id="toc" aria-label="Steps"></nav>
+  </div>
+</header>
+
+<!-- ================================================================== BEFORE -->
+<section class="step wide" id="before" data-title="Before you start">
+  <div class="step-body">
+    <div class="step-head"><span class="num">BEFORE YOU START</span><h2>Set up, and the one skill that matters</h2></div>
+    <div class="two">
+      <div class="card">
+        <h3>On the bench</h3>
+        <ul>
+          <li>Soldering iron with a clean, shiny tip, plus a damp sponge or brass wool</li>
+          <li>Solder, 0.6–0.8 mm. Leaded (63/37 or 60/40) is the most forgiving</li>
+          <li>Flux pen (Kester 951), solder wick, flush cutters</li>
+          <li>Rotating board holder (Velleman) and poster putty (Fun-Tak)</li>
+          <li>Multimeter, calipers, masking tape</li>
+          <li>Safety glasses: clipped leads fly. A fan to pull fumes away</li>
+          <li>Optional: isopropyl alcohol and an old toothbrush to clean flux off at the end</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Iron temperature</h3>
+        <div class="tbl"><table>
+          <tr><th>Solder</th><th>Set the iron to</th></tr>
+          <tr><td>Leaded (63/37, 60/40)</td><td>320–340 °C</td></tr>
+          <tr><td>Lead-free (SAC305 etc.)</td><td>350–370 °C</td></tr>
+        </table></div>
+        <p class="hint">If solder won't flow, clean and re-tin the tip before turning the heat up. Holding the iron on longer mostly cooks the board.</p>
+        <h3>Which side is which</h3>
+        <p>The <b>top</b> has the part outlines and the <span class="mono">PI SIDE</span> / <span class="mono">PORT SIDE</span> labels. The <b>bottom</b> says <span class="mono">RAINBIRD TAP HAT v2</span>.</p>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Making a good joint</h3>
+      <ol>
+        <li>Touch the iron so it presses on the <b>pad and the lead at the same time</b>. Count one second.</li>
+        <li>Feed solder into the joint on the side opposite the iron, not onto the iron itself.</li>
+        <li>Stop when the solder forms a small shiny cone around the lead, covering the whole pad. Pull the solder away, then the iron.</li>
+        <li>Don't move the part for a couple of seconds while it cools. The whole thing takes 2–4 seconds.</li>
+      </ol>
+      <div class="joints">
+        <figure><svg viewBox="0 0 60 44" role="img" aria-label="Good joint: a concave shiny cone">
+          <rect x="4" y="30" width="52" height="6" fill="var(--mask)"/><rect x="16" y="28" width="28" height="3" fill="var(--pad)"/>
+          <path d="M16 29 Q 27 27 28 6 L32 6 Q 33 27 44 29 Z" fill="#c9ced4" stroke="#8d949c" stroke-width=".6"/>
+          <rect x="28.6" y="2" width="2.8" height="40" fill="#9aa1a8"/></svg>
+          <figcaption><b>Good</b>Shiny cone, pad fully covered, lead outline visible</figcaption></figure>
+        <figure><svg viewBox="0 0 60 44" role="img" aria-label="Cold joint: a ball sitting on the lead">
+          <rect x="4" y="30" width="52" height="6" fill="var(--mask)"/><rect x="16" y="28" width="28" height="3" fill="var(--pad)"/>
+          <circle cx="30" cy="20" r="8.5" fill="#b9b9b2" stroke="#8d949c" stroke-width=".6"/>
+          <rect x="28.6" y="2" width="2.8" height="40" fill="#9aa1a8"/></svg>
+          <figcaption><b>Ball</b>Pad wasn't heated. Add flux, reheat pad and lead together</figcaption></figure>
+        <figure><svg viewBox="0 0 60 44" role="img" aria-label="Bridge: solder joining two neighbouring pins">
+          <rect x="2" y="30" width="56" height="6" fill="var(--mask)"/><rect x="8" y="28" width="18" height="3" fill="var(--pad)"/><rect x="34" y="28" width="18" height="3" fill="var(--pad)"/>
+          <path d="M8 29 Q 16 22 17 8 L19 8 Q 22 20 30 22 Q 38 20 41 8 L43 8 Q 44 22 52 29 Z" fill="#c9ced4" stroke="#8d949c" stroke-width=".6"/>
+          <rect x="16.6" y="2" width="2.6" height="40" fill="#9aa1a8"/><rect x="40.6" y="2" width="2.6" height="40" fill="#9aa1a8"/></svg>
+          <figcaption><b>Bridge</b>Joins two pins. Flux it and drag a clean iron through, or use wick</figcaption></figure>
+      </div>
+    </div>
+    <div class="two">
+      <div class="card">
+        <h3>Watch first (about 30 minutes)</h3>
+        <ul class="links">
+          <li><a href="https://learn.sparkfun.com/tutorials/how-to-solder-through-hole-soldering" target="_blank" rel="noopener">SparkFun: How to Solder, Through-Hole</a><span class="hint">Short video series with a written guide. Start here. Its first lesson is a header, like steps 5, 8, 9 and 11.</span></li>
+          <li><a href="https://www.digikey.com/es/maker/projects/another-teaching-moment-soldering/be3bd0a005bd4df9927609d4ff4a7ab6" target="_blank" rel="noopener">Digi-Key: Another Teaching Moment, soldering</a><span class="hint">Short. How to spot and fix bad joints.</span></li>
+          <li><a href="https://www.youtube.com/results?search_query=EEVblog+183+soldering+tutorial+part+2" target="_blank" rel="noopener">EEVblog #183: Soldering Tutorial Part 2</a><span class="hint">YouTube search. Long and chatty, with great close-ups of through-hole joints.</span></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Keep open while you work</h3>
+        <ul class="links">
+          <li><a href="https://learn.adafruit.com/adafruit-guide-excellent-soldering/common-problems" target="_blank" rel="noopener">Adafruit: Guide to Excellent Soldering, common problems</a><span class="hint">Close-up photos of good and bad joints to compare yours against.</span></li>
+          <li><a href="https://instructables.com/How-to-Fix-Solder-Bridges" target="_blank" rel="noopener">Instructables: How to Fix Solder Bridges</a><span class="hint">For when a blob joins two pins.</span></li>
+          <li><a href="https://www.lcsc.com/blog/complete-guide-solder-wick-desoldering-braid/" target="_blank" rel="noopener">LCSC: Guide to solder wick</a><span class="hint">Flux on the wick, press with the iron, wait. Don't scrub.</span></li>
+        </ul>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Practise on a spare board first (20 minutes)</h3>
+      <p>You have five boards and need one, and the Mouser order has ten of each resistor. Before the real build:</p>
+      <ul class="parts" data-group="practice">
+        <li data-id="pr-res"><span class="what">Solder 5–10 spare resistors onto a spare board, standing up like in step 3</span></li>
+        <li data-id="pr-hdr"><span class="what">Solder a short strip of header pins, then check every pin stands straight</span></li>
+        <li data-id="pr-wick"><span class="what">Take one resistor back out with wick, so you've practised undoing a mistake</span></li>
+        <li data-id="pr-compare"><span class="what">Compare your joints with the Adafruit photos. If they look like the good ones, you're ready</span></li>
+      </ul>
+    </div>
+    <div class="callout"><b>The rhythm for every batch</b>
+      <p>Insert the batch from the top. Hold it in (splay the legs of wire-leaded parts about 30°, or use tape, card or putty for parts with short pins). Flip the board in the holder. <b>Solder one pin of each part, check the part sits flat, then solder the rest.</b> Trim the leads just above the joint with the flush cutters.</p></div>
+  </div>
+</section>
+
+<!-- ================================================================== 1 -->
+<section class="step wide" id="s1" data-title="Check parts">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 1</span><h2>Check and sort the parts</h2>
+      <div class="chips"><span class="chip">No soldering</span><span class="chip">15 min</span></div></div>
+    <p>Lay everything out and sort it into labelled piles (an egg carton works well). The 1% resistors are blue with five colour bands that are hard to read, and some values differ by a single band. <b>Measure each resistor with the meter</b> before it goes in its pile.</p>
+    <ul class="parts" data-group="s1">
+      <li data-id="inv-res"><span class="what">16 resistors: 1k ×2, 10k ×3, 100k ×2, 470 ×2, 2.2k ×2, 330 ×1, 1M ×2, 47k ×2</span></li>
+      <li data-id="inv-cap"><span class="what">7 ceramic capacitors marked <span class="mono">104</span> (100 nF) and 1 electrolytic can, 10 µF</span></li>
+      <li data-id="inv-chips"><span class="what">Chips: 1 × LM393, 3 × 6N137, plus 4 eight-pin sockets</span></li>
+      <li data-id="inv-small"><span class="what">1N4148 diode (orange glass, black stripe), 2N3904 transistor (black, D-shaped), 3 mm red LED</span></li>
+      <li data-id="inv-power"><span class="what">RB-0505S power module (black block with a single row of pins), 2 blue trimmers marked <span class="mono">103</span></span></li>
+      <li data-id="inv-break"><span class="what">ADS1115 breakout (Adafruit 1085) and ISO1540 breakout (Adafruit 4903), each with header strips</span></li>
+      <li data-id="inv-conn"><span class="what">HK19F relay, 2×20 female header, 1×5 right-angle male header, white 5-pin XH header and a 5-pin XH lead</span></li>
+      <li data-id="inv-hdr"><span class="what">A straight male header strip: break off <b>one 3-pin piece</b> (THRESHOLD) and <b>one 2-pin piece</b> (TX), plus a <b>jumper cap</b>. Put the cap somewhere safe: it isn't fitted during the build</span></li>
+      <li data-id="inv-hw"><span class="what">4 × M2.5 11 mm standoffs with screws, and the bare boards</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 2 -->
+<section class="step wide" id="s2" data-title="Pre-checks">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 2</span><h2>Three checks before any soldering</h2>
+      <div class="chips"><span class="chip">Meter + calipers</span><span class="chip">10 min</span></div></div>
+    <ul class="parts" data-group="s2">
+      <li data-id="chk-relay"><span class="what"><b>Relay contacts.</b> Meter on continuity (beep). Look at the relay's pins: two sit apart from the other six, and those are the coil. Along one long side, the pin next to the coil pin is the <i>common</i>, then <i>normally closed</i>, then <i>normally open</i>. With no power on the relay, common ↔ the next pin should <b>beep</b>, and common ↔ the last pin should stay <b>silent</b>. Check both sides. Tell Claude if it's the other way round; nothing on the board changes, only the software.</span></li>
+      <li data-id="chk-adc"><span class="what"><b>ADS1115 pin count.</b> It should have 12 holes in two rows of 6. <b>If it has a single row of 10, stop</b> and tell Claude: that's the older version and won't fit this board.</span></li>
+      <li data-id="chk-rows"><span class="what"><b>Row spacing.</b> On both breakouts, measure from the left edge of a hole in one row to the left edge of the matching hole in the other row. It should be <b>12.7 mm</b> (half an inch). Anything within 0.2 mm is fine.</span></li>
+      <li data-id="chk-iso"><span class="what"><b>Bare board isolation.</b> On one bare board, check continuity between the middle pin hole of the white connector outline (bottom left, <span class="mono">TO CONTROLLER</span>) and any corner hole of the 40-pin header outline. It must be <b>silent</b>. This is the safety gap between the Pi and the 24 V side.</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 3 -->
+<section class="step" id="s3" data-title="Resistors" data-parts="R1 R2 R3 R4 R5 R6 R7 R10 R11 R12 R13 R14 R15 R16 R17 R18">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 3</span><h2>Resistors, standing upright</h2>
+      <div class="chips"><span class="chip top">Insert top, solder bottom</span><span class="chip">40 min</span></div></div>
+    <p>Each resistor stands on end. Its two holes are only 2.54 mm apart, and one of them has a circle printed around it.</p>
+    <ol>
+      <li>Hold the resistor upright. Bend the top lead over and straight down, so it runs tight alongside the body. Pliers or a fingertip both work.</li>
+      <li>Put the body over the <b>circled hole</b> and the bent lead into the other hole. Push down until the body touches the board.</li>
+      <li>Splay both leads underneath, solder, trim.</li>
+    </ol>
+    <p class="hint">Resistors work either way round. Do one value at a time. Hover or tap a row to find it on the board.</p>
+    <ul class="parts" data-group="s3">
+      <li data-ref="R13 R18" data-val="1k"></li>
+      <li data-ref="R14 R16 R17" data-val="10k"></li>
+      <li data-ref="R1 R2" data-val="100k"></li>
+      <li data-ref="R3 R4" data-val="470"></li>
+      <li data-ref="R5 R6" data-val="2.2k"></li>
+      <li data-ref="R7" data-val="330"></li>
+      <li data-ref="R10 R12" data-val="1M"></li>
+      <li data-ref="R11 R15" data-val="47k"></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 4 -->
+<section class="step" id="s4" data-title="Diode + LED" data-parts="D1 D2">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 4</span><h2>The diode and the LED</h2>
+      <div class="chips"><span class="chip top">Insert top, solder bottom</span><span class="chip">Direction matters</span></div></div>
+    <p>Both only work one way round.</p>
+    <div class="callout"><b>Diode: stripe down, into the square pad</b><p>Same standing style as the resistors. Stand the diode with its <b>black stripe at the bottom</b>, touching the board, over the circled <b>square</b> pad. Bend the top lead over into the round pad.</p></div>
+    <ul class="parts" data-group="s4">
+      <li data-ref="D1"><span class="what"><span class="ref">D1</span> 1N4148, stripe down on the square pad</span></li>
+      <li data-ref="D2"><span class="what"><span class="ref">D2</span> red LED, next to U5. The <b>short leg</b> (and the flat edge on the rim) goes in the <b>square pad</b>; the long leg in the round one. Match the flat side of the printed circle. Push it down until it sits about 2 mm above the board, so it can't wobble.</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 5 -->
+<section class="step" id="s5" data-title="Sockets" data-parts="U2 U3 U4 U5">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 5</span><h2>Chip sockets (empty)</h2>
+      <div class="chips"><span class="chip top">Insert top, solder bottom</span><span class="chip">Direction matters</span></div></div>
+    <p>Solder the four eight-pin sockets now, and leave the chips out until step 13. Each socket has a half-moon notch at one end. Match it to the notch in the printed outline. A white <b>dot</b> printed beside each socket also marks its pin 1 corner (on U2 and U3 the dot sits just inside the outline, where the socket covers it once fitted, so check it first).</p>
+    <div class="callout"><b>U5 faces the other way</b><p><span class="ref">U2</span>, <span class="ref">U3</span> and <span class="ref">U4</span> have their notch on the <b>left</b>. <span class="ref">U5</span> has its notch on the <b>right</b>. That's on purpose.</p></div>
+    <p>Sockets have short pins, so don't bend them. A strip of Scotch tape over each socket holds it flat while you flip the board (tested on the real build). Then <b>tack two opposite corner pins</b>. Check each socket sits flat; if one doesn't, press it down while you reheat a corner. Then solder the rest.</p>
+    <ul class="parts" data-group="s5">
+      <li data-ref="U2"><span class="what"><span class="ref">U2</span> socket, notch left</span></li>
+      <li data-ref="U3"><span class="what"><span class="ref">U3</span> socket, notch left</span></li>
+      <li data-ref="U4"><span class="what"><span class="ref">U4</span> socket, notch left</span></li>
+      <li data-ref="U5"><span class="what"><span class="ref">U5</span> socket, <b>notch right</b></span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 6 -->
+<section class="step" id="s6" data-title="Capacitors" data-parts="C2 C4 C5 C6 C7 C8 C9 C3">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 6</span><h2>Capacitors</h2>
+      <div class="chips"><span class="chip top">Insert top, solder bottom</span><span class="chip">C3 direction matters</span></div></div>
+    <p>The seven small ceramic capacitors marked <span class="mono">104</span> work either way round.</p>
+    <p class="hint">The parts list has KEMET <b>C322</b> capacitors, whose legs are 5 mm apart like the holes, so they drop straight in. If yours have legs only 2.54 mm apart (C320, the mistake in the first order), bend each leg into a small Z with pliers, mirror-image, until they line up.</p>
+    <div class="callout"><b>C3 has a plus and a minus</b><p>The 10 µF can has a <b>long leg (+)</b> and a stripe of minus signs down one side. The long leg goes into the <b>square pad</b>, and the stripe faces the round pad.</p></div>
+    <ul class="parts" data-group="s6">
+      <li data-ref="C2 C4 C5 C6 C7 C8 C9"><span class="what">100 nF ceramic ×7: <span class="ref">C2 C4 C5 C6 C7 C8 C9</span></span></li>
+      <li data-ref="C3"><span class="what"><span class="ref">C3</span> 10 µF, long leg in the square pad</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 7 -->
+<section class="step" id="s7" data-title="Q1, trimmers, power" data-parts="Q1 RV1 RV2 U1">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 7</span><h2>Transistor, trimmers and the power module</h2>
+      <div class="chips"><span class="chip top">Insert top, solder bottom</span><span class="chip">All direction-sensitive</span></div></div>
+    <ul class="parts" data-group="s7">
+      <li data-ref="Q1"><span class="what"><span class="ref">Q1</span> 2N3904. Match the D-shaped outline: <b>flat face toward the bottom edge</b> of the board. Spread the legs a little to fit the holes, and leave it standing about 3 mm above the board.</span></li>
+      <li data-ref="RV1 RV2"><span class="what"><span class="ref">RV1</span> <span class="ref">RV2</span> trimmers. The three legs make a triangle, so they only fit one way. Push them flat: on v2 the printed outline matches the real body (on v1 it didn't, and they had to lean). Don't adjust them yet.</span></li>
+      <li data-ref="U1"><span class="what"><span class="ref">U1</span> RB-0505S. Pin 1 is marked on the case with a dot or a line. It goes in the <b>square pad on the left</b>. Two positions in the row are empty; that's normal.</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 8 -->
+<section class="step" id="s8" data-title="Connectors + pins" data-parts="J1 J2 J4 JP1">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 8</span><h2>The port connectors and the two pin headers</h2>
+      <div class="chips"><span class="chip top">Insert top, solder bottom</span><span class="chip">Keep them square</span></div></div>
+    <ul class="parts" data-group="s8">
+      <li data-ref="J1"><span class="what"><span class="ref">J1</span> white 5-pin XH header (cable to the controller). The pins aren't centred in the plastic: one side of the header is deeper than the other. Line it up with the printed outline, which is deeper on the side toward the <b>bottom edge</b> of the board. Tape it down, tack an end pin, check it's flat, then the rest.</span></li>
+      <li data-ref="J2"><span class="what"><span class="ref">J2</span> 1×5 right-angle header (the LNK2 plugs on here). The plastic strip lies flat on the board and the long pins point <b>straight out past the bottom edge</b>. Tape it, tack one end pin, check the pins are level and straight, then the rest.</span></li>
+      <li data-ref="J4"><span class="what"><span class="ref">J4</span> 3-pin header, <span class="mono">THRESHOLD A GND B</span>, under the trimmers. <b>Short ends</b> go into the board, long pins point up. Tape it, tack the middle pin, check it stands straight, then the other two. You'll put the meter on these in step 17.</span></li>
+      <li data-ref="JP1"><span class="what"><span class="ref">JP1</span> 2-pin header, <span class="mono">TX</span>, between U5 and the ADS1115. Same as J4. <b>No cap on it</b>: the cap only goes on when the Pi talks to the controller with the LNK2 removed.</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 9 -->
+<section class="step" id="s9" data-title="Breakouts" data-parts="A1 A2" data-pinlabels="A1 A2">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 9</span><h2>The two breakout boards</h2>
+      <div class="chips"><span class="chip top">Both sides</span><span class="chip">30 min</span></div></div>
+    <p>Use the tap HAT itself as the jig, so the headers end up exactly where the holes are.</p>
+    <ol>
+      <li>Break the header strips to length: two of 6 pins for the ADS1115, two of 4 for the ISO1540.</li>
+      <li>Push the strips into the HAT from the top, <b>long pins down</b> through the HAT.</li>
+      <li>Lower each breakout onto the short pins, its chip facing up, the right way round (below).</li>
+      <li>Solder every pin on top of the breakout first. Then flip the HAT and solder the same pins underneath. Trim the long ends.</li>
+    </ol>
+    <ul class="parts" data-group="s9">
+      <li data-ref="A1"><span class="what"><span class="ref">A1</span> ADS1115. The pin labelled <span class="mono">VIN</span> (or <span class="mono">VDD</span>) goes on the <b>square pad, top right</b>. The row printed <span class="mono">A+ A3 A2 A1 A0 A−</span> faces the bottom edge. Seen from your seat, the breakout's own text reads upside down. That's correct.</span></li>
+      <li data-ref="A2"><span class="what"><span class="ref">A2</span> ISO1540. Its two columns are both printed <span class="mono">VCC SCL SDA GND</span>, without 1 or 2. What matters: <b><span class="mono">VCC</span> is at the top of both columns</b>, the end nearest the 40-pin header. Turned the wrong way, VCC ends up at the bottom.</span></li>
+    </ul>
+    <div class="callout stop"><b>Read the label at each square pad before soldering</b><p>The pin names on the diagram are what's printed on the breakouts. The square pad must be <span class="mono">VIN</span> on the ADS1115 and <span class="mono">VCC</span> on the ISO1540 (that board prints just VCC, with no 1 or 2). If you see <span class="mono">GND</span> or <span class="mono">A+</span> there, the board is turned round. The ISO1540 matters most: turned round, it puts power on its ground pins.</p></div>
+  </div>
+</section>
+
+<!-- ================================================================== 10 -->
+<section class="step" id="s10" data-title="Relay" data-parts="K1">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 10</span><h2>The relay</h2>
+      <div class="chips"><span class="chip top">Insert top, solder bottom</span></div></div>
+    <p>The pin spacing is uneven, so it only fits one way. Push it flat, put putty on top, flip, tack two diagonal corner pins, check it's flat, then solder the rest.</p>
+    <ul class="parts" data-group="s10"><li data-ref="K1"><span class="what"><span class="ref">K1</span> HK19F relay</span></li></ul>
+  </div>
+</section>
+
+<!-- ================================================================== 11 -->
+<section class="step" id="s11" data-title="40-pin header" data-parts="J3">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 11</span><h2>The 40-pin header, on the bottom</h2>
+      <div class="chips"><span class="chip bottom">Insert bottom, solder top</span><span class="chip">Last part</span></div></div>
+    <p>This is the only part on the bottom, and the alignment matters. Use the Pi itself to hold it square.</p>
+    <ol>
+      <li>Fit the four standoffs to the HAT's corner holes, on the bottom side.</li>
+      <li>With the Pi <b>unplugged</b>, push the female header onto the Pi's 40 pins.</li>
+      <li>Lower the HAT onto the header's pins, bottom side down, so the standoffs rest on the Pi.</li>
+      <li>From the top, solder two opposite corner pins. Lift the HAT off and check the header sits flat against the board.</li>
+      <li>Solder the other 38 pins from the top. Keep the iron clear of the parts nearby.</li>
+    </ol>
+    <ul class="parts" data-group="s11"><li data-ref="J3"><span class="what"><span class="ref">J3</span> 2×20 female header on the bottom, soldered from the top</span></li></ul>
+  </div>
+</section>
+
+<!-- ================================================================== 12 -->
+<section class="step" id="s12" data-title="Inspect + meter" data-parts="" data-marks="iso" data-mirror="1">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 12</span><h2>Inspect, then meter checks</h2>
+      <div class="chips"><span class="chip">No chips, no Pi</span><span class="chip">15 min</span></div></div>
+    <p>Look at every joint under good light, with a magnifier or your phone's camera zoomed in. Compare them with the <a href="https://learn.adafruit.com/adafruit-guide-excellent-soldering/common-problems" target="_blank" rel="noopener">Adafruit common-problems photos</a>. Reheat anything that looks like a ball, and clear any bridge. Make sure every lead on the bottom is trimmed short. Optionally scrub the flux off with isopropyl and a toothbrush.</p>
+    <p>Then the meter checks: HAT <b>off the Pi</b>, chips <b>out</b>, meter on <b>Ω</b>. Most probe points are <span class="ref">U1</span>'s own pins, because its row has a power pin from each side. Its five joints form <b>a pair, a gap, then a trio</b>, which works whichever side you're looking at:</p>
+    <div class="tbl"><table>
+      <tr><th>Pin</th><th>Where</th><th>What</th></tr>
+      <tr><td>1</td><td>Pair, outer end (square pad)</td><td>Pi 5 V</td></tr>
+      <tr><td>2</td><td>Pair, next to the gap</td><td>Pi ground</td></tr>
+      <tr><td>4</td><td>Trio, next to the gap</td><td>Not connected: don't probe this one</td></tr>
+      <tr><td>5</td><td><b>Trio, middle</b></td><td>Port ground</td></tr>
+      <tr><td>6</td><td>Trio, far end</td><td>Port 5 V</td></tr>
+    </table></div>
+    <div class="callout"><b>Turn it over like a page in a book</b><p>Most checks are on the bottom. Flip the board left-to-right so the <b>40-pin header stays along the top edge</b>. The diagram opens on that bottom view: the relay is now on the <b>right</b>, the breakouts on the left, and U1's pin 1 (square pad) is the <b>right</b> end of its row. The header pins (1 and 6) and JP1 are on the top, so use "View from top" for those.</p></div>
+    <ul class="parts" data-group="s12">
+      <li data-id="m-iso"><span class="what"><b>1. Isolation</b> (bottom): <span class="mono">U1</span> pin 2 ↔ pin 5. The Pi's ground and the 24 V side's ground must not touch.<br><span class="pass">Pass: OL</span> (may look like "0L", with no digits). <span class="fail">Fail: any number</span>, even megohms.</span></li>
+      <li data-id="m-iso5"><span class="what"><b>2. Isolation, 5 V</b> (bottom): <span class="mono">U1</span> pin 1 ↔ pin 6.<br><span class="pass">Pass: OL.</span> <span class="fail">Fail: any number.</span></span></li>
+      <li data-id="m-5v"><span class="what"><b>3. Pi 5 V</b> (bottom): <span class="mono">U1</span> pin 1 ↔ pin 2.<br><span class="pass">Pass: anything over about 100 Ω</span> (kΩ, MΩ or OL; it often climbs while you hold the probes). <span class="fail">Fail: under about 10 Ω, or it beeps.</span></span></li>
+      <li data-id="m-3v3"><span class="what"><b>4. Pi 3.3 V</b> (top): header pin 1 ↔ header pin 6. Pin 1 is the square joint at the left end of the <b>inner</b> row (near Q1). Pin 6 is the third joint from the left in the <b>outer</b> row, the one along the board edge (2, 4, 6).<br><span class="pass">Pass: anything over about 100 Ω</span> (the first build read 166 kΩ). <span class="fail">Fail: under about 10 Ω, or it beeps.</span></span></li>
+      <li data-id="m-p5v"><span class="what"><b>5. Port 5 V</b> (bottom): <span class="mono">U1</span> pin 6 ↔ pin 5.<br><span class="pass">Pass: about 4 kΩ</span> (anything from 2 to 6 kΩ: the two trimmers and two divider resistors in parallel; the first build read 3.1 kΩ). <span class="fail">Fail: under about 10 Ω.</span> Much higher than 6 kΩ isn't dangerous, but tell Claude: a trimmer or resistor may not be connected.</span></li>
+      <li data-id="m-jp1"><span class="what"><b>6. TX open</b> (top): no cap on <span class="mono">JP1</span>, then probe its two pins.<br><span class="pass">Pass: OL.</span> <span class="fail">Fail: any number, or a beep</span> (a solder bridge between the two pins underneath; clear it with wick).</span></li>
+      <li data-id="m-jgnd"><span class="what"><b>7. Cable ground</b> (bottom): <span class="mono">J1</span> middle pin ↔ <span class="mono">U1</span> pin 5.<br><span class="pass">Pass: beeps, under about 1 Ω.</span> <span class="fail">Fail: OL or a high number</span> (a joint on J1 or U1 isn't connected; reheat it).</span></li>
+    </ul>
+    <div class="callout stop"><b>If any check fails</b><p>Don't power it. Look for a solder bridge or an unconnected joint on that path, or send Claude a photo of both sides. Values in the pass range don't need to match exactly.</p></div>
+  </div>
+</section>
+
+<!-- ================================================================== 13 -->
+<section class="step" id="s13" data-title="Chips" data-parts="U2 U3 U4 U5" data-chips="1" data-chipbodies="U2 U3 U4 U5">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 13</span><h2>Put the chips in</h2>
+      <div class="chips"><span class="chip">No soldering</span><span class="chip">Direction matters</span></div></div>
+    <p>New chips have legs that splay slightly outward. Hold the chip on its side on the table and roll it gently so each row of legs bends to straight down. Then each chip drops straight into its socket.</p>
+    <p>The sockets don't care which way round they are, but the chips do. Pin 1 is marked by a <b>small dot</b> in one corner, or a notch at one end. Line it up with the printed dot by the socket. If you can't find either, hold the chip so its <b>text reads the right way up</b>: pin 1 is then bottom-left. The diagram shows each chip as it should sit, with the dot and the text drawn on.</p>
+    <p>Press each one down evenly and check no leg has folded under.</p>
+    <ul class="parts" data-group="s13">
+      <li data-ref="U2"><span class="what"><span class="ref">U2</span> LM393: dot <b>bottom-left</b>, text the right way up</span></li>
+      <li data-ref="U3"><span class="what"><span class="ref">U3</span> 6N137: dot <b>bottom-left</b>, text the right way up</span></li>
+      <li data-ref="U4"><span class="what"><span class="ref">U4</span> 6N137: dot <b>bottom-left</b>, text the right way up</span></li>
+      <li data-ref="U5"><span class="what"><span class="ref">U5</span> 6N137: dot <b>top-right</b>, text <b>upside down</b> (rotated on purpose)</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 14 -->
+<section class="step" id="s14" data-title="First power-up" data-parts="" data-marks="power" data-pinlabels="A1">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 14</span><h2>First power-up, on the Pi only</h2>
+      <div class="chips"><span class="chip">Controller NOT connected</span><span class="chip">LNK2 NOT plugged in</span></div></div>
+    <ol>
+      <li>Fit the HAT onto the Pi's 40 pins and screw the standoffs down, with the Pi's power cable <b>unplugged</b> while you do it.</li>
+      <li>Plug in the Pi's power. That powers the HAT too. If anything smells hot or smokes, pull the plug straight away.</li>
+      <li>After 30 seconds, touch the power module <span class="ref">U1</span>. Warm is fine; too hot to keep a finger on is not.</li>
+      <li>Meter on DC volts, using two pins you can reach from the top: the ADS1115's <span class="mono">VIN</span> pin (red probe, its top-right pin) to its <span class="mono">GND</span> pin (black probe, right next to it). Expect about <b>5 V</b> (4.7–5.5). That's the isolated port-side supply.</li>
+      <li>The red LED <span class="ref">D2</span> should be <b>off</b>: the relay is released, which is the LNK2-powered state.</li>
+      <li>Tell Claude the HAT is on. Claude checks the ADC answers on I2C, reads its mid-rail voltage (about 2.5 V), and clicks the relay. The LED lights each time the relay pulls in.</li>
+    </ol>
+    <ul class="parts" data-group="s14">
+      <li data-id="p-warm"><span class="what">Pi boots, nothing hot</span></li>
+      <li data-id="p-5v"><span class="what">About 5 V on the port side</span></li>
+      <li data-id="p-claude"><span class="what">Claude's checks pass (ADC found, relay clicks, LED lights with each click)</span></li>
+    </ul>
+    <p class="hint">Connecting to the controller and the LNK2 comes next, step by step with Claude watching the readings.</p>
+  </div>
+</section>
+
+<div class="part-break"><span class="eyebrow">Part 2</span><h2>Connect to the controller</h2><p class="lede">The board is built. Now it goes between the controller and the LNK2, one careful step at a time. Nothing here needs soldering.</p></div>
+
+<!-- ================================================================== 15 -->
+<section class="step" id="s15" data-title="Make the cable" data-parts="J1" data-pinlabels="J1">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 15</span><h2>Make the controller cable</h2>
+      <div class="chips"><span class="chip">XH kit</span><span class="chip">20 min</span></div></div>
+    <p>A <b>reversed</b> cable: the wire in slot 1 at one end goes to slot 5 at the other. That's because the controller's pocket only takes the plug one way, and that way is upside down compared with J1 (found on the first build, when a straight cable put the data pins backwards). <b>Both ends use the same part.</b></p>
+<p>One end plugs onto the controller's 5-pin header, the other onto the HAT's J1. Colours make the checks easy:</p>
+    <div class="callout"><b>First, find slot 1 on each housing</b><p>J1 only accepts the plug one way round, so it can show you which slot is number 1. Push an <b>empty</b> housing onto J1. The slot sitting over J1's <b>pin 1</b> is slot 1. Pin 1 is the left-hand pin, on the square pad. The board prints <span class="mono">1</span> next to it and <span class="mono">1 = RED</span> above. Put a <b>Sharpie dot</b> on the housing next to that slot, then pull it off and do the same with the second housing. Red goes in the dotted slot at the PI end. Orange goes in the dotted slot at the CTRL end.</p></div>
+    <div class="tbl"><table>
+      <tr><th>Signal</th><th>PI end slot</th><th>CTRL end slot</th><th>Colour</th></tr>
+      <tr><td>24 VAC (pin 1)</td><td>1 (dotted)</td><td>5</td><td><span class="sw" style="background:#d33"></span>red</td></tr>
+      <tr><td>Data, controller → module (pin 2)</td><td>2</td><td>4</td><td><span class="sw" style="background:#e8c21c"></span>yellow</td></tr>
+      <tr><td>Common (pin 3)</td><td>3</td><td>3</td><td><span class="sw" style="background:#222"></span>black</td></tr>
+      <tr><td>Data, module → controller (pin 4)</td><td>4</td><td>2</td><td><span class="sw" style="background:#2e9e43"></span>green</td></tr>
+      <tr><td>24 VAC (pin 5)</td><td>5</td><td>1 (dotted)</td><td><span class="sw" style="background:#f07b16"></span>orange</td></tr>
+    </table></div>
+    <div class="two">
+      <figure class="fig">
+        <svg viewBox="0 0 280 128" role="img" aria-label="Side view: a terminal being pushed into the back of a housing, its springy lance on the same side as the housing's window">
+          <rect x="20" y="52" width="130" height="50" rx="4" class="fig-housing"/>
+          <rect x="62" y="52" width="22" height="9" class="fig-window"/>
+          <rect x="104" y="71" width="104" height="13" rx="2" class="fig-terminal"/>
+          <path d="M112 71 L134 60 L136 64 L116 73 Z" class="fig-lance"/>
+          <rect x="208" y="73.5" width="52" height="8" fill="#d33"/>
+          <path d="M250 40 L192 40" class="fig-arrow"/>
+          <polygon points="182,40 194,34 194,46" class="fig-arrowhead"/>
+          <text x="73" y="44" class="fig-label" text-anchor="middle">window</text>
+          <text x="160" y="58" class="fig-label">lance</text>
+          <path d="M158 56 L138 62" class="fig-leader"/>
+          <text x="220" y="28" class="fig-label" text-anchor="middle">push in from the back</text>
+          <text x="85" y="118" class="fig-label" text-anchor="middle">front: plugs onto the header</text>
+        </svg>
+        <figcaption>Side view of one slot. The terminal's springy <b>lance</b> faces the side of the housing with the little <b>windows</b>. Push it in from the back until it clicks into the window, then tug gently: it shouldn't come out.</figcaption>
+      </figure>
+      <figure class="fig">
+        <svg viewBox="0 0 280 110" role="img" aria-label="The reversed cable laid flat: the CTRL plug on the left and the PI plug on the right, both pointing outward with their labels up, and the five wires running straight across in the same order">
+          <rect x="12" y="20" width="34" height="74" rx="3" class="fig-housing"/>
+          <rect x="234" y="20" width="34" height="74" rx="3" class="fig-housing"/>
+          <text x="29" y="62" class="fig-num" text-anchor="middle" transform="rotate(-90 29 57)">CTRL</text>
+          <text x="251" y="62" class="fig-num" text-anchor="middle" transform="rotate(90 251 57)">PI</text>
+          <g class="fig-stubs">
+            <path d="M46 30 H234" stroke="#d33"/><path d="M46 43.5 H234" stroke="#e8c21c"/><path d="M46 57 H234" stroke="#3a3a3a"/><path d="M46 70.5 H234" stroke="#2e9e43"/><path d="M46 84 H234" stroke="#f07b16"/>
+          </g>
+          <text x="6" y="14" class="fig-label">to controller ←</text>
+          <text x="274" y="14" class="fig-label" text-anchor="end">→ to J1</text>
+          <text x="140" y="106" class="fig-label" text-anchor="middle">both labels face up, plugs point away from each other, wires straight</text>
+        </svg>
+        <figcaption><b>The easy way to build it reversed.</b> Lay both plugs flat with the <b>same face up</b> (write PI and CTRL on that face), pointing away from each other. Run the five wires <b>straight across</b> in the same order: red, yellow, black, green, orange from top to bottom at both ends. Laid out like this, the cable is automatically reversed.</figcaption>
+      </figure>
+    </div>
+    <figure class="fig">
+      <svg viewBox="0 0 300 150" role="img" aria-label="Top view of the finished plug on J1: from left to right, red on pin 1 (AC), yellow on pin 2 (TX), black on pin 3 (common), green on pin 4 (RX), orange on pin 5 (AC)">
+        <rect x="0" y="0" width="300" height="128" class="fig-board"/>
+        <text x="150" y="142" class="fig-label" text-anchor="middle">board edge (TO CONTROLLER)</text><text x="292" y="14" class="fig-label" text-anchor="end">↑ 40-pin header this way</text>
+        <rect x="45" y="52" width="210" height="44" rx="4" class="fig-housing"/>
+        <g>
+          <circle cx="75" cy="74" r="9" fill="#d33"/><circle cx="112.5" cy="74" r="9" fill="#e8c21c"/><circle cx="150" cy="74" r="9" fill="#2a2a2a"/><circle cx="187.5" cy="74" r="9" fill="#2e9e43"/><circle cx="225" cy="74" r="9" fill="#f07b16"/>
+        </g>
+        <g class="fig-pinlab" text-anchor="middle">
+          <text x="75" y="30">1 AC</text><text x="112.5" y="30">2 TX</text><text x="150" y="30">3 COM</text><text x="187.5" y="30">4 RX</text><text x="225" y="30">5 AC</text>
+          <text x="75" y="44">red</text><text x="112.5" y="44">yellow</text><text x="150" y="44">black</text><text x="187.5" y="44">green</text><text x="225" y="44">orange</text>
+        </g>
+        <text x="75" y="114" class="fig-pinlab" text-anchor="middle">▲ pin 1, square pad</text>
+      </svg>
+      <figcaption><b>The finished cable plugged onto J1, seen from above.</b> The plug only fits one way. Once it's on, the colours run <b>red, yellow, black, green, orange</b> from left to right, with red on pin 1 (the square pad). If the PI end shows orange first, you've got the ends mixed up: that's the CTRL end. Step 16's readings confirm the whole cable is right.</figcaption>
+    </figure>
+    <ul class="parts" data-group="s15">
+      <li data-id="c-dot"><span class="what">Both housings: tried on J1 and dotted next to slot 1 (the slot over J1's square-pad pin). Mark one PI and one CTRL</span></li>
+      <li data-id="c-a"><span class="what">PI end: red in the dotted slot, then yellow, black, green, orange</span></li>
+      <li data-id="c-b"><span class="what">CTRL end: built reversed, using the flat layout. Orange ends up in its dotted slot</span></li>
+      <li data-id="c-j1"><span class="what">J1 test: the PI end on J1 reads red, yellow, black, green, orange from left to right. As a test, the CTRL end on J1 reads the reverse (orange first)</span></li>
+      <li data-id="c-meter"><span class="what">Meter on continuity: each colour beeps from A to B at the <b>same</b> position. If a probe won't fit the front opening, push a clipped resistor lead in and probe that</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 16 -->
+<section class="step" id="s16" data-title="Connect + measure" data-parts="J1" data-pinlabels="J1">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 16</span><h2>Connect the controller, without the LNK2</h2>
+      <div class="chips"><span class="chip">Controller power off to connect</span><span class="chip">Claude reads the pins</span></div></div>
+    <p>The first time the board touches the controller. The LNK2 stays out, so the only thing connected is the HAT, which can only listen.</p>
+    <ol>
+      <li><b>Turn the controller off.</b> Unplug its transformer from the wall. If it's an outdoor model wired into the mains, switch it off at the breaker and don't open the wiring compartment. It keeps its watering programs without power.</li>
+      <li><b>Take the LNK2 out</b> of its pocket on the back of the controller's front panel. Pull it straight out and set it aside.</li>
+      <li><b>Plug the CTRL end onto the controller's 5-pin header</b> in that pocket. It only fits one way.</li><li><b>Alignment check</b> (controller still unplugged): meter on Ω, red ↔ orange through the windows of the free PI end. A few ohms (4.3 Ω on the first build) means the plug sits on all five pins. OL means it's shifted, so reseat it.</li>
+      <li><b>Plug the PI end onto the HAT's J1</b> ("TO CONTROLLER"). It also only fits one way. Leave J2 empty.</li>
+      <li>Put the Pi and HAT somewhere they can sit next to the controller (the Pi runs on WiFi). Make sure no bare metal on the board touches anything.</li>
+      <li><b>Turn the controller back on</b> and tell Claude. Claude reads all five pins through the ADC.</li>
+    </ol>
+    <div class="tbl"><table>
+      <tr><th>Reading</th><th>Expect</th><th>If not</th></tr>
+      <tr><td>AC, pins 1 ↔ 5</td><td><span class="pass">24–30 Vrms</span> (first build: 29.4; pin 1 about 32 V and pin 5 about 3 V against common)</td><td><span class="fail">About 0</span>: the cable isn't seated, or the controller is off</td></tr>
+      <tr><td>Pin 4</td><td><span class="pass">About 3.2 V</span> (the controller's pull-up)</td><td rowspan="2"><span class="fail">Pin 2 ≈ 3.2 V and pin 4 ≈ 0 V</span>: the cable is straight-through, not reversed. Rebuild the CTRL end reversed (the first build hit exactly this)</td></tr>
+      <tr><td>Pin 2</td><td><span class="pass">About 0 V</span> (nothing to drive with the LNK2 out)</td></tr>
+    </table></div>
+    <p class="hint">A swapped cable is harmless here: both data pins only feed 100 kΩ inputs on the HAT, and the AC and common pins land in the same places either way round.</p>
+    <ul class="parts" data-group="s16">
+      <li data-id="k-off"><span class="what">Controller off, LNK2 out</span></li>
+      <li data-id="k-cable"><span class="what">Cable on the controller header and on J1</span></li>
+      <li data-id="k-read"><span class="what">Controller on, and Claude's readings match the table</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 17 -->
+<section class="step" id="s17" data-title="Set thresholds" data-parts="RV1 RV2 J4" data-marks="thresh">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 17</span><h2>Set the two listening thresholds</h2>
+      <div class="chips"><span class="chip">Controller on, LNK2 still out</span><span class="chip">Small screwdriver</span><span class="chip">5 min</span></div></div>
+    <p>Each listening channel compares its data pin against a threshold voltage set by a trimmer. Anything above the threshold counts as high, anything below as low. Set each one halfway between the two levels its pin swings between. You can work with the board live: the port side is low voltage and isolated.</p>
+    <p>Meter on <b>DC volts</b>. Everything is on the <span class="mono">THRESHOLD</span> pins under the trimmers: <b>black probe on GND</b> (the middle pin), red probe on <span class="mono">A</span> or <span class="mono">B</span>. A small clip on the GND pin frees a hand for the screwdriver.</p>
+    <div class="tbl"><table>
+      <tr><th>Trimmer</th><th>Red probe on</th><th>Turn until</th><th>Why</th></tr>
+      <tr><td><span class="ref">RV1</span>, channel A (pin 2, yellow)</td><td><span class="mono">THRESHOLD A</span> (left pin)</td><td><span class="pass">about 0.55 V</span></td><td>Pin 2 sits at 0 V, or 1.1 V when the LNK2's input LED is lit</td></tr>
+      <tr><td><span class="ref">RV2</span>, channel B (pin 4, green)</td><td><span class="mono">THRESHOLD B</span> (right pin)</td><td><span class="pass">about 1.6 V</span></td><td>Pin 4 sits at 3.27 V (the controller's pull-up), or near 0 when pulled low</td></tr>
+    </table></div>
+    <p class="hint">Turn slowly: one full turn covers 0–5 V. Within ±0.1 V is plenty. Claude fine-tunes later from real traffic if needed.</p>
+    <ul class="parts" data-group="s17">
+      <li data-id="t-rv1"><span class="what"><span class="ref">RV1</span> set: THRESHOLD A reads about 0.55 V</span></li>
+      <li data-id="t-rv2"><span class="what"><span class="ref">RV2</span> set: THRESHOLD B reads about 1.6 V</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 18 -->
+<section class="step" id="s18" data-title="Fit the LNK2" data-parts="J2" data-pinlabels="J2">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 18</span><h2>Fit the LNK2 to the HAT</h2>
+      <div class="chips"><span class="chip">Button down</span><span class="chip">JP1 cap off</span></div></div>
+    <p>J2 is a plain row of five pins, so the LNK2 could slide on upside down. That swaps its data pins and it wouldn't work (it does no harm). The right way was found on the first build: <b>button facing down</b>, toward the board, as printed next to J2.</p>
+    <ol>
+      <li><b>Turn the controller off</b> (unplug it) before touching anything.</li>
+      <li>Check <span class="ref">JP1</span> has <b>no cap</b>. With the LNK2 fitted, the Pi must not be able to transmit.</li>
+      <li>Slide the LNK2 onto <span class="ref">J2</span> with its <b>button facing down</b>. Rest it on the table or a blob of putty, so it isn't hanging off the pins.</li>
+      <li>Turn the controller on and tell Claude. The LNK2 blinks as it boots, Claude sees its handshake, and the Rain Bird app still works.</li>
+    </ol>
+    <div class="callout"><b>The relay keeps the LNK2 powered by default</b><p>With GPIO17 low (the Pi's normal state), the relay is released and the LNK2 gets its 24 VAC as usual. When Claude switches the LNK2 off to capture a fresh handshake, the red LED lights.</p></div>
+    <div class="callout stop"><b>The TX cap is for later, and only with the LNK2 out</b><p>When the Pi talks to the controller itself, the LNK2 comes off J2 first, and only then does the cap go on JP1. Two talkers on the same line garble each other.</p></div>
+    <ul class="parts" data-group="s18">
+      <li data-id="l-cap"><span class="what">No cap on JP1</span></li>
+      <li data-id="l-fit"><span class="what">LNK2 on J2, button down, supported</span></li>
+      <li data-id="l-app"><span class="what">LNK2 still works in the Rain Bird app</span></li>
+    </ul>
+  </div>
+</section>
+
+<footer>
+  <p><b>If something goes wrong.</b> A bridge: flux it, then drag a clean iron tip away from the joint, or press wick on it with the iron. A part in backwards: put flux on every joint and clear each one with wick until the part lifts out, or cut it out and fit a spare (the Mouser order has spares of every chip and resistor). A pad that lifts off the board: stop and send Claude a photo.</p>
+</footer>
+</div>
+
+<script>
+const BOARD = __BOARD__;
+const FP = Object.fromEntries(BOARD.fps.map(f => [f.ref, f]));
+const KEY = "taphat-build-v2";
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { state = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+
+/* ---------- resistor bands (5-band, 1% metal film) ---------- */
+const COL = ["#111", "#7a4a1f", "#d22b2b", "#f07b16", "#f2d21b", "#2e9e43", "#2c63d1", "#8a3fc4", "#8b8b8b", "#f4f4f4"];
+const BANDS = { "1k": [1,0,0,1], "10k": [1,0,0,2], "100k": [1,0,0,3], "1M": [1,0,0,4], "470": [4,7,0,0], "47k": [4,7,0,2], "2.2k": [2,2,0,1], "330": [3,3,0,0] };
+const NAMES = ["black","brown","red","orange","yellow","green","blue","violet","grey","white"];
+function bandsSVG(v) {
+  const b = BANDS[v]; if (!b) return "";
+  let s = `<svg class="bands" viewBox="0 0 64 18" role="img" aria-label="${b.map(i => NAMES[i]).join(", ")}, brown"><line x1="0" y1="9" x2="64" y2="9" stroke="#9aa1a8" stroke-width="1.5"/><rect x="10" y="2" width="44" height="14" rx="5" fill="#86b8dc"/>`;
+  [...b, 1].forEach((c, i) => { const x = i < 4 ? 15 + i * 6 : 45; s += `<rect x="${x}" y="2" width="3.4" height="14" fill="${COL[c]}"/>`; });
+  return s + "</svg>";
+}
+
+/* ---------- board renderer ---------- */
+const NS = "http://www.w3.org/2000/svg";
+function arcD(a, m, b, X) {
+  const [ax, ay] = [X(a[0]), a[1]], [mx, my] = [X(m[0]), m[1]], [bx, by] = [X(b[0]), b[1]];
+  const d = 2 * (ax * (my - by) + mx * (by - ay) + bx * (ay - my));
+  if (Math.abs(d) < 1e-9) return `M${ax} ${ay}L${bx} ${by}`;
+  const ux = ((ax*ax+ay*ay)*(my-by)+(mx*mx+my*my)*(by-ay)+(bx*bx+by*by)*(ay-my))/d;
+  const uy = ((ax*ax+ay*ay)*(bx-mx)+(mx*mx+my*my)*(ax-bx)+(bx*bx+by*by)*(mx-ax))/d;
+  const r = Math.hypot(ax - ux, ay - uy);
+  const cross = (mx - ax) * (by - my) - (my - ay) * (bx - mx);
+  const side = (p, q) => Math.sign((bx - ax) * (q - ay) - (by - ay) * (p - ax));
+  const large = side(ux, uy) === side(mx, my) ? 1 : 0;
+  return `M${ax} ${ay}A${r} ${r} 0 ${large} ${cross > 0 ? 1 : 0} ${bx} ${by}`;
+}
+function shapeEl(s, X, cls) {
+  let el;
+  if (s.t === "l") { el = document.createElementNS(NS, "path"); el.setAttribute("d", `M${X(s.a[0])} ${s.a[1]}L${X(s.b[0])} ${s.b[1]}`); }
+  else if (s.t === "r") { el = document.createElementNS(NS, "rect"); const x0 = Math.min(X(s.a[0]), X(s.b[0])), y0 = Math.min(s.a[1], s.b[1]);
+    el.setAttribute("x", x0); el.setAttribute("y", y0); el.setAttribute("width", Math.abs(s.b[0] - s.a[0])); el.setAttribute("height", Math.abs(s.b[1] - s.a[1])); }
+  else if (s.t === "c") { el = document.createElementNS(NS, "circle"); el.setAttribute("cx", X(s.c[0])); el.setAttribute("cy", s.c[1]); el.setAttribute("r", s.r); }
+  else if (s.t === "a") { el = document.createElementNS(NS, "path"); el.setAttribute("d", arcD(s.a, s.m, s.b, X)); }
+  else if (s.t === "p") { el = document.createElementNS(NS, "path"); el.setAttribute("d", s.pts.map(poly => "M" + poly.map(p => `${X(p[0])} ${p[1]}`).join("L") + "Z").join("")); if (s.f) cls = "b-silk-fill"; }
+  if (el) el.setAttribute("class", cls);
+  return el;
+}
+function padEl(p, X, mirror, cls) {
+  let el;
+  if (p.s === "c" || (p.s === "o" && Math.abs(p.sx - p.sy) < .01)) {
+    el = document.createElementNS(NS, "circle"); el.setAttribute("cx", X(p.p[0])); el.setAttribute("cy", p.p[1]); el.setAttribute("r", Math.max(p.sx, p.sy) / 2);
+  } else {
+    el = document.createElementNS(NS, "rect");
+    el.setAttribute("x", X(p.p[0]) - p.sx / 2); el.setAttribute("y", p.p[1] - p.sy / 2); el.setAttribute("width", p.sx); el.setAttribute("height", p.sy);
+    const rx = p.s === "o" ? Math.min(p.sx, p.sy) / 2 : p.s === "rr" ? Math.min(p.sx, p.sy) * .25 : 0;
+    if (rx) el.setAttribute("rx", rx);
+    if (p.rot) el.setAttribute("transform", `rotate(${mirror ? p.rot : -p.rot} ${X(p.p[0])} ${p.p[1]})`);
+  }
+  el.setAttribute("class", cls);
+  return el;
+}
+const LANDMARKS = { J4: "THRESH", JP1: "TX", D2: "LED", K1: "RELAY", U1: "U1 power", A1: "ADS1115", A2: "ISO1540", J1: "J1 cable", J2: "J2 LNK2", J3: "40-pin header", U2: "U2", U3: "U3", U4: "U4", U5: "U5" };
+const MARKS = {
+  iso: [["U1", "1", "1", "up"], ["U1", "2", "2", "up"], ["U1", "5", "5", "up"], ["U1", "6", "6", "up"], ["J3", "1", "hdr 1", "down"], ["J3", "6", "hdr 6", "up"], ["J1", "3", "J1 mid", "up"], ["JP1", "1", "JP1"]],
+  power: [["A1", "VIN", "red", "up"], ["A1", "GND", "black", "up"]],
+  thresh: [["J4", "1", "A", "up"], ["J4", "2", "GND", "down"], ["J4", "3", "B", "up"]],
+};
+function renderBoard(svg, o) {
+  const M = 3, W = BOARD.w, H = BOARD.h, mirror = !!o.mirror, X = x => mirror ? W - x : x;
+  svg.innerHTML = "";
+  svg.setAttribute("viewBox", `${-M} ${-M} ${W + 2 * M} ${H + 2 * M + 3}`);
+  const g = (cls) => { const e = document.createElementNS(NS, "g"); if (cls) e.setAttribute("class", cls); svg.appendChild(e); return e; };
+  const base = g();
+  const outline = document.createElementNS(NS, "rect");
+  outline.setAttribute("x", 0); outline.setAttribute("y", 0); outline.setAttribute("width", W); outline.setAttribute("height", H); outline.setAttribute("rx", 3);
+  outline.setAttribute("class", "b-mask"); base.appendChild(outline);
+  const zones = g(), silk = g(), pads = g(), labels = g();
+  const side = mirror ? "B" : "F";
+  for (const t of BOARD.text) {
+    if (t.side !== side) continue;
+    const e = document.createElementNS(NS, "text"); e.setAttribute("x", X(t.p[0])); e.setAttribute("y", t.p[1]);
+    e.setAttribute("class", "b-text"); e.setAttribute("text-anchor", "middle"); e.setAttribute("dominant-baseline", "central"); e.textContent = t.s; silk.appendChild(e);
+  }
+  for (const f of BOARD.fps) {
+    const st = o.focus && o.focus.has(f.ref) ? "focus" : o.hot.has(f.ref) ? "hot" : o.stop && o.stop.has(f.ref) ? "stop" : o.done.has(f.ref) ? "done" : "";
+    const onSide = f.side === side || f.ref.startsWith("H");
+    if (st) {
+      const [a, b] = f.bb, r = document.createElementNS(NS, "rect"), x0 = Math.min(X(a[0]), X(b[0]));
+      r.setAttribute("x", x0 - .3); r.setAttribute("y", a[1] - .3); r.setAttribute("width", Math.abs(b[0] - a[0]) + .6); r.setAttribute("height", b[1] - a[1] + .6);
+      r.setAttribute("rx", .8); r.setAttribute("class", "b-zone-" + st); zones.appendChild(r);
+    }
+    if (onSide) for (const s of f.silk) { const e = shapeEl(s, X, "b-silk"); if (e) silk.appendChild(e); }
+    else if (mirror) for (const s of f.silk) { const e = shapeEl(s, X, "b-ghost"); if (e) silk.appendChild(e); }
+    if (mirror && LANDMARKS[f.ref] && !st) {
+      const [a, b] = f.bb, e = document.createElementNS(NS, "text");
+      e.setAttribute("x", X((a[0] + b[0]) / 2)); e.setAttribute("y", (a[1] + b[1]) / 2); e.setAttribute("class", "b-landmark"); e.textContent = LANDMARKS[f.ref]; silk.appendChild(e);
+    }
+    for (const p of f.pads) {
+      if (p.smd && f.side !== side) continue;
+      pads.appendChild(padEl(p, X, mirror, (st === "hot" || st === "focus") ? "b-pad-hot" : "b-pad"));
+      if (!p.smd && p.d) { const h = document.createElementNS(NS, "circle"); h.setAttribute("cx", X(p.p[0])); h.setAttribute("cy", p.p[1]); h.setAttribute("r", p.d / 2); h.setAttribute("class", "b-hole"); pads.appendChild(h); }
+    }
+    if ((st === "hot" || st === "focus" || st === "stop") && !f.ref.startsWith("H")) {
+      const [a, b] = f.bb, e = document.createElementNS(NS, "text");
+      e.setAttribute("x", X((a[0] + b[0]) / 2)); e.setAttribute("y", (a[1] + b[1]) / 2); e.setAttribute("class", "b-label"); e.textContent = f.ref; labels.appendChild(e);
+    }
+  }
+  // chips drawn as they should sit: body, pin-1 dot, and the printed text the right way round
+  for (const ref of (mirror ? [] : (o.chipbodies || []))) {
+    const f = FP[ref]; if (!f) continue;
+    const P = n => f.pads.find(q => q.n === n).p;
+    const p1 = P("1"), p4 = P("4"), p5 = P("5");
+    const ux = (p4[0] - p1[0]) / 7.62, uy = (p4[1] - p1[1]) / 7.62;        // along the pin-1..4 row
+    const cx = (p1[0] + p4[0] + p5[0] + P("8")[0]) / 4, cy = (p1[1] + p4[1] + p5[1] + P("8")[1]) / 4;
+    const ang = Math.atan2(uy, ux) * 180 / Math.PI;
+    const g2 = document.createElementNS(NS, "g"); g2.setAttribute("transform", `rotate(${ang} ${cx} ${cy})`);
+    const body = document.createElementNS(NS, "rect");
+    body.setAttribute("x", cx - 5.1); body.setAttribute("y", cy - 3.1); body.setAttribute("width", 10.2); body.setAttribute("height", 6.2); body.setAttribute("rx", .5);
+    body.setAttribute("class", "b-chip"); g2.appendChild(body);
+    const dot = document.createElementNS(NS, "circle"); dot.setAttribute("cx", cx - 3.9); dot.setAttribute("cy", cy + 1.9); dot.setAttribute("r", .6); dot.setAttribute("class", "b-chip-dot"); g2.appendChild(dot);
+    const tx = document.createElementNS(NS, "text"); tx.setAttribute("x", cx); tx.setAttribute("y", cy - .4); tx.setAttribute("class", "b-chip-text"); tx.textContent = f.val; g2.appendChild(tx);
+    const tr = document.createElementNS(NS, "text"); tr.setAttribute("x", cx); tr.setAttribute("y", cy + 1.5); tr.setAttribute("class", "b-chip-ref"); tr.textContent = ref; g2.appendChild(tr);
+    labels.appendChild(g2);
+  }
+  const PIN_NAME = { AP: "A+", AN: "A−" };
+  const PORT_PIN = { "1": "1 AC", "2": "2 TX", "3": "3 COM", "4": "4 RX", "5": "5 AC" };
+  for (const ref of (o.pinlabels || [])) {
+    const f = FP[ref]; if (!f) continue;
+    const cx = (f.bb[0][0] + f.bb[1][0]) / 2, cy = (f.bb[0][1] + f.bb[1][1]) / 2;
+    const ys = f.pads.map(q => q.p[1]), oneRow = Math.max(...ys) - Math.min(...ys) < .5;
+    const port = ref === "J1" || ref === "J2";
+    for (const p of f.pads) {
+      const dx = p.p[0] - cx, dy = p.p[1] - cy, t = document.createElementNS(NS, "text");
+      const key = p.n === "VIN" || p.n === "VCC1" || (port && p.n === "1");
+      t.setAttribute("class", "b-pin" + (key ? " key" : ""));
+      t.textContent = port ? PORT_PIN[p.n] : (PIN_NAME[p.n] || p.n);
+      if (oneRow) {                                 // single row of pins: stack labels above, rotated to fit
+        t.setAttribute("x", X(p.p[0])); t.setAttribute("y", p.p[1] - 1.6); t.setAttribute("text-anchor", "start");
+        t.setAttribute("transform", `rotate(-90 ${X(p.p[0])} ${p.p[1] - 1.6})`);
+      } else if (Math.abs(dy) >= Math.abs(dx)) {          // row above/below centre: label outside the row
+        t.setAttribute("x", X(p.p[0])); t.setAttribute("y", p.p[1] + (dy < 0 ? -1.55 : 1.55)); t.setAttribute("text-anchor", "middle");
+      } else {                                     // column left/right of centre: label outside the column
+        const out = (dx < 0) !== mirror;
+        t.setAttribute("x", X(p.p[0]) + (out ? -1.15 : 1.15)); t.setAttribute("y", p.p[1]); t.setAttribute("text-anchor", out ? "end" : "start");
+      }
+      labels.appendChild(t);
+    }
+  }
+  for (const [ref, num, lab, pos] of (MARKS[o.marks] || [])) {
+    const f = FP[ref]; const p = f && f.pads.find(q => q.n === num); if (!p) continue;
+    const c = document.createElementNS(NS, "circle"); c.setAttribute("cx", X(p.p[0])); c.setAttribute("cy", p.p[1]); c.setAttribute("r", 1.3); c.setAttribute("class", "b-mark"); labels.appendChild(c);
+    const t = document.createElementNS(NS, "text"); const right = X(p.p[0]) < W - 12;
+    if (pos === "up" || pos === "down") {
+      t.setAttribute("x", X(p.p[0])); t.setAttribute("y", p.p[1] + (pos === "up" ? -2.3 : 2.3)); t.setAttribute("text-anchor", "middle");
+    } else {
+      t.setAttribute("x", X(p.p[0]) + (right ? 1.8 : -1.8)); t.setAttribute("y", p.p[1]); t.setAttribute("text-anchor", right ? "start" : "end");
+    }
+    t.setAttribute("class", "b-mark-label"); t.textContent = lab; labels.appendChild(t);
+  }
+  const cap = document.createElementNS(NS, "text"); cap.setAttribute("x", W / 2); cap.setAttribute("y", H + 2.6); cap.setAttribute("text-anchor", "middle"); cap.setAttribute("class", "b-side");
+  cap.textContent = mirror ? "BOTTOM SIDE (seen from below, flipped left to right)" : "TOP SIDE"; svg.appendChild(cap);
+}
+
+/* ---------- steps ---------- */
+const steps = [...document.querySelectorAll("section.step")];
+const doneBefore = new Set();
+const boards = [];
+steps.forEach(sec => {
+  const parts = (sec.dataset.parts || "").split(/\s+/).filter(Boolean);
+  const hot = new Set(parts), done = new Set(doneBefore), stop = new Set((sec.dataset.stop || "").split(/\s+/).filter(Boolean));
+  if (sec.dataset.parts !== undefined) {
+    const box = document.createElement("div"); box.className = "boardbox";
+    box.innerHTML = `<div class="board-bar"><div class="legend">${parts.length ? '<span><i style="background:var(--hot)"></i>this step</span>' : ""}<span><i style="background:var(--done)"></i>already fitted</span>${stop.size ? '<span><i style="border:1.5px dashed var(--stop)"></i>leave alone</span>' : ""}</div><button type="button" aria-pressed="false">View from bottom</button></div>`;
+    const svg = document.createElementNS(NS, "svg"); svg.setAttribute("class", "board"); svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", `Board diagram for ${sec.dataset.title}: ${parts.join(", ") || "probe points"} highlighted`);
+    box.appendChild(svg); sec.appendChild(box);
+    const o = { hot, done: sec.dataset.chips ? new Set([...doneBefore].filter(r => !hot.has(r))) : done, stop, mirror: sec.dataset.mirror === "1", focus: null, marks: sec.dataset.marks, chipbodies: (sec.dataset.chipbodies || "").split(/\s+/).filter(Boolean), pinlabels: (sec.dataset.pinlabels || "").split(/\s+/).filter(Boolean) };
+    const btn = box.querySelector("button");
+    if (o.mirror) { btn.setAttribute("aria-pressed", "true"); btn.textContent = "View from top"; }
+    btn.addEventListener("click", () => { o.mirror = !o.mirror; btn.setAttribute("aria-pressed", o.mirror); btn.textContent = o.mirror ? "View from top" : "View from bottom"; renderBoard(svg, o); });
+    renderBoard(svg, o);
+    boards.push({ sec, svg, o });
+    sec.querySelectorAll("[data-ref]").forEach(li => {
+      const refs = new Set(li.dataset.ref.split(/\s+/));
+      const on = () => { o.focus = refs; renderBoard(svg, o); }, off = () => { o.focus = null; renderBoard(svg, o); };
+      li.addEventListener("mouseenter", on); li.addEventListener("mouseleave", off);
+      li.addEventListener("focusin", on); li.addEventListener("focusout", off);
+    });
+  }
+  parts.forEach(p => doneBefore.add(p));
+});
+
+/* ---------- checklist rows ---------- */
+document.querySelectorAll(".parts li").forEach(li => {
+  const group = li.closest(".parts").dataset.group;
+  const id = `${group}-${li.dataset.id || li.dataset.ref.replace(/\s+/g, "_")}`;
+  let what = li.querySelector(".what");
+  if (!what && li.dataset.val) {
+    const refs = li.dataset.ref.split(/\s+/);
+    what = document.createElement("span"); what.className = "what";
+    what.innerHTML = `<b class="mono">${li.dataset.val === "470" || li.dataset.val === "330" ? li.dataset.val + " Ω" : li.dataset.val}</b> ×${refs.length} &nbsp;<span class="ref">${refs.join(" ")}</span><br><span class="hint">${BANDS[li.dataset.val].map(i => NAMES[i]).join(" · ")} · brown</span>`;
+  }
+  const label = document.createElement("label");
+  const cb = document.createElement("input"); cb.type = "checkbox"; cb.id = "cb-" + id; cb.checked = !!state[id];
+  cb.addEventListener("change", () => { state[id] = cb.checked; save(); updateProgress(); });
+  label.appendChild(cb);
+  if (what) { what.remove(); label.appendChild(what); }
+  if (li.dataset.val) label.insertAdjacentHTML("beforeend", bandsSVG(li.dataset.val));
+  li.innerHTML = ""; li.appendChild(label);
+});
+
+/* ---------- progress + nav ---------- */
+const toc = document.getElementById("toc");
+steps.forEach((sec, i) => {
+  const a = document.createElement("a"); a.href = "#" + sec.id; a.dataset.for = sec.id;
+  a.innerHTML = `<span>${sec.id === "before" ? "0" : sec.id.slice(1)}</span>${sec.dataset.title}`; toc.appendChild(a);
+});
+function updateProgress() {
+  const all = [...document.querySelectorAll(".parts input")];
+  const n = all.filter(c => c.checked).length;
+  document.getElementById("prog-text").textContent = `${n} of ${all.length} items done`;
+  document.getElementById("prog-bar").style.width = (all.length ? 100 * n / all.length : 0) + "%";
+  steps.forEach(sec => {
+    const cbs = [...sec.querySelectorAll(".parts input")];
+    const a = toc.querySelector(`[data-for="${sec.id}"]`);
+    if (a) a.classList.toggle("complete", cbs.length > 0 && cbs.every(c => c.checked));
+  });
+}
+const rb = document.getElementById("reset"), ry = document.getElementById("reset-yes");
+rb.addEventListener("click", () => { ry.hidden = !ry.hidden; rb.textContent = ry.hidden ? "Clear all ticks" : "Keep them"; });
+ry.addEventListener("click", () => { state = {}; save(); document.querySelectorAll(".parts input").forEach(c => c.checked = false); ry.hidden = true; rb.textContent = "Clear all ticks"; updateProgress(); });
+updateProgress();
+</script>

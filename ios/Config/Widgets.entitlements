@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Reads HomeSnapshot (LawnbreakKit/HomeSnapshot.swift), which the app writes for the widgets and Siri -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.com.lawnbreak.app</string>
+	</array>
+	<!-- This phone's key (DeviceKey), to sign the widgets' own status requests -->
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)com.lawnbreak.shared</string>
+	</array>
+</dict>
+</plist>

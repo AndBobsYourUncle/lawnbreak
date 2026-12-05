@@ -1,0 +1,23 @@
+# OS / editor
+.DS_Store
+# Python
+__pycache__/
+*.pyc
+# KiCad local state and backups
+*.kicad_prl
+*-backups/
+*.lck
+fp-info-cache
+# Built binaries (built on the Pi)
+tools/tap/tap_edges
+tools/tap/mtx
+relay/node_modules/
+relay/data/
+relay/.wrangler/
+
+# Swift package build output
+.build/
+.swiftpm/
+# Freerouting files (made by build.sh)
+*.dsn
+*.ses

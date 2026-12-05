@@ -1,0 +1,1531 @@
+// Host tests for the portable core: framing, T(), Manchester encode/decode, and the controller + API
+// against the simulated ME3.   make test
+#include <functional>
+#include <cstdio>
+#include <thread>
+
+#include "../core/api.hpp"
+#include "../core/auth.hpp"
+#include "../core/seal.hpp"
+#include "../core/crypto.hpp"
+#include "../core/tunnel.hpp"
+#include "../core/json.hpp"
+#include "../core/mqtt.hpp"
+extern "C" {
+#include "../third_party/micro-ecc/uECC.h"
+}
+#include <random>
+#include "../core/controller.hpp"
+#include "../core/manchester.hpp"
+#include "../core/proto.hpp"
+#include "sim_link.hpp"
+
+using namespace rb;
+
+static int fails = 0, checks = 0;
+#define CHECK(cond, what)                                              \
+  do {                                                                 \
+    checks++;                                                          \
+    if (!(cond)) { fails++; printf("FAIL %s  (%s:%d)\n", what, __FILE__, __LINE__); } \
+  } while (0)
+
+static bool wait_for(const std::function<bool()>& f, int ms = 3000) {
+  for (int i = 0; i < ms / 10; i++) {
+    if (f()) return true;
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  return f();
+}
+
+
+// A phone, for access tests: a P-256 key, and signed requests exactly as the iOS app makes them.
+static int test_rng(uint8_t* dest, unsigned size) {
+  static std::random_device rd;
+  for (unsigned i = 0; i < size; i++) dest[i] = uint8_t(rd());
+  return 1;
+}
+struct Phone {
+  uint8_t priv[32], pub[64];
+  Phone() { uECC_set_rng(test_rng); uECC_make_key(pub, priv, uECC_secp256r1()); }
+  std::string key() const { return rb::to_hex(std::string(reinterpret_cast<const char*>(pub), 64)); }
+  std::string id() const { return key().substr(0, 16); }
+  std::map<std::string, std::string> sign(const std::string& m, const std::string& path, const std::string& body, int64_t t) const {
+    std::string ts = std::to_string(t);
+    std::string h = rb::sha256(m + "\n" + path + "\n" + ts + "\n" + rb::to_hex(rb::sha256(body)));
+    uint8_t sig[64];
+    uECC_sign(priv, reinterpret_cast<const uint8_t*>(h.data()), 32, sig, uECC_secp256r1());
+    return {{"x-lb-key", id()}, {"x-lb-time", ts}, {"x-lb-sig", rb::to_hex(std::string(reinterpret_cast<const char*>(sig), 64))}};
+  }
+};
+
+// Reference values from tools/tap/rbproto.py and the live session of 2026-11-25.
+static void test_proto() {
+  CHECK(hex(build_uart({0x02})) == "1C 01 00 02 65 1D", "uart frame 02");
+  CHECK(hex(build_uart({0x4B, 0x00, 0x0B, 0x01})) == "1C 04 00 4B 00 0B 01 25 1D", "uart frame 4B");
+  CHECK(hex(build_uart({0x1C, 0x1B, 0x1D})) == "1C 03 00 1B 01 1B 02 1B 03 6D 1D", "uart escaping");
+  CHECK(hex(build_tm2({0x06, 0xDE, 0xAD, 0xBE, 0xEF})) == "F5 F5 1C 05 06 DE AD BE EF 43 1D", "tm2 frame");
+  CHECK(T(0x0B4C6064u) == 0x8C0C9869u, "T(A) matches the controller's live answer");
+  CHECK(T(0x72D1501Au) == 0x2A03444Au, "T(B) matches what the controller accepted");
+  UartReader rd;
+  Bytes p;
+  bool ok = false, got = false;
+  for (uint8_t b : build_uart({0x1C, 0x1B, 0x1D})) got = rd.feed(b, p, ok) || got;
+  CHECK(got && ok && p == (Bytes{0x1C, 0x1B, 0x1D}), "uart reader round trip with escapes");
+  Bytes bad = build_uart({0x10});
+  bad[3] ^= 1;
+  got = false;
+  rd.reset();
+  for (uint8_t b : bad) got = rd.feed(b, p, ok) || got;
+  CHECK(got && !ok, "uart reader rejects a bad crc");
+  Bytes o = object_request({0x05, 0x0B, 0x01, 0x14, 0x00, 0x00, 0x01, 0x03});
+  CHECK(hex(o) == "0C 20 00 01 00 08 05 00 00 00 00 0C 00 00 00 00 00 05 00 00 00 08 00 05 0B 01 14 00 00 01 03",
+        "rain-delay object write matches the LNK2's bytes");
+}
+
+// Turn half-bits into line edges like a reply arriving through the opto: highs stretched by `bias`,
+// and (like the ME3) the first half-bit at the idle level, which merges into the silence before it.
+static std::vector<Edge> to_edges(const std::vector<uint8_t>& hb, double bias, double& t_end) {
+  std::vector<Edge> e{{0, 0}};
+  double t = 4000;
+  int prev = 0;
+  for (size_t i = 0; i < hb.size();) {
+    size_t j = i;
+    while (j < hb.size() && hb[j] == hb[i]) j++;
+    double d = double(j - i) * kHalfUs + (hb[i] ? bias : -bias);
+    if (hb[i] != prev) { e.push_back({t, hb[i]}); prev = hb[i]; }
+    t += d;
+    i = j;
+  }
+  if (prev != 0) e.push_back({t, 0});
+  t_end = t + 5000;
+  return e;
+}
+
+static void test_manchester() {
+  std::vector<Bytes> sent = {{0x86, 0x8C, 0x0C, 0x98, 0x69, 0x72, 0xD1, 0x50, 0x1A}};
+  for (double bias : {0.0, 8.0, -8.0, 25.0}) {
+    double t_end;
+    auto r = manchester_decode(to_edges(manchester_halfbits(sent), bias, t_end), t_end);
+    char what[64];
+    snprintf(what, sizeof what, "manchester round trip, opto bias %+.0f us", bias);
+    CHECK(r == sent, what);
+  }
+  std::vector<Bytes> two = {{0x04, 0x04}, {0x04, 0x04}};
+  double t_end;
+  auto r = manchester_decode(to_edges(manchester_halfbits(two), 7, t_end), t_end);
+  CHECK(r == two, "two frames in one burst");
+  // the encoder's first half-bits: F5 = 1111 0101 -> 10 10 10 10 01 10 01 10
+  auto hb = manchester_halfbits({{0x0D}});
+  std::string head;
+  for (int i = 0; i < 16; i++) head += char('0' + hb[i]);
+  CHECK(head == "1010101001100110", "encoder: F5 preamble, 1 = (1,0), MSB first");
+}
+
+static void test_controller_and_api() {
+  SimLink sim;
+  Controller ctl(sim);
+  std::string saved;
+  Api api(ctl, [] { return std::string("name\tCabin\n11\tBack lawn\n"); }, [&](const std::string& s) { saved = s; }, "<html>", "lb-test01");
+  std::thread th([&] { ctl.run(); });
+
+  CHECK(wait_for([&] { return ctl.status().connected; }), "connects through the Manchester handshake");
+  Status s = ctl.status();
+  CHECK(sim.handshakes == 1, "exactly one handshake");
+  CHECK(s.model == 9 && s.protocol == "2.12" && s.firmware == "3.11.1", "identity read");
+  CHECK(s.zones.size() == 13 && s.zones.front() == 1 && s.zones.back() == 13, "13 zones from 03 00");
+  CHECK(wait_for([&] { return ctl.status().date == "2026-11-25"; }), "date decoded");
+
+  Response r = api.handle("POST", "/api/zones/11/run", "{\"minutes\": 2}");
+  CHECK(r.status == 200 && r.body.find("\"ok\":true") != std::string::npos, "run zone 11 accepted");
+  CHECK(wait_for([&] {
+          Status t = ctl.status();
+          return !t.active.empty() && t.active[0] == 11 && !t.queue.empty() && t.queue[0].zone == 11 &&
+                 t.queue[0].remaining_s > 100;
+        }),
+        "zone 11 active with its countdown (page 0 read before page 1)");
+  std::string js = api.status_json();
+  CHECK(js.find("\"current\":{\"zone\":11,\"name\":\"Back lawn\",\"program\":\"manual\"") != std::string::npos,
+        "status JSON names the running zone");
+  r = api.handle("POST", "/api/zones/11/run", "{\"minutes\": 2}");
+  CHECK(r.status == 409 && r.body.find("Back lawn is already watering") != std::string::npos, "a second run of the same zone is refused");
+
+  r = api.handle("POST", "/api/stop", "");
+  CHECK(r.status == 200, "stop accepted");
+  CHECK(wait_for([&] { return ctl.status().active.empty(); }), "nothing running after stop");
+
+  r = api.handle("PUT", "/api/rain-delay", "{\"days\":3}");
+  CHECK(r.status == 200 && sim.rain_delay == 3, "rain delay written");
+  CHECK(wait_for([&] { return ctl.status().rain_delay_days == 3; }), "rain delay read back");
+
+  r = api.handle("POST", "/api/zones/20/run", "{\"minutes\":2}");
+  CHECK(r.status == 409, "unknown zone refused");
+  r = api.handle("POST", "/api/zones/3/run", "{}");
+  CHECK(r.status == 400, "missing minutes is a 400");
+  r = api.handle("POST", "/api/programs/A/run", "");
+  CHECK(r.status == 200, "run program A");
+  r = api.handle("PUT", "/api/zones/4", "{\"name\":\"Front\\tbeds\"}");
+  CHECK(r.status == 200 && saved.find("4\tFront beds\n") != std::string::npos, "zone name saved (tab cleaned)");
+  CHECK(saved.find("name\tCabin\n") == 0, "module name kept when a zone is renamed");
+  r = api.handle("PUT", "/api/zones/4", "{\"kind\":\"beds\"}");
+  CHECK(r.status == 200 && r.body.find("\"zone\":4,\"name\":\"Front beds\",\"active\":false,\"kind\":\"beds\"") != std::string::npos &&
+        saved.find("zkind\t4\tbeds\n") != std::string::npos, "zone kind set, name kept, saved");
+  r = api.handle("PUT", "/api/zones/5", "{\"kind\":\"Veggie\\tpatch\"}");
+  CHECK(r.status == 200 && saved.find("zkind\t5\tVeggie patch\n") != std::string::npos, "a zone kind of the owner's own (tab cleaned)");
+  CHECK(api.handle("PUT", "/api/zones/4", "{\"kind\":\"aaaaaaaaaaaaaaaaaaaaaaaaa\"}").status == 400, "zone kind too long refused");
+  api.handle("PUT", "/api/zones/5", "{\"kind\":\"\"}");
+  {
+    Api again(ctl, [&] { return saved; }, [](const std::string&) {}, "<html>", "lb-test01");
+    CHECK(again.status_json().find("\"kind\":\"beds\"") != std::string::npos, "zone kind survives a restart");
+  }
+  r = api.handle("PUT", "/api/zones/6", "{\"hidden\":true}");
+  CHECK(r.status == 200 && r.body.find("\"zone\":6,\"name\":\"Zone 6\",\"active\":false,\"hidden\":true") != std::string::npos &&
+        saved.find("zhide\t6\n") != std::string::npos, "zone hidden, saved");
+  {
+    Api again(ctl, [&] { return saved; }, [](const std::string&) {}, "<html>", "lb-test01");
+    CHECK(again.status_json().find("\"zone\":6,\"name\":\"Zone 6\",\"active\":false,\"hidden\":true") != std::string::npos,
+          "hidden zone survives a restart");
+  }
+  r = api.handle("PUT", "/api/zones/6", "{\"hidden\":false}");
+  CHECK(r.status == 200 && saved.find("zhide") == std::string::npos && r.body.find("\"hidden\"") == std::string::npos, "zone shown again");
+  r = api.handle("PUT", "/api/zones/4", "{\"kind\":\"\"}");
+  CHECK(r.status == 200 && saved.find("zkind") == std::string::npos, "zone kind cleared");
+  r = api.handle("PUT", "/api/zones/3/note", "{\"note\":\"leak at the head\"}");
+  CHECK(r.status == 200 && r.body.find("\"zone\":3,\"name\":\"Zone 3\",\"active\":false,\"note\":\"leak at the head\",\"note_at\":") != std::string::npos,
+        "zone note in status");
+  CHECK(saved.find("znote\t3\t") != std::string::npos && saved.find("\tleak at the head\n") != std::string::npos, "zone note saved");
+  {
+    Api again(ctl, [&] { return saved; }, [](const std::string&) {}, "<html>", "lb-test01");
+    CHECK(again.status_json().find("leak at the head") != std::string::npos, "zone note survives a restart");
+  }
+  r = api.handle("PUT", "/api/zones/3/note", "{\"note\":\"\"}");
+  CHECK(r.status == 200 && r.body.find("leak at the head") == std::string::npos && saved.find("znote") == std::string::npos, "note cleared");
+  r = api.handle("GET", "/api/info", "");
+  CHECK(r.body.find("\"id\":\"lb-test01\"") != std::string::npos && r.body.find("\"name\":\"Cabin\"") != std::string::npos,
+        "info carries the module id and name");
+  r = api.handle("PUT", "/api/info", "{\"name\":\"Front yard\"}");
+  CHECK(r.status == 200 && saved.find("name\tFront yard\n") == 0 && api.status_json().find("\"name\":\"Front yard\"") != std::string::npos,
+        "module renamed, saved and in status");
+  CHECK(api.handle("GET", "/api/nope", "").status == 404, "unknown route is a 404");
+
+  // programs: read at connect, decoded like the real controller's, and written back like the app does
+  CHECK(wait_for([&] { return ctl.status().programs.size() == 4; }), "programs read after connecting");
+  {
+    Status t = ctl.status();
+    const Program& a = t.programs[0];
+    CHECK(a.starts[0] == 420 && a.starts[1] == kNoStart, "Program A starts at 7:00, one start");
+    CHECK(a.run_s[9] == 900 && a.run_s[10] == 600 && a.run_s[12] == 600 && a.run_s[0] == 0, "Program A run times");
+    CHECK(!a.days[0] && a.days[1] && !a.days[2] && a.days[3] && a.days[6], "Program A water days");
+    CHECK(t.programs[1].mode == 2 && t.programs[2].run_s[2] == 1200, "B mode odd, C zone 3 = 20 min");
+  }
+  std::string pj = api.handle("GET", "/api/programs", "").body;
+  CHECK(pj.find("\"program\":\"A\",\"seasonal_pct\":100,\"mode\":\"custom\"") != std::string::npos, "programs JSON");
+  CHECK(pj.find("\"starts\":[\"07:00\"]") != std::string::npos, "programs JSON start time");
+  r = api.handle("PUT", "/api/programs/D",
+                 "{\"seasonal_pct\": 90, \"days\": [true,false,false,false,false,false,true], "
+                 "\"starts\": [\"18:30\", \"06:15\"], \"run_times\": [{\"zone\": 2, \"minutes\": 7}]}");
+  CHECK(r.status == 200, "program D written");
+  CHECK(sim.object_writes == 4, "three object writes for one program (plus the rain delay one)");
+  CHECK(sim.obj[0x18].v[3] == 90 && sim.obj[0x1D].v[18] == 375 && sim.obj[0x1D].v[19] == 1110 &&
+            sim.obj[0x1D].v[20] == 1440 && sim.obj[0x15].v[66 + 1] == 420 && sim.obj[0x10].v[21] == 1 && sim.obj[0x10].v[22] == 0,
+        "controller got D: 90%, starts 6:15 and 18:30 sorted, zone 2 = 7 min, Sun only... + Sat");
+  CHECK(sim.obj[0x1D].v[0] == 420 && sim.obj[0x15].v[9] == 900, "program A untouched by the D write");
+  CHECK(ctl.status().programs[3].seasonal_pct == 90, "module re-read D after writing");
+  CHECK(api.handle("PUT", "/api/programs/A", "{\"starts\": [\"25:00\"]}").status == 400, "bad start time refused");
+  CHECK(api.handle("PUT", "/api/programs/A", "{\"run_times\": [{\"zone\": 20, \"minutes\": 5}]}").status == 400, "unknown zone refused");
+  CHECK(api.handle("PUT", "/api/programs/A", "not json").status == 400, "bad JSON refused");
+  {
+    Response m = api.handle("PUT", "/api/programs/B/meta", "{\"tag\":\"Lawn\",\"applied\":\"custom|0101010|1|06:12\"}");
+    CHECK(m.status == 200 && m.body.find("\"tag\":\"Lawn\",\"applied\":\"custom|0101010|1|06:12\"") != std::string::npos,
+          "program tag and applied schedule stored and served");
+    CHECK(saved.find("ptag\tB\tLawn\n") != std::string::npos && saved.find("papplied\tB\tcustom|0101010|1|06:12\n") != std::string::npos,
+          "program meta persisted");
+    m = api.handle("PUT", "/api/programs/B/meta", "{\"tag\":\"Beds\"}");
+    CHECK(m.body.find("\"tag\":\"Beds\",\"applied\":\"custom|0101010|1|06:12\"") != std::string::npos, "tag changed alone, applied kept");
+    CHECK(api.handle("PUT", "/api/programs/E/meta", "{\"tag\":\"x\"}").status == 400, "meta on a bad program refused");
+    Api again(ctl, [&] { return saved; }, [](const std::string&) {}, "<html>", "lb-test01");
+    CHECK(again.handle("GET", "/api/programs", "").body.find("\"tag\":\"Beds\"") != std::string::npos, "program meta survives a restart");
+  }
+
+  // pause and resume: the start times wait on the module while the controller has none
+  {
+    Response m = api.handle("POST", "/api/programs/A/pause", "{\"note\":\"leak on zone 3\"}");
+    CHECK(m.status == 200 && sim.obj[0x1D].v[0] == 1440, "pause clears A's start time on the controller");
+    CHECK(m.body.find("\"paused\":{\"since\":") != std::string::npos && m.body.find("\"note\":\"leak on zone 3\",\"starts\":[\"07:00\"]}") != std::string::npos,
+          "...and keeps it on the module, with the note");
+    CHECK(saved.find("ppause\tA\t") != std::string::npos && saved.find("\t420\tleak on zone 3\n") != std::string::npos, "pause persisted");
+    int writes = sim.object_writes;
+    m = api.handle("POST", "/api/programs/A/pause", "{\"note\":\"waiting on a plumber\"}");
+    CHECK(m.status == 200 && sim.object_writes == writes && m.body.find("waiting on a plumber") != std::string::npos, "pausing again only changes the note");
+    m = api.handle("PUT", "/api/programs/A", "{\"starts\":[\"06:30\"],\"seasonal_pct\":110}");
+    CHECK(m.status == 200 && sim.obj[0x1D].v[0] == 1440 && m.body.find("\"starts\":[\"06:30\"]}") != std::string::npos,
+          "editing a paused program's times changes what it resumes with, not the controller");
+    CHECK(ctl.status().programs[0].seasonal_pct == 110, "...while the rest of the edit is written");
+    Api again(ctl, [&] { return saved; }, [](const std::string&) {}, "<html>", "lb-test01");
+    CHECK(again.handle("GET", "/api/programs", "").body.find("\"note\":\"waiting on a plumber\",\"starts\":[\"06:30\"]") != std::string::npos,
+          "a pause survives a restart");
+    m = api.handle("POST", "/api/programs/A/resume", "");
+    CHECK(m.status == 200 && sim.obj[0x1D].v[0] == 390 && m.body.find("\"program\":\"A\"") != std::string::npos &&
+          m.body.find("\"paused\":{") == std::string::npos, "resume writes the saved time back");
+    CHECK(saved.find("ppause\tA") == std::string::npos, "and forgets the pause");
+    CHECK(api.handle("POST", "/api/programs/A/resume", "").status == 409, "resuming a running program is refused");
+    api.handle("PUT", "/api/programs/A", "{\"starts\":[\"07:00\"],\"seasonal_pct\":100}");   // put A back
+
+    // a program whose times were already removed by hand (the owner's Program C, during a leak)
+    sim.obj[0x1D].v[12] = 1440;
+    api.handle("POST", "/api/programs/refresh", "");
+    m = api.handle("POST", "/api/programs/C/pause", "{\"note\":\"leak\"}");
+    CHECK(m.status == 200 && m.body.find("\"note\":\"leak\",\"starts\":[]") != std::string::npos, "a program with no times can still be marked paused");
+    CHECK(api.handle("POST", "/api/programs/C/resume", "").status == 400, "...and resuming it asks when to start");
+    m = api.handle("POST", "/api/programs/C/resume", "{\"starts\":[\"07:50\"]}");
+    CHECK(m.status == 200 && sim.obj[0x1D].v[12] == 470, "resume with a time");
+
+    // start times put back at the controller's own panel: no longer paused
+    api.handle("POST", "/api/programs/C/pause", "");
+    CHECK(sim.obj[0x1D].v[12] == 1440, "C paused again");
+    sim.obj[0x1D].v[12] = 480;
+    m = api.handle("POST", "/api/programs/refresh", "");
+    size_t c = m.body.find("\"program\":\"C\"");
+    CHECK(c != std::string::npos && m.body.find("\"paused\":null", c) < m.body.find("\"program\":\"D\""), "times set at the panel end the pause");
+    CHECK(saved.find("ppause\tC") == std::string::npos, "...and it's forgotten");
+  }
+
+  // run order: A, then B. B's start times and days come from A and A's watering time
+  {
+    auto st = [&](int i) { return int(sim.obj[0x1D].v[size_t(i)]); };
+    // the owner's real layout: A = zones 10-13 (45 min) at 7:00 Mon/Wed/Fri/Sat; B = zones 3 and 8, 20 min each
+    api.handle("PUT", "/api/programs/A", "{\"starts\":[\"07:00\"],\"seasonal_pct\":100,\"mode\":\"custom\",\"days\":[false,true,false,true,false,true,true]}");
+    api.handle("PUT", "/api/programs/B", "{\"starts\":[],\"mode\":\"custom\",\"days\":[true,true,true,true,true,true,true],\"seasonal_pct\":100,"
+                                         "\"run_times\":[{\"zone\":3,\"minutes\":20},{\"zone\":8,\"minutes\":20}]}");
+    int a_min = 0;
+    for (int z = 0; z < kZoneSlots; z++) a_min += int(ctl.status().programs[0].run_s[z]);
+    a_min = (a_min + 59) / 60;
+    Response m = api.handle("PUT", "/api/order", "{\"order\":[\"A\",\"B\"]}");
+    int b_start = 7 * 60 + a_min;
+    CHECK(m.status == 200 && st(6) == b_start && st(7) == 1440, "B starts when A finishes");
+    CHECK(m.body.find("\"order\":[\"A\",\"B\"],\"order_own_days\":[],\"order_problem\":\"\"") != std::string::npos && m.body.find("\"follows\":\"A\"") != std::string::npos,
+          "order served, B follows A");
+    Program b = ctl.status().programs[1];
+    CHECK(!b.days[0] && b.days[1] && !b.days[2] && b.days[3] && b.days[6], "B waters on A's days");
+    CHECK(saved.find("porder\tAB\n") != std::string::npos, "order persisted");
+
+    m = api.handle("PUT", "/api/programs/A", "{\"seasonal_pct\":120}");
+    CHECK(st(6) == 7 * 60 + (a_min * 120 + 99) / 100 || st(6) > b_start, "a longer A pushes B later");
+    api.handle("PUT", "/api/programs/A", "{\"seasonal_pct\":100,\"starts\":[\"06:00\",\"19:00\"]}");
+    CHECK(st(6) == 6 * 60 + a_min && st(7) == 19 * 60 + a_min, "two A starts: two B starts");
+
+    // a front-panel edit to A is picked up when the module re-reads the programs
+    sim.obj[0x1D].v[0] = 5 * 60;
+    api.handle("POST", "/api/programs/refresh", "");
+    api.reconcile_order();
+    CHECK(st(6) == 5 * 60 + a_min, "A moved at the panel: B follows");
+    api.handle("PUT", "/api/programs/A", "{\"starts\":[\"07:00\"]}");
+
+    // pause A: B takes its place
+    api.handle("POST", "/api/programs/A/pause", "{\"note\":\"leak\"}");
+    CHECK(st(0) == 1440 && st(6) == 7 * 60, "A paused: B starts at A's time");
+    api.handle("POST", "/api/programs/A/resume", "");
+    CHECK(st(0) == 420 && st(6) == b_start, "A resumed: B back after it");
+    // pause B: it keeps the time it will resume with
+    m = api.handle("POST", "/api/programs/B/pause", "");
+    CHECK(st(6) == 1440 && m.body.find("\"starts\":[\"" + std::string(b_start / 60 < 10 ? "0" : "") + std::to_string(b_start / 60) + ":") != std::string::npos,
+          "B paused, its follow-on time kept");
+    api.handle("POST", "/api/programs/B/resume", "");
+    CHECK(st(6) == b_start, "B resumed after A");
+
+    api.handle("PUT", "/api/programs/A", "{\"starts\":[\"23:30\"]}");
+    m = api.handle("GET", "/api/programs", "");
+    CHECK(m.body.find("past midnight") != std::string::npos, "a run order past midnight is reported, not written");
+    api.handle("PUT", "/api/programs/A", "{\"starts\":[\"07:00\"]}");
+    CHECK(api.handle("GET", "/api/programs", "").body.find("\"order_problem\":\"\"") != std::string::npos, "...and clears when it fits");
+
+    CHECK(api.handle("PUT", "/api/order", "{\"order\":[\"A\",\"A\"]}").status == 400, "a program twice is refused");
+
+    // B after A, but only on its own days (A daily-ish, B twice a week)
+    api.handle("PUT", "/api/order", "{\"order\":[\"A\",\"B\"],\"own_days\":[\"B\"]}");
+    m = api.handle("PUT", "/api/programs/B", "{\"mode\":\"custom\",\"days\":[false,true,false,false,true,false,false]}");
+    Program b2 = ctl.status().programs[1];
+    CHECK(m.status == 200 && st(6) == b_start && b2.days[1] && b2.days[4] && !b2.days[3] && !b2.days[6],
+          "own days: B keeps Mon/Thu, still starts when A finishes");
+    CHECK(m.body.find("\"order_own_days\":[\"B\"]") != std::string::npos && saved.find("porder\tAB\tB\n") != std::string::npos,
+          "own days served and saved");
+    api.handle("PUT", "/api/programs/A", "{\"starts\":[\"06:00\"]}");
+    CHECK(st(6) == 6 * 60 + a_min && ctl.status().programs[1].days[4] && !ctl.status().programs[1].days[3], "A moves: B's time follows, its days stay");
+    api.handle("PUT", "/api/programs/A", "{\"starts\":[\"07:00\"]}");
+    m = api.handle("PUT", "/api/programs/B/meta", "{\"name\":\"Side beds\"}");
+    CHECK(m.status == 200 && m.body.find("\"name\":\"Side beds\"") != std::string::npos && saved.find("pname\tB\tSide beds\n") != std::string::npos,
+          "programs can be named");
+    m = api.handle("PUT", "/api/order", "{\"order\":[]}");
+    CHECK(m.body.find("\"order\":[]") != std::string::npos && saved.find("porder") == std::string::npos, "order cleared");
+  }
+
+  // watering history: each zone run, how long, and who or what started it
+  {
+    int64_t hnow = 1795650000;
+    std::string hist;
+    Api h(ctl, [] { return std::string(); }, [](const std::string&) {}, "<html>", "lb-test01");
+    h.set_clock([&] { return hnow; });
+    h.set_history_store([] { return std::string(); }, [&](const std::string& line) { hist += line; });
+    CHECK(h.handle("PUT", "/api/zones/4/flow", "{\"lpm\":7.5}").status == 200, "flow rate set");
+    CHECK(h.status_json().find("\"zone\":4,\"name\":\"Zone 4\",\"active\":false,\"flow_lpm\":7.50") != std::string::npos, "flow rate in status");
+    h.handle("POST", "/api/stop", "");
+    CHECK(wait_for([&] { return ctl.status().active.empty(); }), "idle before the history test");
+    h.history_tick();
+    CHECK(h.handle("POST", "/api/zones/4/run", "{\"minutes\":2}").status == 200, "zone 4 run from the app");
+    CHECK(wait_for([&] { return !ctl.status().active.empty() && ctl.status().active[0] == 4; }), "zone 4 running");
+    h.history_tick();
+    std::string hj = h.handle("GET", "/api/history", "").body;
+    CHECK(hj.find("\"zone\":4,\"program\":\"manual\",\"source\":\"app\"") != std::string::npos && hj.find("\"running\":true") != std::string::npos,
+          "a run in progress shows up, started from the app");
+    hnow += 120;
+    h.handle("POST", "/api/stop", "");
+    CHECK(wait_for([&] { return ctl.status().active.empty(); }), "zone 4 stopped");
+    h.history_tick();
+    hj = h.handle("GET", "/api/history", "").body;
+    CHECK(hj.find("{\"t\":1795650000,\"s\":120,\"zone\":4,\"program\":\"manual\",\"source\":\"app\",\"who\":\"\",\"litres\":15.0}") != std::string::npos,
+          "finished: 2 min, from the app, 15 litres at 7.5 L/min");
+    CHECK(hist == "1795650000\t120\t4\tmanual\tapp\t\n", "history line saved");
+
+    // the history watcher can see the zone start before the run command's reply is back: still the app's run
+    {
+      std::atomic<bool> going{true};
+      std::thread watcher([&] { while (going) { h.history_tick(); std::this_thread::sleep_for(std::chrono::milliseconds(1)); } });
+      CHECK(h.handle("POST", "/api/zones/6/run", "{\"minutes\":2}").status == 200, "zone 6 run from the app");
+      CHECK(wait_for([&] { return !ctl.status().active.empty() && ctl.status().active[0] == 6; }), "zone 6 running");
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+      going = false;
+      watcher.join();
+      hj = h.handle("GET", "/api/history", "").body;
+      CHECK(hj.find("\"zone\":6,\"program\":\"manual\",\"source\":\"app\"") != std::string::npos,
+            "a run the watcher saw start mid-command is still the app's");
+      h.handle("POST", "/api/stop", "");
+      CHECK(wait_for([&] { return ctl.status().active.empty(); }), "zone 6 stopped");
+      h.history_tick();
+    }
+
+    // started at the controller itself (nothing through the API for a while)
+    hnow += 3600;
+    sim.zone_end_ms = int64_t(sim.now_ms()) + 600000;   // as if someone ran zone 5 from the controller's panel
+    sim.zone_running = 5;
+    CHECK(wait_for([&] { return !ctl.status().active.empty() && ctl.status().active[0] == 5; }), "zone 5 started at the controller");
+    h.history_tick();
+    hnow += 60;
+    h.handle("POST", "/api/stop", "");
+    CHECK(wait_for([&] { return ctl.status().active.empty(); }), "zone 5 stopped");
+    h.history_tick();
+    hj = h.handle("GET", "/api/history", "").body;
+    CHECK(hj.find("\"s\":60,\"zone\":5,\"program\":\"manual\",\"source\":\"controller\"") != std::string::npos, "a run nobody started here: the controller");
+
+    Api again(ctl, [] { return std::string(); }, [](const std::string&) {}, "<html>", "lb-test01");
+    again.set_clock([&] { return hnow; });
+    again.set_history_store([&] { return hist; }, [](const std::string&) {});
+    CHECK(again.handle("GET", "/api/history", "").body.find("\"zone\":5") != std::string::npos, "history survives a restart");
+    hnow += 40 * 86400;
+    CHECK(again.handle("GET", "/api/history?days=7", "").body == "{\"runs\":[],\"days\":7}", "?days= keeps it to recent runs");
+    CHECK(again.handle("GET", "/api/history?days=60", "").body.find("\"zone\":4") != std::string::npos, "...and further back when asked");
+    CHECK(again.handle("GET", "/api/history/60", "").body.find("\"zone\":4") != std::string::npos, "days as a path segment too");
+  }
+
+  // local watering rules: stored and served; the app does the checking
+  {
+    std::string rs;
+    Api ru(ctl, [] { return std::string(); }, [&](const std::string& x) { rs = x; }, "<html>", "lb-test01");
+    CHECK(ru.handle("GET", "/api/rules", "").body == "{\"label\":\"\",\"days\":\"any\",\"weekdays\":0,\"no_from\":-1,\"no_to\":-1}", "no rules by default");
+    Response r = ru.handle("PUT", "/api/rules", "{\"label\":\"Hillsboro summer\",\"days\":\"weekdays\",\"weekdays\":68,\"no_from\":600,\"no_to\":1080}");
+    CHECK(r.status == 200 && r.body.find("\"weekdays\":68,\"no_from\":600,\"no_to\":1080") != std::string::npos, "rules set: Tue+Sat, not 10:00-18:00");
+    CHECK(rs.find("rules\tweekdays\t68\t600\t1080\tHillsboro summer\n") != std::string::npos, "rules saved");
+    Api again(ctl, [&] { return rs; }, [](const std::string&) {}, "<html>", "lb-test01");
+    CHECK(again.handle("GET", "/api/rules", "").body.find("Hillsboro summer") != std::string::npos, "rules survive a restart");
+    CHECK(ru.handle("PUT", "/api/rules", "{\"days\":\"weekdays\",\"weekdays\":0}").status == 400, "weekdays needs at least one day");
+    CHECK(ru.handle("PUT", "/api/rules", "{\"no_from\":600,\"no_to\":-1}").status == 400, "a window needs both ends");
+    CHECK(ru.handle("PUT", "/api/rules", "{\"days\":\"odd\"}").body.find("\"days\":\"odd\"") != std::string::npos, "odd days (by address)");
+    r = ru.handle("PUT", "/api/rules", "{\"days\":\"any\",\"no_from\":-1,\"no_to\":-1}");
+    CHECK(r.status == 200 && rs.find("rules\t") == std::string::npos, "rules cleared");
+  }
+
+  // weather skip: the rules, then the daily check against the controller
+  {
+    // hourly data from 24 h back to 48 h ahead, around `at`; tweak one hour to set a scene
+    auto meteo = [](int64_t at, double rain_past, double rain_next, double low, double wind) {
+      std::string t, r, tc, w;
+      int64_t h0 = at - at % 3600 - 24 * 3600;
+      for (int i = 0; i < 72; i++) {
+        int64_t h = h0 + int64_t(i) * 3600;
+        double rain = (h == at - at % 3600 - 3600) ? rain_past : (h == at - at % 3600 + 2 * 3600) ? rain_next : 0;
+        double temp = (h == at - at % 3600 + 3600) ? low : 12;
+        double wind_h = (h == at - at % 3600 + 3600) ? wind : 5;
+        t += (i ? "," : "") + std::to_string(h);
+        r += (i ? "," : "") + std::to_string(rain);
+        tc += (i ? "," : "") + std::to_string(temp);
+        w += (i ? "," : "") + std::to_string(wind_h);
+      }
+      return "{\"latitude\":45.5,\"hourly\":{\"time\":[" + t + "],\"precipitation\":[" + r + "],\"temperature_2m\":[" + tc +
+             "],\"wind_speed_10m\":[" + w + "]}}";
+    };
+    int64_t at = 1795650000;
+    WeatherConfig wc;
+    wc.enabled = true; wc.lat = 45.52; wc.lon = -122.68;
+    Forecast f;
+    CHECK(parse_open_meteo(meteo(at, 0, 0, 12, 5), f) && f.t.size() == 72, "Open-Meteo reply parsed");
+    WeatherDecision d = decide(wc, f, at);
+    CHECK(d.ok && !d.skip, "dry and mild: water");
+    parse_open_meteo(meteo(at, 9, 0, 12, 5), f);
+    d = decide(wc, f, at);
+    CHECK(d.skip && d.reason == "9 mm of rain in the last day", "rain in the last day: skip");
+    parse_open_meteo(meteo(at, 0, 7, 12, 5), f);
+    d = decide(wc, f, at);
+    CHECK(d.skip && d.reason == "7 mm of rain on the way", "rain on the way: skip");
+    parse_open_meteo(meteo(at, 0, 3, 12, 5), f);
+    CHECK(!decide(wc, f, at).skip, "a little rain coming: water");
+    parse_open_meteo(meteo(at, 0, 0, -1, 5), f);
+    d = decide(wc, f, at);
+    CHECK(d.skip && d.reason == "down to -1 °C", "freezing: skip");
+    parse_open_meteo(meteo(at, 0, 0, 12, 35), f);
+    CHECK(!decide(wc, f, at).skip, "windy, but wind isn't checked unless asked");
+    wc.wind_kmh = 30;
+    CHECK(decide(wc, f, at).skip, "windy and asked to check: skip");
+    wc.wind_kmh = 0;
+    CHECK(!decide(wc, f, at + 5 * 86400).ok, "a forecast that doesn't cover now: can't tell, water");
+    CHECK(open_meteo_path(wc).find("latitude=45.52&longitude=-122.68") != std::string::npos, "only a rounded location is sent");
+
+    // the daily check: a Monday, A waters at 7:00 on Mondays
+    struct tm mon{};
+    mon.tm_year = 2026 - 1900; mon.tm_mon = 10; mon.tm_mday = 30; mon.tm_hour = 6; mon.tm_min = 20; mon.tm_isdst = -1;
+    int64_t wnow = int64_t(mktime(&mon));
+    std::string wstore, fake, fake_met;
+    int fetches = 0;
+    Api w(ctl, [] { return std::string(); }, [&](const std::string& x) { wstore = x; }, "<html>", "lb-test01");
+    w.set_clock([&] { return wnow; });
+    w.set_history_store([] { return std::string(); }, [](const std::string&) {});
+    w.set_weather_fetch([&](const std::string& host, const std::string& path, std::string& body, std::string& err) {
+      if (host == "api.met.no") {
+        if (fake_met.empty() || path.find("lat=45.52&lon=-122.68") == std::string::npos) { err = "offline"; return false; }
+        body = fake_met;
+        return true;
+      }
+      fetches++;
+      if (host != "api.open-meteo.com" || path.find("latitude=45.52") == std::string::npos) { err = "wrong place"; return false; }
+      if (fake.empty()) { err = "offline"; return false; }
+      body = fake;
+      return true;
+    });
+    CHECK(w.handle("PUT", "/api/weather", "{\"enabled\":true}").status == 400, "can't turn it on without a location");
+    Response r = w.handle("PUT", "/api/weather", "{\"enabled\":true,\"lat\":45.5231,\"lon\":-122.6765}");
+    CHECK(r.status == 200 && r.body.find("\"lat\":45.52,\"lon\":-122.68") != std::string::npos, "location stored rounded to ~1 km");
+    CHECK(wstore.find("weather\t1\t45.52\t-122.68\t6.0\t2.0\t0.0\n") != std::string::npos, "weather settings saved");
+    w.handle("PUT", "/api/rain-delay", "{\"days\":0}");
+    CHECK(wait_for([&] { return ctl.status().rain_delay_days == 0; }), "no rain delay to start with");
+    fake = meteo(wnow + 30 * 60, 9, 0, 12, 5);
+    w.weather_tick();
+    CHECK(fetches == 0 && sim.rain_delay == 0, "6:20: too early to check for a 7:00 start");
+    wnow += 20 * 60;   // 6:40
+    w.weather_tick();
+
+    CHECK(fetches == 1 && wait_for([&] { return ctl.status().rain_delay_days == 1; }), "6:40, 9 mm overnight: a one-day rain delay");
+    CHECK(w.handle("GET", "/api/activity", "").body.find("Skipped today's watering: 9 mm of rain in the last day") != std::string::npos,
+          "the skip is in the activity log");
+    CHECK(w.handle("GET", "/api/history", "").body.find("\"zone\":0,\"program\":\"skip\",\"source\":\"weather\",\"who\":\"9 mm of rain in the last day\"") != std::string::npos,
+          "and in the history");
+    w.weather_tick();
+    CHECK(fetches == 1, "one check a day");
+    r = w.handle("POST", "/api/weather/check", "");
+    CHECK(r.status == 200 && fetches == 2 && r.body.find("\"skip\":true") != std::string::npos, "check now: a dry run on request");
+    w.handle("PUT", "/api/rain-delay", "{\"days\":0}");
+    wait_for([&] { return ctl.status().rain_delay_days == 0; });
+
+    // the next Monday, offline: keep trying until just before 7:00, then water as planned and say so
+    wnow += 7 * 86400;
+    fake.clear();
+    w.weather_tick();
+    CHECK(w.handle("GET", "/api/activity", "").body.find("Couldn't check") == std::string::npos, "6:40 offline: nothing said yet, it'll retry");
+    wnow += 2 * 60;
+    w.weather_tick();
+    int tries = fetches;
+    wnow += 4 * 60;   // 6:46: five minutes after the first try
+    w.weather_tick();
+    CHECK(fetches == tries + 1, "retries every 5 minutes, not every tick");
+    wnow += 10 * 60;   // 6:56
+    w.weather_tick();
+    CHECK(sim.rain_delay == 0 &&
+              w.handle("GET", "/api/activity", "").body.find("Couldn't check the weather (offline; MET Norway: offline), so watering goes ahead") != std::string::npos,
+          "still offline near 7:00: waters as scheduled and notes it");
+
+    // the next Monday, Open-Meteo down, MET Norway up with rain on the way: skip on the forecast alone
+    wnow += 7 * 86400 - 16 * 60;   // 6:40 again
+    std::string met = "{\"properties\":{\"timeseries\":[";
+    for (int i = 0; i < 30; i++) {
+      time_t ht = time_t(wnow - wnow % 3600 + int64_t(i) * 3600);
+      struct tm g;
+      gmtime_r(&ht, &g);
+      char iso[32];
+      strftime(iso, sizeof iso, "%Y-%m-%dT%H:%M:%SZ", &g);
+      met += std::string(i ? "," : "") + "{\"time\":\"" + iso + "\",\"data\":{\"instant\":{\"details\":{\"air_temperature\":9.5,\"wind_speed\":3.0}},"
+             "\"next_1_hours\":{\"details\":{\"precipitation_amount\":" + (i == 3 ? "8.2" : "0.0") + "}}}}";
+    }
+    met += "]}}";
+    Forecast mf;
+    CHECK(parse_met_no(met, mf) && mf.t.size() == 30 && mf.t[0] == wnow - wnow % 3600 && std::abs(mf.wind_kmh[0] - 10.8) < 0.01, "MET Norway reply parsed (m/s to km/h)");
+    fake_met = met;
+    w.weather_tick();
+    CHECK(wait_for([&] { return ctl.status().rain_delay_days == 1; }), "Open-Meteo down, MET Norway says 8 mm coming: skipped");
+    r = w.handle("GET", "/api/weather", "");
+    CHECK(r.body.find("\"knows_past\":false") != std::string::npos && r.body.find("\"source\":\"MET Norway\"") != std::string::npos,
+          "says where the forecast came from, and that past rain is unknown");
+    w.handle("PUT", "/api/rain-delay", "{\"days\":0}");
+    wait_for([&] { return ctl.status().rain_delay_days == 0; });
+    fake_met.clear();
+    // a rain delay the owner set is left alone
+    wnow += 7 * 86400;
+    fake = meteo(wnow, 9, 0, 12, 5);
+    w.handle("PUT", "/api/rain-delay", "{\"days\":3}");
+    wait_for([&] { return ctl.status().rain_delay_days == 3; });
+    w.weather_tick();
+    CHECK(sim.rain_delay == 3, "an owner's 3-day rain delay isn't shortened");
+    w.handle("PUT", "/api/rain-delay", "{\"days\":0}");
+  }
+
+  // alerts: written into each signed-up phone's iCloud (CloudKit Web Services); Apple delivers them
+  {
+    struct tm mon{};
+    mon.tm_year = 2026 - 1900; mon.tm_mon = 11; mon.tm_mday = 7; mon.tm_hour = 9; mon.tm_min = 0; mon.tm_isdst = -1;   // a Monday, 9:00
+    int64_t anow = int64_t(mktime(&mon));
+    std::vector<std::string> paths, bodies;
+    int status = 200;
+    std::string reply = "{\"records\":[{}]}";
+    bool net_ok = true;
+    Api al(ctl, [] { return std::string("name\tHome\n"); }, [](const std::string&) {}, "<html>", "lb-test01");
+    al.set_clock([&] { return anow; });
+    al.set_history_store([] { return std::string(); }, [](const std::string&) {});
+    al.set_alert_post([&](const std::string& host, const std::string& path, const std::string& json, int& st, std::string& rep, std::string& err) {
+      if (!net_ok) { err = "offline"; return false; }
+      if (host != "api.apple-cloudkit.com") { err = "wrong host"; return false; }
+      paths.push_back(path);
+      bodies.push_back(json);
+      st = status;
+      rep = reply;
+      return true;
+    });
+    // the phone's alert key pair; the module derives the shared key from its own box key
+    std::string phone_priv, phone_pub;
+    p256_keypair(phone_priv, phone_pub);
+    std::string signup = "{\"container\":\"iCloud.com.lawnbreak.app\",\"env\":\"development\",\"api_token\":\"abc123\","
+                         "\"web_token\":\"86__a+b/c=\",\"name\":\"Nick's iPhone\",\"phone\":\"0123456789abcdef\",\"alert_pub\":\"" + to_hex(phone_pub) + "\"}";
+    // what the phone does with a record: its own ECDH with the module's box key, the same HKDF, then open
+    auto open_payload = [&](const std::string& body) -> std::string {
+      std::string box_pub, shared, raw, out;
+      std::string box_hex;
+      json::get_string(al.handle("GET", "/api/info", "").body, "box", box_hex);
+      from_hex(box_hex, box_pub);
+      if (!p256_shared(phone_priv, box_pub, shared)) return "no ecdh";
+      std::string key = hkdf_sha256(shared, "", "lawnbreak alerts v1lb-test01", 32);
+      const std::string mark = "\"payload\":{\"value\":\"";
+      size_t a = body.find(mark);
+      if (a == std::string::npos) return "no payload";
+      a += mark.size();
+      if (!unbase64(body.substr(a, body.find('"', a) - a), raw)) return "bad base64";
+      if (raw.size() < 28 || !chacha20poly1305_open(key, raw.substr(0, 12), "", raw.substr(12), out)) return "won't open";
+      return out;
+    };
+    CHECK(al.handle("PUT", "/api/alerts/icloud", "{\"container\":\"iCloud.x\",\"env\":\"development\",\"api_token\":\"a\",\"web_token\":\"b\",\"phone\":\"x\"}").status == 400,
+          "a sign-up without the phone's alert key is refused");
+    CHECK(al.handle("PUT", "/api/alerts/icloud", signup).status == 200, "a phone signs up for alerts");
+    Response r = al.handle("GET", "/api/alerts", "");
+    CHECK(r.body.find("\"id\":\"0123456789abcdef\",\"name\":\"Nick's iPhone\"") != std::string::npos && r.body.find("86__") == std::string::npos &&
+              r.body.find("abc123") == std::string::npos, "listed without its tokens");
+    al.handle("POST", "/api/stop", "");
+    wait_for([&] { return ctl.status().active.empty(); });
+    al.history_tick();
+    al.send_alerts();
+    paths.clear(); bodies.clear();
+
+    // a run starts: a visible "started" alert, and a silent update for the Lock Screen card
+    CHECK(al.handle("POST", "/api/zones/4/run", "{\"minutes\":5}").status == 200, "zone 4 run");
+    wait_for([&] { return !ctl.status().active.empty() && ctl.status().active[0] == 4; });
+    al.history_tick();
+    CHECK(al.send_alerts() == 2 && paths.size() == 2, "two records sent");
+    CHECK(paths[0] == "/database/1/iCloud.com.lawnbreak.app/development/public/records/modify?ckAPIToken=abc123&ckWebAuthToken=86__a%2Bb%2Fc%3D",
+          "CloudKit path, tokens URL-encoded");
+    CHECK(bodies[0].find("\"operationType\":\"create\"") != std::string::npos && bodies[0].find("\"recordType\":\"Alert\"") != std::string::npos &&
+              bodies[0].find("\"dest\":{\"value\":\"0123456789abcdef\"}") != std::string::npos && bodies[0].find("Zone 4") == std::string::npos,
+          "the visible alert record: addressed to the phone, contents sealed");
+    std::string m0 = open_payload(bodies[0]);
+    CHECK(m0.find("\"kind\":\"started\"") != std::string::npos && m0.find("\"title\":\"Home: Zone 4 started\"") != std::string::npos &&
+              m0.find("\"ends\":") != std::string::npos && m0.find("Tap to follow") == std::string::npos,
+          "the phone opens it: Home: Zone 4 started");
+    std::string m1 = open_payload(bodies[1]);
+    CHECK(bodies[1].find("\"recordType\":\"Tick\"") != std::string::npos && m1.find("\"running\":1") != std::string::npos &&
+              m1.find("\"steps\":\"4:Zone 4:") != std::string::npos,
+          "the silent card update, with the zones still to come");
+    paths.clear(); bodies.clear();
+    anow += 120;
+    CHECK(al.status_json().find("\"started\":" + std::to_string(anow - 120)) != std::string::npos,
+          "status says when the zone watering now began (the card's bar starts there)");
+    al.handle("POST", "/api/stop", "");
+    wait_for([&] { return ctl.status().active.empty(); });
+    al.history_tick();
+    al.send_alerts();
+    CHECK(bodies.size() == 2 && open_payload(bodies[0]).find("\"kind\":\"finished\"") != std::string::npos &&
+              open_payload(bodies[0]).find("\"title\":\"Home: Zone 4 finished\"") != std::string::npos &&
+              open_payload(bodies[0]).find("Watered for 2 min.") != std::string::npos,
+          "run over: a visible \"finished\" (the phone ends the card on it)");
+    CHECK(bodies[1].find("\"recordType\":\"Tick\"") != std::string::npos && open_payload(bodies[1]).find("\"running\":0") != std::string::npos,
+          "and the silent update to end the card");
+
+    // a phone that doesn't want "started" notifications still gets the silent card updates
+    std::string quiet = signup;
+    quiet.replace(quiet.find("\"name\""), 0, "\"started\":false,");
+    al.handle("PUT", "/api/alerts/icloud", quiet);
+    paths.clear(); bodies.clear();
+    al.handle("POST", "/api/zones/4/run", "{\"minutes\":5}");
+    wait_for([&] { return !ctl.status().active.empty(); });
+    al.history_tick();
+    al.send_alerts();
+    CHECK(bodies.size() == 1 && bodies[0].find("\"Tick\"") != std::string::npos, "started switched off: only the card update");
+    al.handle("POST", "/api/stop", "");
+    wait_for([&] { return ctl.status().active.empty(); });
+    al.history_tick();
+    al.handle("PUT", "/api/alerts/icloud", signup);
+    al.send_alerts();
+    paths.clear(); bodies.clear();
+
+    // one sign-up per Apple ID: iCloud delivers to every device on it, so two devices name the same dest
+    {
+      std::string acct1 = signup, acct2 = signup;
+      acct1.replace(acct1.find("\"name\""), 0, "\"dest\":\"a1b2c3d4e5f60718\",");
+      acct2.replace(acct2.find("\"name\""), 0, "\"dest\":\"a1b2c3d4e5f60718\",");
+      acct2.replace(acct2.find("0123456789abcdef"), 16, "fedcba9876543210");
+      CHECK(al.handle("PUT", "/api/alerts/icloud", acct1).status == 200 && al.handle("PUT", "/api/alerts/icloud", acct2).status == 200,
+            "two devices on one Apple ID sign up");
+      std::string list = al.handle("GET", "/api/alerts", "").body;
+      size_t n = 0;
+      for (size_t at = list.find("\"id\":\"a1b2c3d4e5f60718\""); at != std::string::npos; at = list.find("\"id\":\"a1b2c3d4e5f60718\"", at + 1)) n++;
+      CHECK(n == 1, "one sign-up for the Apple ID, not one per device");
+      al.handle("POST", "/api/alerts/test", "");
+      al.send_alerts();
+      size_t to_acct = 0;
+      for (auto& b : bodies) if (b.find("\"dest\":{\"value\":\"a1b2c3d4e5f60718\"}") != std::string::npos) to_acct++;
+      CHECK(to_acct == 1 && open_payload(bodies.back()).find("\"kind\":\"test\"") != std::string::npos, "each alert goes to the Apple ID once, and opens");
+      // someone else naming that dest, with a different alert key: refused (no claimed module here, so no owner)
+      std::string other_priv, other_pub;
+      p256_keypair(other_priv, other_pub);
+      std::string taker = acct2;
+      taker.replace(taker.find("fedcba9876543210"), 16, "1111222233334444");
+      taker.replace(taker.find(to_hex(phone_pub)), to_hex(phone_pub).size(), to_hex(other_pub));
+      CHECK(al.handle("PUT", "/api/alerts/icloud", taker).status == 409, "a different alert key can't join someone's sign-up");
+      std::string bad = acct1;
+      bad.replace(bad.find("a1b2c3d4e5f60718"), 16, "NOT-HEX!");
+      CHECK(al.handle("PUT", "/api/alerts/icloud", bad).status == 400, "dest must be hex");
+      CHECK(al.handle("DELETE", "/api/alerts/icloud/a1b2c3d4e5f60718", "").status == 200, "signed off");
+      paths.clear(); bodies.clear();
+    }
+
+    // the dial left on OFF for an hour: once
+    sim.dial_off = true;
+    wait_for([&] { return !ctl.status().dial_auto; });
+    al.alerts_tick();
+    anow += 61 * 60;
+    al.alerts_tick();
+    al.alerts_tick();
+    al.send_alerts();
+    CHECK(bodies.size() == 1 && open_payload(bodies[0]).find("\"kind\":\"dial_off\"") != std::string::npos, "dial off for an hour: one alert");
+    sim.dial_off = false;
+    wait_for([&] { return ctl.status().dial_auto; });
+    al.alerts_tick();
+    paths.clear(); bodies.clear();
+
+    // a scheduled watering that didn't start: Monday's 7:00 (A), checked the next Monday at 7:12
+    anow = int64_t(mktime(&mon)) + 7 * 86400 - 108 * 60;   // next Monday 7:12
+    al.alerts_tick();
+    al.send_alerts();
+    CHECK(bodies.size() == 1 && open_payload(bodies[0]).find("\"kind\":\"missed\"") != std::string::npos &&
+              open_payload(bodies[0]).find("watering due at 7:00 didn't start") != std::string::npos, "missed watering noticed");
+    al.alerts_tick();
+    al.send_alerts();
+    CHECK(bodies.size() == 1, "...once");
+    paths.clear(); bodies.clear();
+
+    // the phone's iCloud sign-in lapsed: say so (the app refreshes it when opened)
+    status = 421;
+    reply = "{\"serverErrorCode\":\"AUTHENTICATION_REQUIRED\"}";
+    al.handle("POST", "/api/alerts/test", "");
+    al.send_alerts();
+    CHECK(al.handle("GET", "/api/alerts", "").body.find("open Lawnbreak on it once") != std::string::npos, "a lapsed sign-in is reported");
+    status = 200;
+    reply = "{\"records\":[{}]}";
+    al.handle("PUT", "/api/alerts/icloud", signup);
+    // no network: kept and retried
+    net_ok = false;
+    al.handle("POST", "/api/alerts/test", "");
+    CHECK(al.send_alerts() == 0, "offline: nothing sent");
+    net_ok = true;
+    paths.clear(); bodies.clear();
+    CHECK(al.send_alerts() == 1 && open_payload(bodies[0]).find("\"kind\":\"test\"") != std::string::npos, "back online: the alert goes");
+    CHECK(al.handle("GET", "/api/alerts", "").body.find("\"recent\":[{") != std::string::npos, "recent alerts listed");
+    CHECK(al.handle("DELETE", "/api/alerts/icloud/0123456789abcdef", "").status == 200 &&
+              al.handle("GET", "/api/alerts", "").body.find("\"destinations\":[]") != std::string::npos, "signed off");
+  }
+
+  // Home Assistant over MQTT: settings, discovery, state, and commands limited to what it's allowed
+  {
+    std::string ms;
+    Api ha(ctl, [] { return std::string("name\tHome\n"); }, [&](const std::string& x) { ms = x; }, "<html>", "lb-test01");
+    CHECK(ha.handle("PUT", "/api/mqtt", "{\"enabled\":true}").status == 400, "can't turn on without a broker address");
+    Response r = ha.handle("PUT", "/api/mqtt", "{\"enabled\":true,\"host\":\"homeassistant.local\",\"user\":\"lawnbreak\",\"pass\":\"s3cret\",\"role\":\"operator\",\"zones\":\"3,4\"}");
+    CHECK(r.status == 200 && r.body.find("\"has_password\":true") != std::string::npos && r.body.find("s3cret") == std::string::npos,
+          "settings stored; the password is never shown back");
+    CHECK(ms.find("mqtt\t1\thomeassistant.local\t1883\t0\tlawnbreak\ts3cret\tlawnbreak\thomeassistant\toperator\t3,4\t10\n") != std::string::npos,
+          "settings saved");
+    auto disc = ha.mqtt_discovery();
+    auto find = [&](const std::string& t) { for (auto& d : disc) if (d.first == t) return d.second; return std::string(); };
+    std::string v3 = find("homeassistant/valve/lawnbreak_lb_test01/zone_3/config");
+    CHECK(v3.find("\"command_topic\":\"lawnbreak/lb-test01/zone/3/set\"") != std::string::npos && v3.find("\"device_class\":\"water\"") != std::string::npos &&
+              v3.find("\"identifiers\":[\"lawnbreak_lb_test01\"],\"name\":\"Home\"") != std::string::npos,
+          "zone 3 is a valve on the Lawnbreak device");
+    CHECK(find("homeassistant/valve/lawnbreak_lb_test01/zone_5/config").empty(), "zone 5 isn't Home Assistant's: not offered");
+    CHECK(find("homeassistant/button/lawnbreak_lb_test01/program_A/config").empty(), "limited to some zones: no whole programs");
+    CHECK(!find("homeassistant/button/lawnbreak_lb_test01/stop/config").empty() && !find("homeassistant/number/lawnbreak_lb_test01/rain_delay/config").empty(),
+          "stop and rain delay offered");
+    ha.handle("POST", "/api/stop", "");
+    wait_for([&] { return ctl.status().active.empty(); });
+    CHECK(ha.mqtt_valve_pending("lawnbreak/lb-test01/zone/3/set", "OPEN") && ha.mqtt_state().find("\"opening\":[3]") != std::string::npos,
+          "the moment the command arrives: zone 3 opening (so Home Assistant's toggle doesn't flick back)");
+    CHECK(!ha.mqtt_valve_pending("lawnbreak/lb-test01/zone/5/set", "OPEN"), "not for a zone it may not use");
+    ha.mqtt_command("lawnbreak/lb-test01/zone/3/set", "OPEN");
+    CHECK(wait_for([&] { return !ctl.status().active.empty() && ctl.status().active[0] == 3; }), "OPEN from Home Assistant waters zone 3");
+    CHECK(ha.mqtt_state().find("\"opening\":[]") != std::string::npos, "confirmed: no longer opening, it's open");
+    CHECK(ha.mqtt_state().find("\"active\":[3],\"current\":3") != std::string::npos, "state says zone 3 is on");
+    CHECK(ha.handle("GET", "/api/activity", "").body.find("\"who\":\"Home Assistant\",\"what\":\"Ran Zone 3 for 10 min\"") != std::string::npos,
+          "logged as Home Assistant");
+    ha.mqtt_command("lawnbreak/lb-test01/zone/3/set", "CLOSE");
+    CHECK(wait_for([&] { return ctl.status().active.empty(); }), "CLOSE stops it");
+    ha.mqtt_command("lawnbreak/lb-test01/zone/5/set", "OPEN");
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    CHECK(ctl.status().active.empty() && ha.handle("GET", "/api/activity", "").body.find("Not allowed to water zone 5") != std::string::npos,
+          "zone 5 refused, and noted");
+    ha.mqtt_command("lawnbreak/lb-test01/run_minutes/set", "3");
+    CHECK(ha.mqtt_state().find("\"run_minutes\":3") != std::string::npos, "valve run length from Home Assistant");
+    ha.handle("PUT", "/api/mqtt", "{\"role\":\"viewer\",\"zones\":\"\"}");
+    disc = ha.mqtt_discovery();
+    CHECK(find("homeassistant/valve/lawnbreak_lb_test01/zone_3/config").empty() && !find("homeassistant/binary_sensor/lawnbreak_lb_test01/zone_3/config").empty(),
+          "a viewer gets sensors, not valves");
+    ha.mqtt_command("lawnbreak/lb-test01/stop/set", "PRESS");
+    ha.handle("PUT", "/api/mqtt", "{\"role\":\"operator\"}");
+    disc = ha.mqtt_discovery();
+    CHECK(!find("homeassistant/button/lawnbreak_lb_test01/program_A/config").empty(), "every zone: whole programs offered");
+  }
+
+  // the schedule as a calendar, and the Home Assistant extras built on it
+  {
+    struct tm mon{};
+    mon.tm_year = 2026 - 1900; mon.tm_mon = 11; mon.tm_mday = 14; mon.tm_hour = 5; mon.tm_min = 0; mon.tm_isdst = -1;   // Monday 5:00
+    int64_t cnow = int64_t(mktime(&mon));
+    std::string cs;
+    std::string hist = std::to_string(cnow - 86400 + 2 * 3600) + "\t900\t10\tA\tschedule\t\n" + std::to_string(cnow - 86400 + 2 * 3600 + 900) + "\t600\t11\tA\tschedule\t\n" +
+                       std::to_string(cnow - 2 * 86400) + "\t0\t0\tskip\tweather\t9 mm of rain in the last day\n";
+    Api cal(ctl, [] { return std::string("name\tHome\n"); }, [&](const std::string& x) { cs = x; }, "<html>", "lb-test01");
+    cal.set_clock([&] { return cnow; });
+    cal.set_history_store([&] { return hist; }, [](const std::string&) {});
+    cal.handle("PUT", "/api/rain-delay", "{\"days\":0}");
+    wait_for([&] { return ctl.status().rain_delay_days == 0 && ctl.status().dial_auto; });
+    cal.handle("PUT", "/api/programs/A", "{\"mode\":\"custom\",\"days\":[false,true,false,true,false,true,true],\"starts\":[\"07:00\"]}");
+    cal.handle("PUT", "/api/programs/A/meta", "{\"name\":\"Back lawn\"}");
+    auto plan = cal.planned_runs(cnow, 7);
+    std::vector<Api::Planned> a;
+    for (auto& r : plan) if (r.program == 0) a.push_back(r);
+    CHECK(a.size() == 4 && a[0].start == cnow + 2 * 3600 && a[0].title == "Back lawn", "A planned Mon, Wed, Fri, Sat at 7:00");
+    CHECK(!a.empty() && a[0].end - a[0].start > 0 && std::find(a[0].zones.begin(), a[0].zones.end(), 10) != a[0].zones.end(), "with its length and zones");
+    cal.handle("PUT", "/api/rain-delay", "{\"days\":2}");
+    wait_for([&] { return ctl.status().rain_delay_days == 2; });
+    a.clear();
+    for (auto& r : cal.planned_runs(cnow, 7)) if (r.program == 0) a.push_back(r);
+    CHECK(!a.empty() && a[0].start == cnow + 2 * 86400 + 2 * 3600, "a 2-day rain delay: the first is Wednesday's");
+    cal.handle("PUT", "/api/rain-delay", "{\"days\":0}");
+    wait_for([&] { return ctl.status().rain_delay_days == 0; });
+
+    Response r = cal.handle("GET", "/api/calendar.ics", "");
+    CHECK(r.status == 200 && r.type.find("text/calendar") != std::string::npos && r.body.find("BEGIN:VCALENDAR\r\n") == 0 &&
+              r.body.find("X-WR-CALNAME:Home watering\r\n") != std::string::npos, "the feed: an iCalendar, named after the controller");
+    CHECK(r.body.find("SUMMARY:💧 Back lawn\r\n") != std::string::npos, "planned waterings ahead");
+    CHECK(r.body.find("SUMMARY:✓ Back lawn\r\n") != std::string::npos && r.body.find("DESCRIPTION:Watered on schedule: Zone 10\\, Zone 11.") != std::string::npos,
+          "yesterday's run, both zones as one event, commas escaped");
+    CHECK(r.body.find("SUMMARY:🌧 Watering skipped: 9 mm of rain in the last day\r\n") != std::string::npos, "and the weather skip");
+    bool folded = true;
+    for (size_t at = 0, nl; (nl = r.body.find("\r\n", at)) != std::string::npos; at = nl + 2) folded &= nl - at <= 75;
+    CHECK(folded, "no line over 75 octets");
+
+    // claimed: the feed needs its key, by login or in the link
+    Phone owner6;
+    std::string store6 = "name\tHome\ngrant\t" + owner6.key() + "\towner\t\t0\t\t0\tNick\n";
+    Api calc(ctl, [&] { return store6; }, [&](const std::string& x) { store6 = x; }, "<html>", "lb-test01");
+    calc.set_clock([&] { return cnow; });
+    CHECK(calc.handle("GET", "/api/calendar.ics", "").status == 401, "claimed: no key, no calendar");
+    r = calc.handle("GET", "/api/calendar", "", owner6.sign("GET", "/api/calendar", "", cnow));
+    std::string key;
+    CHECK(r.status == 200 && json::get_string(r.body, "key", key) && key.size() == 32, "the owner sees the key");
+    CHECK(calc.handle("GET", "/api/calendar.ics?key=" + key, "").status == 200, "with ?key=, a calendar app gets it");
+    CHECK(calc.handle("GET", "/api/calendar.ics", "", {{"authorization", "Basic " + base64("lawnbreak:" + key)}}).status == 200,
+          "Home Assistant's login (Basic) works too");
+    CHECK(calc.handle("GET", "/api/calendar.ics?key=nope", "").status == 401, "a wrong key doesn't");
+    r = calc.handle("POST", "/api/calendar/reset", "", owner6.sign("POST", "/api/calendar/reset", "", cnow + 1));
+    CHECK(r.status == 200 && calc.handle("GET", "/api/calendar.ics?key=" + key, "").status == 401, "reset: the old key stops working");
+
+    // Home Assistant extras
+    cal.handle("PUT", "/api/mqtt", "{\"enabled\":true,\"host\":\"ha.local\",\"role\":\"operator\"}");
+    auto disc = cal.mqtt_discovery();
+    auto has = [&](const std::string& t) { for (auto& d : disc) if (d.first == t) return true; return false; };
+    std::string st = cal.mqtt_state();
+    CHECK(has("homeassistant/sensor/lawnbreak_lb_test01/next_watering/config") && st.find("\"next_title\":\"Back lawn\"") != std::string::npos,
+          "Next watering sensor: Back lawn");
+    CHECK(has("homeassistant/event/lawnbreak_lb_test01/watering/config"), "watering events entity");
+    CHECK(!has("homeassistant/sensor/lawnbreak_lb_test01/water_used/config"), "no flow rates: no water meter");
+    cal.handle("PUT", "/api/zones/10/flow", "{\"lpm\":30}");
+    disc = cal.mqtt_discovery();
+    CHECK(has("homeassistant/sensor/lawnbreak_lb_test01/water_used/config"), "with a flow rate: a water meter for the Energy dashboard");
+    CHECK(!has("homeassistant/switch/lawnbreak_lb_test01/pause_A/config"), "operator: no pause switches");
+    cal.handle("PUT", "/api/mqtt", "{\"role\":\"manager\"}");
+    disc = cal.mqtt_discovery();
+    CHECK(has("homeassistant/switch/lawnbreak_lb_test01/pause_A/config") && has("homeassistant/switch/lawnbreak_lb_test01/weather_skip/config"),
+          "manager: pause and weather switches");
+    cal.mqtt_command("lawnbreak/lb-test01/program/A/pause", "ON");
+    CHECK(cal.mqtt_state().find("\"paused\":[\"A\"]") != std::string::npos, "paused from Home Assistant");
+    cal.mqtt_command("lawnbreak/lb-test01/program/A/pause", "OFF");
+    CHECK(cal.mqtt_state().find("\"paused\":[]") != std::string::npos, "and resumed");
+    cal.take_mqtt_events();
+    cal.handle("POST", "/api/stop", "");
+    wait_for([&] { return ctl.status().active.empty(); });
+    cal.history_tick();
+    cal.handle("POST", "/api/zones/10/run", "{\"minutes\":2}");
+    wait_for([&] { return !ctl.status().active.empty(); });
+    cal.history_tick();
+    cnow += 60;
+    cal.handle("POST", "/api/stop", "");
+    wait_for([&] { return ctl.status().active.empty(); });
+    cal.history_tick();
+    auto ev = cal.take_mqtt_events();
+    CHECK(ev.size() == 2 && ev[0].find("\"event_type\":\"started\",\"zone\":10") != std::string::npos &&
+              ev[1].find("\"event_type\":\"finished\"") != std::string::npos, "started and finished events");
+    CHECK(cal.mqtt_state().find("\"water_total\":30.0") != std::string::npos && cs.find("wtotal\t30.0\n") != std::string::npos,
+          "a minute at 30 L/min: 30 litres on the meter, kept");
+  }
+
+  // the controller's clock: the sim's says 11:30 on 2026-11-25; the module's is two days on, at 7:20 local time
+  {
+    std::tm want{};
+    want.tm_year = 2026 - 1900; want.tm_mon = 10; want.tm_mday = 27; want.tm_hour = 7; want.tm_min = 20; want.tm_isdst = -1;
+    int64_t cnow = int64_t(mktime(&want));
+    Api ck(ctl, [] { return std::string("name\tHome\n"); }, [](const std::string&) {}, "<html>", "lb-test01");
+    ck.set_clock([&] { return cnow; });
+    wait_for([&] { return ctl.status().active.empty(); });
+    ck.clock_tick();   // the first look, right after start: the module the owner restarted waited ten minutes here
+    CHECK(sim.clock_day == 27, "set on the first look once connected");
+    CHECK(sim.clock_day == 27 && sim.clock_month == 11 && sim.clock_year == 2026, "the date is set");
+    CHECK(wait_for([&] { return ctl.status().time.rfind("07:", 0) == 0 && ctl.status().date == "2026-11-27"; }),
+          "and the time; read back from the controller");
+    CHECK(ck.handle("GET", "/api/activity", "").body.find("Set the controller's clock to 07:20 (it was 44 h slow)") != std::string::npos,
+          "in the activity log, with how far off it was");
+    // not again within the hour, and never mid-run
+    sim.clock_day = 1;
+    cnow += 1200;
+    ck.clock_tick();
+    CHECK(sim.clock_day == 1, "not again within the hour");
+    ck.handle("POST", "/api/zones/2/run", "{\"minutes\":5}");
+    wait_for([&] { return !ctl.status().active.empty(); });
+    cnow += 3600;
+    ck.clock_tick();
+    CHECK(sim.clock_day == 1, "not while watering");
+    ck.handle("POST", "/api/stop", "");
+    wait_for([&] { return ctl.status().active.empty(); });
+    CHECK(ck.handle("PUT", "/api/clock", "{\"sync\":false}").status == 200 && ck.handle("GET", "/api/clock", "").body.find("\"sync\":false") != std::string::npos,
+          "and it can be turned off");
+    cnow += 3600;
+    ck.clock_tick();
+    CHECK(sim.clock_day == 1, "off: left alone");
+    sim.clock_day = 25;
+    // the owner's time zone, by name: India (UTC+5:30, no daylight saving), whatever this machine's zone is
+    CHECK(ck.handle("PUT", "/api/clock", "{\"tz\":\"Atlantis/Nowhere\"}").status == 400, "an unknown zone is refused");
+    CHECK(ck.handle("PUT", "/api/clock", "{\"sync\":true,\"tz\":\"Asia/Kolkata\"}").status == 200 &&
+              ck.handle("GET", "/api/clock", "").body.find("\"tz\":\"Asia/Kolkata\",\"zone_now\":\"IST\"") != std::string::npos,
+          "set by name; the module's clock now calls it IST");
+    cnow = 1795700000 - 1795700000 % 86400 + 6 * 3600;   // 06:00 UTC: 11:30 in India
+    ck.clock_tick();
+    CHECK(wait_for([&] { return ctl.status().time.rfind("11:3", 0) == 0; }), "the controller is set to India's 11:30");
+    CHECK(ck.handle("PUT", "/api/clock", "{\"tz\":\"\"}").status == 200 && ck.handle("GET", "/api/clock", "").body.find("\"tz\":\"\"") != std::string::npos,
+          "and back to the device's own zone");
+  }
+
+  // Keep dry: a party on the back lawn (zones 10 and 11). Program A waters 10, 11, 12, 13 in turn (the sim's real
+  // run times): inside the window its protected zones are skipped and the rest still water; manual runs aren't touched;
+  // with every zone protected, the run stops.
+  {
+    int64_t dnow = 1795700000;
+    std::string ds;
+    Api dk(ctl, [] { return std::string("name\tHome\n"); }, [&](const std::string& x) { ds = x; }, "<html>", "lb-test01");
+    dk.set_clock([&] { return dnow; });
+    dk.handle("POST", "/api/stop", "");
+    wait_for([&] { return ctl.status().active.empty(); });
+    std::string ev = "{\"label\":\"Party\",\"start\":" + std::to_string(dnow + 3600) + ",\"end\":" + std::to_string(dnow + 7200) +
+                     ",\"before_s\":7200,\"zones\":\"10,11\"}";
+    Response r = dk.handle("POST", "/api/dry/preview", ev);
+    CHECK(r.status == 200 && r.body.find("\"active\":true") != std::string::npos && r.body.find("\"skips\":[") != std::string::npos,
+          "a preview: open now (two hours before), with what it would skip");
+    CHECK(dk.handle("GET", "/api/dry", "").body == "{\"events\":[]}", "a preview saves nothing");
+    CHECK(dk.handle("POST", "/api/dry", "{\"label\":\"x\",\"start\":5,\"end\":4}").status == 400, "an end before the start is refused");
+    r = dk.handle("POST", "/api/dry", ev);
+    CHECK(r.status == 200 && ds.find("dry\t") != std::string::npos && ds.find("\t10,11\tParty\n") != std::string::npos, "saved");
+    CHECK(dk.status_json().find("\"dry\":{\"id\":") != std::string::npos && dk.status_json().find("\"label\":\"Party\"") != std::string::npos,
+          "the status says it's keeping dry");
+
+    CHECK(dk.handle("POST", "/api/programs/A/run", "").status == 200, "program A starts (zone 10 first)");
+    CHECK(wait_for([&] { Status t = ctl.status(); return !t.queue.empty() && t.queue[0].zone == 10 && t.queue[0].program == 1; }),
+          "zone 10 watering, for program A");
+    dk.dry_tick();
+    CHECK(wait_for([&] { Status t = ctl.status(); return !t.queue.empty() && t.queue[0].zone == 11; }), "zone 10 skipped: on to zone 11");
+    dk.dry_tick();
+    CHECK(wait_for([&] { Status t = ctl.status(); return !t.queue.empty() && t.queue[0].zone == 12; }), "zone 11 skipped too: on to zone 12");
+    dk.dry_tick();
+    CHECK(wait_for([&] { Status t = ctl.status(); return !t.queue.empty() && t.queue[0].zone == 12; }), "zone 12 isn't protected: it waters");
+    std::string act = dk.handle("GET", "/api/activity", "").body;
+    CHECK(act.find("Kept dry for Party: skipped Zone 10 (Program A)") != std::string::npos, "the activity log says what was skipped");
+
+    dk.handle("POST", "/api/stop", "");
+    wait_for([&] { return ctl.status().active.empty(); });
+    CHECK(dk.handle("POST", "/api/zones/10/run", "{\"minutes\":2}").status == 200, "a manual run of zone 10");
+    CHECK(wait_for([&] { Status t = ctl.status(); return !t.queue.empty() && t.queue[0].zone == 10; }), "watering");
+    dk.dry_tick();
+    CHECK(wait_for([&] { Status t = ctl.status(); return !t.queue.empty() && t.queue[0].zone == 10; }), "left alone: someone meant it");
+
+    dk.handle("POST", "/api/stop", "");
+    wait_for([&] { return ctl.status().active.empty(); });
+    std::string id = r.body.substr(r.body.find("\"id\":\"") + 6, 8);
+    CHECK(dk.handle("DELETE", "/api/dry/" + id, "").status == 200 && dk.status_json().find("\"dry\":") == std::string::npos, "removed");
+    dnow += 30;
+    CHECK(dk.handle("POST", "/api/dry", "{\"label\":\"Wedding\",\"start\":" + std::to_string(dnow) + ",\"end\":" + std::to_string(dnow + 3600) + "}").status == 200,
+          "a whole-lawn event");
+    dk.handle("POST", "/api/programs/A/run", "");
+    CHECK(wait_for([&] { Status t = ctl.status(); return !t.queue.empty() && t.queue[0].program == 1; }), "program A running");
+    dk.dry_tick();
+    CHECK(wait_for([&] { return ctl.status().active.empty(); }), "every zone protected: the run stops");
+    CHECK(dk.handle("GET", "/api/activity", "").body.find("Kept dry for Wedding: skipped Zone 10 (Program A), the rest of the run too") != std::string::npos,
+          "and says so");
+    {
+      Api again(ctl, [&] { return ds; }, [](const std::string&) {}, "<html>", "lb-test01");
+      again.set_clock([&] { return dnow; });
+      CHECK(again.handle("GET", "/api/dry", "").body.find("\"label\":\"Wedding\"") != std::string::npos, "events survive a restart");
+    }
+  }
+
+  // the web page's password: claimed at the dial, logged in, limited like anyone, reset at the dial
+  {
+    int64_t wnow = 1795700000;
+    std::string ws;
+    Api web(ctl, [] { return std::string("name\tHome\n"); }, [&](const std::string& x) { ws = x; }, "<html>", "lb-test01");
+    web.set_clock([&] { return wnow; });
+    auto bearer = [](const std::string& t) { return std::map<std::string, std::string>{{"authorization", "Bearer " + t}}; };
+    CHECK(web.handle("GET", "/api/web", "").body.find("\"password_set\":false,\"claimed\":false") != std::string::npos, "no password, unclaimed");
+    CHECK(web.handle("POST", "/api/web/setup", "{\"password\":\"abc\"}").status == 400, "too short a password is refused");
+    Response r = web.handle("POST", "/api/web/setup", "{\"password\":\"garden-hose\"}");
+    CHECK(r.status == 200 && r.body.find("\"turns_left\":1") != std::string::npos, "setting a password: turn the dial once");
+    sim.dial_off = true;
+    wait_for([&] { return web.handle("GET", "/api/claim", "").body.find("turn_back") != std::string::npos; }, 5000);
+    sim.dial_off = false;
+    CHECK(wait_for([&] { return web.handle("GET", "/api/web", "").body.find("\"password_set\":true,\"claimed\":true") != std::string::npos; }, 5000),
+          "dial back to AUTO: claimed by the web page");
+    CHECK(ws.find("webpw\t") != std::string::npos && ws.find("garden-hose") == std::string::npos, "the password is stored stretched, never as typed");
+    CHECK(web.handle("GET", "/api/status", "").status == 401, "claimed: no login, no status");
+    CHECK(web.handle("POST", "/api/web/login", "{\"password\":\"wrong\"}").status == 401, "a wrong password");
+    r = web.handle("POST", "/api/web/login", "{\"password\":\"garden-hose\"}");
+    std::string tok;
+    CHECK(r.status == 200 && json::get_string(r.body, "token", tok) && tok.size() == 32 && r.body.find("\"role\":\"owner\"") != std::string::npos,
+          "the right one: a session, as owner");
+    CHECK(web.handle("GET", "/api/status", "", bearer(tok)).status == 200, "logged in: the status");
+    CHECK(web.authorize_events("/api/events?session=" + tok, {}).status == 200 && web.authorize_events("/api/events", {}).status == 401,
+          "the live view with the session in its URL (EventSource can't send headers)");
+    CHECK(web.handle("PUT", "/api/programs/A", "{\"seasonal_pct\":100}", bearer(tok)).status == 200, "an owner session edits programs");
+    CHECK(web.handle("GET", "/api/activity", "", bearer(tok)).body.find("\"who\":\"Web page\",\"what\":\"Claimed this controller from the web page\"") != std::string::npos,
+          "in the activity log");
+    // guessing: five wrong, then a minute's pause even for the right one
+    for (int i = 0; i < 5; i++) web.handle("POST", "/api/web/login", "{\"password\":\"guess\"}");
+    CHECK(web.handle("POST", "/api/web/login", "{\"password\":\"garden-hose\"}").status == 429, "five wrong guesses: locked for a minute");
+    wnow += 61;
+    CHECK(web.handle("POST", "/api/web/login", "{\"password\":\"garden-hose\"}").status == 200, "then it works again");
+    {
+      std::string act = web.handle("GET", "/api/activity", "", bearer(tok)).body;
+      size_t logins = 0;
+      for (size_t i = act.find("Logged in on the web page"); i != std::string::npos; i = act.find("Logged in on the web page", i + 1)) logins++;
+      CHECK(logins == 1 && act.find("Five wrong passwords on the web page") != std::string::npos,
+            "three logins in a minute: one entry; five wrong passwords: one entry");
+    }
+    // log out
+    web.handle("POST", "/api/web/logout", "", bearer(tok));
+    CHECK(web.handle("GET", "/api/status", "", bearer(tok)).status == 401, "logged out: the session is gone");
+    // forgot it: three turns at the controller
+    r = web.handle("POST", "/api/web/reset", "{\"password\":\"new-sprinkler\"}");
+    CHECK(r.status == 200 && r.body.find("\"turns_left\":3") != std::string::npos, "forgot the password: three turns");
+    for (int i = 0; i < 3; i++) {
+      sim.dial_off = true;
+      wait_for([&] { return web.handle("GET", "/api/claim", "").body.find("turn_back") != std::string::npos; }, 5000);
+      sim.dial_off = false;
+      wait_for([&] { return web.handle("GET", "/api/claim", "").body.find("turn_off") != std::string::npos ||
+                            web.handle("GET", "/api/claim", "").body.find("\"stage\":\"claimed\"") != std::string::npos; }, 5000);
+    }
+    CHECK(wait_for([&] { return web.handle("POST", "/api/web/login", "{\"password\":\"new-sprinkler\"}").status == 200; }, 5000),
+          "the new password works");
+    CHECK(web.handle("POST", "/api/web/login", "{\"password\":\"garden-hose\"}").status == 401, "the old one doesn't");
+    // the owner (a phone) limits the web page to operator: it can water, not edit programs
+    Phone own;
+    std::string st7 = "name\tHome\ngrant\t" + own.key() + "\towner\t\t0\t\t0\tNick\n";
+    Api app(ctl, [&] { return st7; }, [&](const std::string& x) { st7 = x; }, "<html>", "lb-test01");
+    app.set_clock([&] { return wnow; });
+    std::string pb = "{\"password\":\"for-maria\",\"role\":\"operator\"}";
+    CHECK(app.handle("PUT", "/api/web", pb, own.sign("PUT", "/api/web", pb, wnow)).status == 200, "the owner turns on the web page as operator");
+    CHECK(app.handle("PUT", "/api/web", pb).status == 401, "...which needs the owner");
+    r = app.handle("POST", "/api/web/login", "{\"password\":\"for-maria\"}");
+    std::string t2;
+    json::get_string(r.body, "token", t2);
+    CHECK(app.handle("POST", "/api/zones/2/run", "{\"minutes\":1}", bearer(t2)).status == 200, "operator web page waters");
+    CHECK(app.handle("PUT", "/api/programs/A", "{\"seasonal_pct\":90}", bearer(t2)).status == 403, "but can't edit programs");
+    app.handle("POST", "/api/stop", "", bearer(t2));
+    // API keys for integrations: made by an owner, a bearer token, limited like anyone, removed like anyone
+    {
+      std::string kb = "{\"name\":\"Homebridge\",\"role\":\"operator\",\"zones\":\"2,3\"}";
+      CHECK(app.handle("POST", "/api/keys", kb, bearer(t2)).status == 403, "an operator can't make API keys");
+      CHECK(app.handle("POST", "/api/keys", "{\"name\":\"x\",\"role\":\"owner\"}", own.sign("POST", "/api/keys", "{\"name\":\"x\",\"role\":\"owner\"}", wnow)).status == 400,
+            "a key can't be an owner");
+      r = app.handle("POST", "/api/keys", kb, own.sign("POST", "/api/keys", kb, wnow));
+      std::string key;
+      CHECK(r.status == 200 && json::get_string(r.body, "token", key) && key.size() == 36 && key.compare(0, 4, "lbk_") == 0 &&
+                r.body.find("\"kind\":\"key\"") != std::string::npos, "the owner makes one: lbk_ + 32 hex, once");
+      CHECK(st7.find(key) == std::string::npos, "only its hash is stored");
+      CHECK(app.handle("GET", "/api/status", "", bearer(key)).status == 200, "the key reads the status");
+      CHECK(app.authorize_events("/api/events?api_key=" + key, {}).status == 200, "and the live stream, by URL");
+      CHECK(app.handle("POST", "/api/zones/2/run", "{\"minutes\":1}", bearer(key)).status == 200, "waters its zones");
+      app.handle("POST", "/api/stop", "", bearer(key));
+      CHECK(app.handle("POST", "/api/zones/5/run", "{\"minutes\":1}", bearer(key)).status == 403, "not others");
+      CHECK(app.handle("PUT", "/api/programs/A", "{\"seasonal_pct\":90}", bearer(key)).status == 403, "an operator key can't edit programs");
+      CHECK(app.handle("GET", "/api/status", "", bearer("lbk_" + std::string(32, '0'))).status == 401, "a made-up key gets nothing");
+      CHECK(app.handle("GET", "/api/activity", "", bearer(key)).body.find("\"who\":\"Homebridge\",\"what\":\"Ran ") != std::string::npos,
+            "the activity log names it");
+      std::string gl = app.handle("GET", "/api/grants", "", own.sign("GET", "/api/grants", "", wnow)).body;
+      size_t at = gl.find("\"name\":\"Homebridge\"");
+      std::string kid;
+      if (at != std::string::npos) { size_t i = gl.rfind("\"id\":\"", at); kid = gl.substr(i + 6, 16); }
+      CHECK(!kid.empty() && gl.find("\"kind\":\"phone\"") != std::string::npos, "listed with the phones, as a key");
+      {
+        Api restarted(ctl, [&] { return st7; }, [](const std::string&) {}, "<html>", "lb-test01");
+        restarted.set_clock([&] { return wnow; });
+        CHECK(restarted.handle("GET", "/api/status", "", bearer(key)).status == 200, "keys survive a restart");
+      }
+      std::string dp = "/api/grants/" + kid;
+      CHECK(app.handle("DELETE", dp, "", own.sign("DELETE", dp, "", wnow)).status == 200 &&
+                app.handle("GET", "/api/status", "", bearer(key)).status == 401, "removed: it stops working");
+      std::string eb = "{\"name\":\"Short\",\"role\":\"viewer\",\"expires_days\":1}";
+      r = app.handle("POST", "/api/keys", eb, own.sign("POST", "/api/keys", eb, wnow));
+      std::string k2;
+      json::get_string(r.body, "token", k2);
+      wnow += 2 * 86400;
+      CHECK(app.handle("GET", "/api/status", "", bearer(k2)).status == 401, "an expired key stops working");
+    }
+    // Wi-Fi on the ESP32: the password crosses the open setup network sealed to the module's key
+    {
+      std::string joined_ssid, joined_pw;
+      std::mutex jm;
+      Api::WifiHooks wh;
+      wh.status = [] { return std::string("{\"joined\":false,\"own\":\"Lawnbreak-1A2B\",\"ip\":\"192.168.4.1\"}"); };
+      wh.scan = [] { return std::string("[{\"ssid\":\"Home\",\"rssi\":-55,\"secure\":true}]"); };
+      wh.join = [&](const std::string& ss, const std::string& pw, std::string&) { std::lock_guard<std::mutex> g(jm); joined_ssid = ss; joined_pw = pw; return true; };
+      app.set_wifi(wh);
+      std::string box;
+      json::get_string(app.handle("GET", "/api/info", "").body, "box", box);
+      std::string boxraw;
+      from_hex(box, boxraw);
+      std::string wb = "{\"ssid\":\"Home\",\"sealed\":\"" + seal_for(boxraw, "hunter2 ünï") + "\"}";
+      CHECK(app.handle("PUT", "/api/wifi", wb, bearer(t2)).status == 403, "claimed: an operator can't move it to another network");
+      CHECK(app.handle("PUT", "/api/wifi", wb).status == 401, "nor someone on its open network");
+      CHECK(app.handle("PUT", "/api/wifi", wb, own.sign("PUT", "/api/wifi", wb, wnow)).status == 200, "the owner can");
+      CHECK(wait_for([&] { std::lock_guard<std::mutex> g(jm); return joined_ssid == "Home"; }, 3000) && joined_pw == "hunter2 ünï",
+            "the sealed password opened and reached the radio");
+      CHECK(wait_for([&] { return app.handle("GET", "/api/wifi", "", bearer(t2)).body.find("\"note\":\"Joined Home\"") != std::string::npos; }, 3000),
+            "the status says how it went");
+      std::string other_priv, other_pub;
+      p256_keypair(other_priv, other_pub);
+      std::string bad = "{\"ssid\":\"Home\",\"sealed\":\"" + seal_for(other_pub, "x") + "\"}";
+      CHECK(app.handle("PUT", "/api/wifi", bad, own.sign("PUT", "/api/wifi", bad, wnow)).status == 400, "sealed to another module: refused");
+      CHECK(app.handle("GET", "/api/wifi/scan", "", bearer(t2)).body.find("\"ssid\":\"Home\"") != std::string::npos, "the networks it sees");
+      // updates over Wi-Fi (the ESP32): owner only, the image goes to the platform
+      std::string got_image;
+      app.set_version("v0.1.0");
+      app.set_updater([&](const std::string& img, std::string& v, std::string& err) {
+        if (img.compare(0, 4, "LBFW") != 0) { err = "that's not Lawnbreak firmware"; return false; }
+        got_image = img; v = "v0.2.0"; return true;
+      });
+      CHECK(app.handle("GET", "/api/info", "").body.find("\"version\":\"v0.1.0\",\"updates\":true") != std::string::npos, "info says the version, and that it updates");
+      std::string img = "LBFW" + std::string(4096, 'x');
+      CHECK(app.handle("POST", "/api/update", img, bearer(t2)).status == 403, "an operator can't update the firmware");
+      CHECK(app.handle("POST", "/api/update", std::string(4096, 'y'), own.sign("POST", "/api/update", std::string(4096, 'y'), wnow)).status == 400, "not firmware: refused");
+      r = app.handle("POST", "/api/update", img, own.sign("POST", "/api/update", img, wnow));
+      CHECK(r.status == 200 && got_image == img && r.body.find("\"version\":\"v0.2.0\"") != std::string::npos, "the owner updates it");
+      CHECK(app.handle("GET", "/api/activity", "", bearer(t2)).body.find("Updated the firmware to v0.2.0") != std::string::npos, "logged");
+      app.set_updater(nullptr);
+      app.set_wifi({});
+      CHECK(app.handle("GET", "/api/wifi", "", bearer(t2)).body == "{\"managed\":false}", "on the Pi: the OS runs Wi-Fi");
+    }
+    std::string gp = "/api/grants/7765622d70616765";
+    CHECK(app.handle("DELETE", gp, "", own.sign("DELETE", gp, "", wnow)).status == 200 &&
+              app.handle("GET", "/api/status", "", bearer(t2)).status == 401, "removing the Web page member ends its access");
+    // the owner lost their phone and has no app to hand: the page sets a password at the controller (three turns),
+    // becomes an owner, and removes the lost phone
+    r = app.handle("POST", "/api/web/reset", "{\"password\":\"lost-my-phone\"}");
+    CHECK(r.status == 200 && r.body.find("\"turns_left\":3") != std::string::npos, "claimed by a phone, no page password: three turns from the page");
+    for (int i = 0; i < 3; i++) {
+      sim.dial_off = true;
+      wait_for([&] { return app.handle("GET", "/api/claim", "").body.find("turn_back") != std::string::npos; }, 5000);
+      sim.dial_off = false;
+      wait_for([&] { return app.handle("GET", "/api/claim", "").body.find("turn_off") != std::string::npos ||
+                            app.handle("GET", "/api/claim", "").body.find("\"stage\":\"claimed\"") != std::string::npos; }, 5000);
+    }
+    std::string t3;
+    CHECK(wait_for([&] { r = app.handle("POST", "/api/web/login", "{\"password\":\"lost-my-phone\"}"); return r.status == 200; }, 5000) &&
+              json::get_string(r.body, "token", t3) && r.body.find("\"role\":\"owner\"") != std::string::npos, "the page is an owner");
+    std::string lost = "/api/grants/" + own.key().substr(0, 16);
+    CHECK(app.handle("DELETE", lost, "", bearer(t3)).status == 200 && app.handle("GET", "/api/status", "", own.sign("GET", "/api/status", "", wnow)).status == 401,
+          "and removes the lost phone");
+    // reset access at the controller (handing over the house): everyone out, unclaimed, the yard's settings kept
+    std::string calKey;
+    json::get_string(app.handle("GET", "/api/calendar", "", bearer(t3)).body, "key", calKey);
+    CHECK(app.handle("POST", "/api/web/unclaim", "").body.find("\"turns_left\":3") != std::string::npos, "reset access: three turns");
+    for (int i = 0; i < 3; i++) {
+      sim.dial_off = true;
+      wait_for([&] { return app.handle("GET", "/api/claim", "").body.find("turn_back") != std::string::npos; }, 5000);
+      sim.dial_off = false;
+      wait_for([&] { return app.handle("GET", "/api/claim", "").body.find("turn_off") != std::string::npos ||
+                            app.handle("GET", "/api/claim", "").body.find("\"claimed\":false") != std::string::npos; }, 5000);
+    }
+    CHECK(wait_for([&] { return app.handle("GET", "/api/web", "").body.find("\"password_set\":false,\"claimed\":false") != std::string::npos; }, 5000),
+          "unclaimed, and the page password is gone");
+    CHECK(app.handle("GET", "/api/status", "", bearer(t3)).status == 200 && app.handle("POST", "/api/web/login", "{\"password\":\"lost-my-phone\"}").status != 200,
+          "open again like a new controller; the old password no longer logs in");
+    std::string calKey2;
+    json::get_string(app.handle("GET", "/api/calendar", "").body, "key", calKey2);
+    CHECK(!calKey.empty() && calKey2 != calKey, "a new calendar link");
+    CHECK(app.handle("GET", "/api/programs", "").status == 200 && st7.find("name\tHome") != std::string::npos, "the yard's settings stay");
+    CHECK(app.handle("GET", "/api/activity", "").body.find("Reset access at the controller") != std::string::npos, "in the activity log");
+  }
+
+  sim.drop_session();   // like the LNK2 restarting: the ME3 goes back to Manchester
+  CHECK(wait_for([&] { return !ctl.status().connected; }), "notices the session dropped");
+  CHECK(wait_for([&] { return ctl.status().connected && sim.handshakes == 2; }, 5000), "reconnects with a fresh handshake");
+
+  sim.unplugged = true;
+  CHECK(wait_for([&] { return !ctl.status().connected; }), "notices the controller went quiet");
+  r = api.handle("POST", "/api/stop", "");
+  CHECK(r.status == 503, "commands while disconnected are a 503");
+  sim.unplugged = false;
+  CHECK(wait_for([&] { return ctl.status().connected; }, 8000), "comes back when the controller answers again");
+
+  ctl.stop();
+  th.join();
+}
+
+int main() {
+  test_proto();
+  test_manchester();
+  test_controller_and_api();
+
+  // A deaf controller (the 2026-11-25 outage): after 10 unanswered attempts the module goes quiet for a
+  // minute, and a port that only recovers after a quiet spell connects again by itself.
+  {
+    SimLink sim2;
+    sim2.stuck = true;
+    sim2.stuck_quiet_ms = 30000;
+    Controller c2(sim2);
+    std::thread t2([&] { c2.run(); });
+    CHECK(wait_for([&] { return c2.status().state == "resting"; }, 20000), "goes quiet after repeated unanswered handshakes");
+    CHECK(sim2.releases >= 1, "the line was released while resting");
+    CHECK(wait_for([&] { return c2.status().connected; }, 20000), "a stuck port that needs a quiet spell reconnects by itself");
+    c2.stop();
+    t2.join();
+  }
+  {
+    SimLink sim3;
+    sim3.unplugged = true;
+    Controller c3(sim3);
+    std::thread t3([&] { c3.run(); });
+    CHECK(wait_for([&] { return c3.status().state == "resting"; }, 20000), "unplugged: rests instead of hammering");
+    auto t0 = std::chrono::steady_clock::now();
+    c3.stop();
+    t3.join();
+    CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(2), "stop() ends a resting session promptly");
+  }
+
+  // ---- access: keys, not accounts
+  CHECK(to_hex(sha256("abc")) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "SHA-256 of abc (FIPS 180-4 vector)");
+  CHECK(to_hex(sha256("")) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "SHA-256 of nothing");
+  CHECK(to_hex(sha256(std::string(1000, 'a'))).substr(0, 16) == "41edece42d63e8d9", "SHA-256 over several blocks");
+  {
+    // signed by Python's cryptography library: our check accepts a standard P-256 signature
+    std::string pub, sig;
+    from_hex("6a10537af1c05d35980d682562d76e7c0c523733b15b394f8d6a3a988cf27f451dfc99a8f52615b12ecbbe057a17f698afaeb12b0d481b755e9c1ddd54323650", pub);
+    from_hex("c6958585f01e4e43a866c9fdacd4d17bc66b4f0d7e2b9c4b54b2ac6c19a906310b1573a90a7c027971e7fdd98c342b0bbecd8029ae85e36f759faa69d55d7108", sig);
+    std::string msg = "GET\n/api/status\n1795650000\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    CHECK(p256_verify(pub, msg, sig), "P-256 signature from an independent implementation verifies");
+    CHECK(!p256_verify(pub, msg + "x", sig), "...and fails for a different message");
+  }
+  {
+    SimLink sim4;
+    Controller c4(sim4);
+    std::thread t4([&] { c4.run(); });
+    CHECK(wait_for([&] { return c4.status().connected; }), "access tests: connected");
+    std::string store;
+    int64_t now = 1795650000;
+    Api a(c4, [] { return std::string(); }, [&](const std::string& s) { store = s; }, "<html>", "lb-auth");
+    a.set_clock([&] { return now; });
+    Phone owner, gardener, stranger;
+
+    CHECK(a.handle("GET", "/api/status", "").status == 200, "unclaimed: open as before");
+    Response r = a.handle("POST", "/api/claim", "{\"key\":\"" + owner.key() + "\",\"name\":\"Nick\"}");
+    CHECK(r.status == 200 && r.body.find("turn_off") != std::string::npos, "claim started: turn the dial off");
+    CHECK(a.handle("GET", "/api/status", "").status == 200, "still open until the dial proof is done");
+    sim4.dial_off = true;
+    CHECK(wait_for([&] { return a.handle("GET", "/api/claim", "").body.find("turn_back") != std::string::npos; }, 5000), "dial OFF seen");
+    sim4.dial_off = false;
+    CHECK(wait_for([&] { return a.handle("GET", "/api/claim", "").body.find("\"claimed\":true") != std::string::npos; }, 5000),
+          "dial back to AUTO: claimed by the phone that asked");
+    CHECK(store.find("grant\t" + owner.key() + "\towner") != std::string::npos, "owner grant saved");
+    CHECK(a.handle("POST", "/api/claim", "{\"key\":\"" + stranger.key() + "\"}").status == 409, "a second claim is refused");
+
+    CHECK(a.handle("GET", "/api/status", "").status == 401, "claimed: unsigned request refused");
+    CHECK(a.handle("GET", "/api/info", "").status == 200, "info stays open (discovery)");
+    CHECK(a.handle("GET", "/api/status", "", stranger.sign("GET", "/api/status", "", now)).status == 401, "a stranger's key is refused");
+    auto h = owner.sign("GET", "/api/status", "", now);
+    CHECK(a.handle("GET", "/api/status", "", h).status == 200, "owner's signed request accepted");
+    CHECK(a.handle("GET", "/api/status", "", h).status == 401, "the same signed request can't be replayed");
+    CHECK(a.handle("GET", "/api/status", "", owner.sign("GET", "/api/status", "", now - 900)).status == 401, "a stale timestamp is refused");
+    auto tampered = owner.sign("PUT", "/api/rain-delay", "{\"days\":1}", now);
+    CHECK(a.handle("PUT", "/api/rain-delay", "{\"days\":7}", tampered).status == 401, "a changed body breaks the signature");
+    CHECK(a.authorize_events("/api/events", {}).status == 401 &&
+          a.authorize_events("/api/events", owner.sign("GET", "/api/events", "", now)).status == 200, "event stream needs a signature too");
+
+    // invite a gardener: operator for zones 1 and 2, for 30 days
+    std::string ib = "{\"role\":\"operator\",\"zones\":\"1,2\",\"access_days\":30,\"label\":\"Maria (gardener)\"}";
+    r = a.handle("POST", "/api/invites", ib, owner.sign("POST", "/api/invites", ib, now));
+    std::string secret;
+    CHECK(r.status == 200 && json::get_string(r.body, "secret", secret) && secret.size() == 32, "owner creates an invite");
+    CHECK(store.find(secret) == std::string::npos, "the invite secret itself is never stored");
+    std::string rb2 = "{\"secret\":\"" + secret + "\",\"key\":\"" + gardener.key() + "\",\"name\":\"Maria\"}";
+    r = a.handle("POST", "/api/invites/redeem", rb2);
+    CHECK(r.status == 200 && r.body.find("\"role\":\"operator\"") != std::string::npos, "gardener redeems the invite");
+    CHECK(a.handle("POST", "/api/invites/redeem", rb2).status == 404, "an invite works once");
+    std::string run1 = "{\"minutes\":1}";
+    CHECK(a.handle("POST", "/api/zones/2/run", run1, gardener.sign("POST", "/api/zones/2/run", run1, now)).status == 200, "gardener runs zone 2");
+    CHECK(a.handle("POST", "/api/zones/5/run", run1, gardener.sign("POST", "/api/zones/5/run", run1, now)).status == 403, "...but not zone 5");
+    CHECK(a.handle("POST", "/api/programs/A/run", "", gardener.sign("POST", "/api/programs/A/run", "", now)).status == 403,
+          "...nor a whole program, with limited zones");
+    std::string prog = "{\"seasonal_pct\":90}";
+    CHECK(a.handle("PUT", "/api/programs/A", prog, gardener.sign("PUT", "/api/programs/A", prog, now)).status == 403, "an operator can't edit programs");
+    CHECK(a.handle("GET", "/api/grants", "", gardener.sign("GET", "/api/grants", "", now)).status == 403, "an operator can't see who has access");
+    r = a.handle("GET", "/api/activity", "", owner.sign("GET", "/api/activity", "", now));
+    CHECK(r.body.find("\"who\":\"Maria\",\"what\":\"Ran Zone 2 for 1 min\"") != std::string::npos, "activity log: Maria ran zone 2");
+    CHECK(r.body.find("Claimed this controller") != std::string::npos && r.body.find("Joined as operator") != std::string::npos, "activity log: claim and join");
+
+    now += 31 * 86400;   // past the 30 days
+    CHECK(a.handle("GET", "/api/status", "", gardener.sign("GET", "/api/status", "", now)).status == 403, "access expires");
+    CHECK(a.handle("GET", "/api/status", "", owner.sign("GET", "/api/status", "", now)).status == 200, "the owner's doesn't");
+
+    // revoke, and the last owner can't be removed
+    std::string gpath = "/api/grants/" + gardener.id();
+    CHECK(a.handle("DELETE", gpath, "", owner.sign("DELETE", gpath, "", now)).status == 200, "owner removes the gardener");
+    CHECK(a.handle("GET", "/api/status", "", gardener.sign("GET", "/api/status", "", now)).status == 401, "removed: refused at once");
+    std::string opath = "/api/grants/" + owner.id();
+    CHECK(a.handle("DELETE", opath, "", owner.sign("DELETE", opath, "", now)).status == 409, "the last owner can't be removed");
+
+    // survives a restart
+    Api again(c4, [&] { return store; }, [](const std::string&) {}, "<html>", "lb-auth");
+    again.set_clock([&] { return now; });
+    CHECK(again.handle("GET", "/api/status", "").status == 401 &&
+          again.handle("GET", "/api/status", "", owner.sign("GET", "/api/status", "", now)).status == 200, "access list survives a restart");
+
+    // the owner lost their phone: reset ownership at the dial (three OFF->AUTO turns)
+    {
+      Phone newphone, interloper;
+      std::string ib2 = "{\"role\":\"viewer\",\"access_days\":0,\"label\":\"x\"}";
+      CHECK(again.handle("POST", "/api/invites", ib2, owner.sign("POST", "/api/invites", ib2, now)).status == 200, "an open invite before the reset");
+      CHECK(again.handle("POST", "/api/claim", "{\"key\":\"" + newphone.key() + "\"}").status == 409, "claiming an owned controller needs reset");
+      Response rr = again.handle("POST", "/api/claim", "{\"key\":\"" + newphone.key() + "\",\"name\":\"Nick (new phone)\",\"reset\":true}");
+      CHECK(rr.status == 200 && rr.body.find("\"turns_left\":3") != std::string::npos && rr.body.find("\"reset\":true") != std::string::npos,
+            "reset started: three turns");
+      CHECK(again.handle("POST", "/api/claim", "{\"key\":\"" + interloper.key() + "\",\"reset\":true}").status == 409,
+            "another phone can't take over a claim in progress");
+      CHECK(again.handle("GET", "/api/status", "", owner.sign("GET", "/api/status", "", now)).status == 200, "the old owner still works meanwhile");
+      auto turn = [&](int left_after) {
+        sim4.dial_off = true;
+        bool off = wait_for([&] { return again.handle("GET", "/api/claim", "").body.find("turn_back") != std::string::npos; }, 5000);
+        sim4.dial_off = false;
+        if (left_after == 0) return off && wait_for([&] { return again.handle("GET", "/api/claim", "").body.find("\"stage\":\"claimed\"") != std::string::npos; }, 5000);
+        return off && wait_for([&] { return again.handle("GET", "/api/claim", "").body.find("\"turns_left\":" + std::to_string(left_after)) != std::string::npos; }, 5000);
+      };
+      CHECK(turn(2), "first turn counted");
+      CHECK(again.handle("GET", "/api/status", "", owner.sign("GET", "/api/status", "", now)).status == 200, "one turn isn't enough to reset");
+      CHECK(turn(1) && turn(0), "three turns: reset done");
+      CHECK(again.handle("GET", "/api/status", "", owner.sign("GET", "/api/status", "", now)).status == 401, "the lost phone is locked out");
+      CHECK(again.handle("GET", "/api/status", "", newphone.sign("GET", "/api/status", "", now)).status == 200, "the new phone is the owner");
+      Response g2 = again.handle("GET", "/api/grants", "", newphone.sign("GET", "/api/grants", "", now));
+      CHECK(g2.status == 200 && g2.body.find(owner.id()) == std::string::npos && g2.body.find("\"invites\":[]") != std::string::npos,
+            "old grants and invites are gone");
+      Response act = again.handle("GET", "/api/activity", "", newphone.sign("GET", "/api/activity", "", now));
+      CHECK(act.body.find("Reset ownership at the controller") != std::string::npos, "the reset is in the activity log");
+    }
+    c4.stop();
+    t4.join();
+  }
+
+  // ---- MQTT 3.1.1 packets (Home Assistant), checked byte for byte against the spec's layout
+  {
+    std::string c = mqtt::connect("lb-1", "ha", "pw", 60, "lawnbreak/lb-1/status", "offline");
+    CHECK(to_hex(c) == "1038" "00044d515454" "04" "e6" "003c" "00046c622d31" "00156c61776e627265616b2f6c622d312f737461747573"
+                       "00076f66666c696e65" "00026861" "00027077",
+          "CONNECT: MQTT 3.1.1, clean session, retained will, user and password, keepalive 60");
+    CHECK(to_hex(mqtt::publish("a/b", "on", true)) == "3107" "0003612f62" "6f6e", "PUBLISH retained");
+    CHECK(to_hex(mqtt::subscribe(1, {"x/#"})) == "8208" "0001" "0003782f23" "00", "SUBSCRIBE (QoS 0)");
+    std::string big = mqtt::publish("t", std::string(200, 'x'), false);
+    CHECK(uint8_t(big[1]) == 0xCB && uint8_t(big[2]) == 0x01 && mqtt::frame_length(big) == long(big.size()), "remaining length over 127 bytes: two bytes");
+    CHECK(mqtt::frame_length(big.substr(0, 2)) == 0 && mqtt::frame_length(std::string("\x30\xff\xff\xff\xff\x01", 6)) == -1,
+          "frame length: need more, and malformed");
+    mqtt::Packet p;
+    std::string topic, payload;
+    CHECK(mqtt::parse(mqtt::publish("lawnbreak/lb-1/zone/3/set", "OPEN", false), p) && mqtt::parse_publish(p, topic, payload) &&
+              topic == "lawnbreak/lb-1/zone/3/set" && payload == "OPEN", "an incoming command parsed");
+    std::string q1 = std::string("\x32\x09\x00\x03" "a/b" "\x00\x07" "hi", 11);   // QoS 1: a packet id before the payload
+    CHECK(mqtt::parse(q1, p) && mqtt::parse_publish(p, topic, payload) && payload == "hi", "QoS 1 publish: packet id skipped");
+    CHECK(mqtt::parse(std::string("\x20\x02\x00\x04", 4), p) && mqtt::connack_code(p) == 4 &&
+              mqtt::connack_reason(4) == "wrong user name or password", "CONNACK: a bad password, in words");
+  }
+
+  // ---- tunnel crypto, against RFC vectors and Python's cryptography (OpenSSL)
+  {
+    auto hx = [](const char* h) { std::string r; from_hex(h, r); return r; };
+    std::string key, nonce = hx("070000004041424344454647"), aad = hx("50515253c0c1c2c3c4c5c6c7");
+    for (int i = 0x80; i < 0xa0; i++) key.push_back(char(i));
+    std::string pt = "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it.";
+    std::string sealed = chacha20poly1305_seal(key, nonce, aad, pt);
+    CHECK(to_hex(sealed) == "d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d63dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b3692ddbd7f2d778b8c9803aee328091b58fab324e4fad675945585808b4831d7bc3ff4def08e4b7a9de576d26586cec64b61161ae10b594f09e26a7e902ecbd0600691",
+          "ChaCha20-Poly1305 matches RFC 8439 2.8.2");
+    std::string back;
+    CHECK(chacha20poly1305_open(key, nonce, aad, sealed, back) && back == pt, "...and opens again");
+    std::string bad = sealed; bad[5] ^= 1;
+    CHECK(!chacha20poly1305_open(key, nonce, aad, bad, back), "a flipped bit fails the tag");
+    CHECK(!chacha20poly1305_open(key, nonce, aad + "x", sealed, back), "different associated data fails");
+    CHECK(to_hex(chacha20poly1305_seal(std::string(32, '\0'), std::string(12, '\0'), "", "")) == "4eb972c9a8fb3a1b382bb4d36f5ffad1", "empty message tag");
+    std::string longpt;
+    for (int i = 0; i < 1000; i++) longpt.push_back(char(i % 251));
+    CHECK(to_hex(sha256(chacha20poly1305_seal(key, nonce, "x", longpt))) == "352e3a059f1f2466dd8d4c34899393276111094fdcc955645ee011409eafd4e6",
+          "1000-byte message across many blocks");
+    CHECK(to_hex(hmac_sha256("Jefe", "what do ya want for nothing?")) == "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843", "HMAC-SHA256 (RFC 4231 case 2)");
+    std::string ikm(22, char(0x0b)), salt, info;
+    for (int i = 0; i < 13; i++) salt.push_back(char(i));
+    for (int i = 0xf0; i < 0xfa; i++) info.push_back(char(i));
+    CHECK(to_hex(hkdf_sha256(ikm, salt, info, 42)) == "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865", "HKDF (RFC 5869 case 1)");
+    std::string shared;
+    CHECK(p256_shared(hx("476e8615953010ae1a4a01580120aeb473ca4dd2e71d4d4ab643f3ced3522309"),
+                      hx("8baf04e2dc8b61a5f509d5e687be5810e1ca0467ffa8720477024b6007dfdfe6e2329cfdb3049ff342747a76fa77e5c460a556bd5c514b7221294cd58ab080f5"), shared) &&
+          to_hex(shared) == "63b9b9571839722df0652467fc965fa0cdf37bfd5a1b20217b2065078b0fca81", "P-256 ECDH matches OpenSSL");
+    std::string a1, A1, b1, B1, s1, s2;
+    CHECK(p256_keypair(a1, A1) && p256_keypair(b1, B1) && p256_shared(a1, B1, s1) && p256_shared(b1, A1, s2) && s1 == s2 && a1 != b1,
+          "fresh key pairs agree on a secret");
+  }
+
+  // ---- the encrypted tunnel, end to end in one process: a phone, the module, a claimed controller
+  {
+    SimLink sim5;
+    Controller c5(sim5);
+    std::thread t5([&] { c5.run(); });
+    CHECK(wait_for([&] { return c5.status().connected; }), "tunnel tests: connected");
+    std::string store5;
+    int64_t now5 = int64_t(time(nullptr));
+    Api a5(c5, [] { return std::string(); }, [&](const std::string& s) { store5 = s; }, "<html>", "lb-tun");
+    Phone owner5;
+    store5 += "grant\t" + owner5.key() + "\towner\t\t0\t\t0\tNick\n";   // claimed, as if by the dial
+    Api a6(c5, [&] { return store5; }, [&](const std::string& s) { store5 = s; }, "<html>", "lb-tun");
+    CHECK(a6.box_pub().size() == 64 && a6.box_pub() == a5.box_pub(), "the module's tunnel key is made once and kept");
+    CHECK(a6.handle("GET", "/api/info", "").body.find(to_hex(a6.box_pub())) != std::string::npos, "info publishes the tunnel key");
+
+    std::vector<std::string> out;   // frames the module sends on channel 7
+    std::mutex om;
+    Tunnel tun(a6, a6.box_priv(), a6.box_pub(), [&] { return c5.status().version; }, [&](uint32_t ch, const std::string& f) {
+      if (ch == 7) { std::lock_guard<std::mutex> g(om); out.push_back(f); }
+    });
+    auto take = [&](int ms = 3000) -> std::string {
+      for (int i = 0; i < ms / 10; i++) {
+        { std::lock_guard<std::mutex> g(om); if (!out.empty()) { std::string f = out.front(); out.erase(out.begin()); return f; } }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      }
+      return "";
+    };
+    // phone side of the handshake
+    std::string e_priv, e_pub, k_c2m, k_m2c;
+    p256_keypair(e_priv, e_pub);
+    tun.opened(7);
+    tun.frame(7, char(0x01) + e_pub);
+    std::string hs = take();
+    CHECK(hs.size() == 1 + 64 + 9 + 16 && hs[0] == 0x02, "module answers the handshake");
+    std::string f_pub = hs.substr(1, 64), ss1, ss2;
+    p256_shared(e_priv, a6.box_pub(), ss1);
+    p256_shared(e_priv, f_pub, ss2);
+    std::string okm = hkdf_sha256(ss1 + ss2, "", std::string("lawnbreak tunnel v1") + e_pub + f_pub + a6.box_pub(), 64);
+    k_c2m = okm.substr(0, 32); k_m2c = okm.substr(32, 32);
+    auto nonce = [](uint64_t n) { std::string o(12, '\0'); for (int i = 0; i < 8; i++) o[size_t(4 + i)] = char(n >> (8 * i)); return o; };
+    std::string conf;
+    CHECK(chacha20poly1305_open(k_m2c, nonce(0), "", hs.substr(65), conf) && conf == "lawnbreak", "phone confirms it's talking to the module that holds the key");
+    uint64_t nin = 1, nout = 0;
+    auto send = [&](const std::string& json) { tun.frame(7, char(0x03) + chacha20poly1305_seal(k_c2m, nonce(nout++), "", json)); };
+    auto recv = [&]() -> std::string {
+      std::string f = take(), p;
+      if (f.empty() || f[0] != 0x03 || !chacha20poly1305_open(k_m2c, nonce(nin), "", f.substr(1), p)) return "";
+      nin++;
+      return p;
+    };
+    auto req = [&](long id, const std::string& m, const std::string& path, const std::string& body) {
+      auto h = owner5.sign(m, path, body, now5);
+      return "{\"id\":" + std::to_string(id) + ",\"m\":\"" + m + "\",\"p\":\"" + path + "\",\"h\":{\"x-lb-key\":\"" + h["x-lb-key"] +
+             "\",\"x-lb-time\":\"" + h["x-lb-time"] + "\",\"x-lb-sig\":\"" + h["x-lb-sig"] + "\"},\"b\":\"" + base64(body) + "\"}";
+    };
+    send(req(1, "GET", "/api/status", ""));
+    std::string r1 = recv(), b1, rb;
+    json::get_string(r1, "b", b1);
+    unbase64(b1, rb);
+    CHECK(r1.find("\"id\":1,\"s\":200") != std::string::npos && rb.find("\"connected\":true") != std::string::npos, "a signed request through the tunnel gets the status");
+    std::string rd = "{\"days\":2}";
+    send(req(2, "PUT", "/api/rain-delay", rd));
+    std::string r2 = recv();
+    CHECK(r2.find("\"id\":2,\"s\":200") != std::string::npos && c5.status().rain_delay_days == 2, "a command through the tunnel reaches the controller");
+    send("{\"id\":3,\"m\":\"GET\",\"p\":\"/api/status\",\"h\":{},\"b\":\"\"}");
+    CHECK(recv().find("\"id\":3,\"s\":401") != std::string::npos, "an unsigned request inside the tunnel is still refused");
+    send(req(4, "GET", "/api/events", ""));
+    CHECK(recv().find("\"id\":4,\"s\":200") != std::string::npos, "event stream opened through the tunnel");
+    tun.tick();
+    CHECK(recv().find("\"id\":4,\"ev\":") != std::string::npos, "first status pushed at once");
+    send(req(5, "PUT", "/api/rain-delay", "{\"days\":0}"));
+    std::string got;
+    for (int i = 0; i < 40 && got.find("\"ev\"") == std::string::npos; i++) {
+      tun.tick();
+      std::string r = recv();
+      if (r.find("\"ev\"") != std::string::npos) got = r;
+    }
+    CHECK(got.find("rain_delay_days\\\":0") != std::string::npos, "a change is pushed to the subscriber");
+    // tampering kills the session
+    std::string sealed = chacha20poly1305_seal(k_c2m, nonce(nout++), "", req(6, "GET", "/api/status", ""));
+    sealed[3] ^= 1;
+    tun.frame(7, char(0x03) + sealed);
+    send(req(7, "GET", "/api/status", ""));
+    CHECK(take(500).empty(), "a tampered frame ends the session (nothing more is answered)");
+    // remote access needs a claimed controller
+    Api open5(c5, [] { return std::string(); }, [](const std::string&) {}, "<html>", "lb-open");
+    CHECK(open5.handle("PUT", "/api/relay", "{\"url\":\"wss://relay.example\"}").status == 409, "an unclaimed controller can't turn on remote access");
+    std::string rbody = "{\"url\":\"wss://relay.example\"}";
+    Response rr = a6.handle("PUT", "/api/relay", rbody, owner5.sign("PUT", "/api/relay", rbody, now5));
+    CHECK(rr.status == 200 && a6.relay_url() == "wss://relay.example" && a6.relay_token().size() == 32, "the owner turns on remote access; a relay token is made");
+    CHECK(a6.handle("GET", "/api/info", "").body.find("\"relay\":\"wss://relay.example\"") != std::string::npos, "info tells phones where the relay is");
+    c5.stop();
+    t5.join();
+  }
+  printf("%d/%d checks passed\n", checks - fails, checks);
+  return fails ? 1 : 0;
+}

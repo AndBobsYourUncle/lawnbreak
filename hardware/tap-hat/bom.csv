@@ -1,0 +1,26 @@
+Qty,Refs,Value,Footprint,Source
+1,J1,Controller XH-5,XH5,JST XH kit (male 5P header)
+1,J2,LNK2 1x5 RA,RA5,1x5 right-angle header (Amazon)
+1,J3,Pi GPIO 2x20,PI40,"2x20 female header (Amazon), solder on the BOTTOM"
+1,K1,HK19F-DC5V-SHG,RELAY,Amazon
+1,D1,1N4148,DO35,Amazon pack
+1,Q1,2N3904,TO92,Amazon pack
+2,R13 R18,1k,R,Mouser order
+3,R14 R16 R17,10k,R,Mouser order
+1,D2,LED red 3mm,LED3,Mouser order (any 3 mm red LED)
+1,U1,RB-0505S,SIP7,Mouser order
+7,C2 C4 C5 C6 C7 C8 C9,100n,C100n,Mouser order
+1,C3,10u,C10u,Mouser order
+1,U2,LM393,DIP8,Mouser order + 8-pin socket
+2,R1 R2,100k,R,Mouser order
+2,RV1 RV2,10k trimmer (Bourns 3362P),TRIM,Mouser order
+1,J4,THRESH test pins,HDR3,break 3 pins off a male header strip
+2,R3 R4,470,R,Mouser order
+3,U3 U4 U5,6N137,DIP8,Mouser order (onsemi 6N137M) + 8-pin socket
+2,R5 R6,2.2k,R,Mouser order
+1,R7,330,R,Mouser order
+1,JP1,TX EN jumper,HDR2,break 2 pins off a male header strip + 1 jumper cap
+1,A1,ADS1115,ADS1115,Mouser order (Adafruit 1085)
+2,R10 R12,1M,R,Mouser order
+2,R11 R15,47k,R,Mouser order
+1,A2,ISO1540,ISO1540,Adafruit 4903

@@ -1,0 +1,294 @@
+import SwiftUI
+import LawnbreakKit
+
+struct SettingsView: View {
+    @Environment(FleetStore.self) private var fleet
+    @State private var adding = UserDefaults.standard.string(forKey: "debugSetupBase") != nil   // -debugSetupBase: the module setup screens
+    @State private var sheet: SettingsSheet?
+    @State private var showAbout = UserDefaults.standard.bool(forKey: "debugAbout")   // -debugAbout YES (screenshots)
+    @State private var showPeople = false   // -debugPeople YES opens it (screenshots)
+    @State private var showWebPage = false  // -debugWebPage YES opens it (screenshots)
+    @State private var showLockScreen = UserDefaults.standard.bool(forKey: "debugLockScreen")   // -debugLockScreen YES (screenshots)
+    @State private var showWeather = UserDefaults.standard.bool(forKey: "debugWeather")         // -debugWeather YES (screenshots)
+    @State private var showHA = UserDefaults.standard.bool(forKey: "debugHomeAssistant")        // -debugHomeAssistant YES (screenshots)
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let c = fleet.selected, let r = fleet.record(c.id) {
+                    ControllerSettings(controller: c, record: r).id(c.id)
+                } else {
+                    Section { Text("No controller yet. Lawnbreak looks for them on this network.").foregroundStyle(.secondary) }
+                }
+                Section {
+                    Button { adding = true } label: { Label("Add a controller", systemImage: "plus.circle.fill") }
+                } header: { Text("Fleet") } footer: {
+                    FootText("\(fleet.records.count) controller\(fleet.records.count == 1 ? "" : "s") on \(Device.this). Sites and groups are this phone's way of organising them, used by bulk actions.")
+                }
+                Section {
+                    NavigationLink { LockScreenSettings() } label: { Label("Lock Screen", systemImage: "lock.iphone") }
+                } header: { Text(Device.This) }
+                Section {
+                    NavigationLink { AboutView() } label: {
+                        HStack(spacing: 12) {
+                            LawnbreakMark(scheme: .dark, small: true)
+                                .frame(width: 30, height: 30)
+                                .background(Theme.night, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            Text("About Lawnbreak")
+                        }
+                    }
+                }
+                Section {} footer: {
+                    VStack(spacing: 8) {
+                        LawnbreakLockup(size: 26)
+                        Text("Your sprinklers, off the leash.").font(.lbCaption)
+                        Text("Version \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+                            .font(.lbData)
+                    }
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, 32)   // the list's own section gap above, about the same below
+                }
+            }
+            .navigationDestination(isPresented: $showLockScreen) { LockScreenSettings() }
+            .navigationDestination(isPresented: $showWeather) { if let c = fleet.selected { WeatherView(controller: c) } }
+            .navigationDestination(isPresented: $showHA) { if let c = fleet.selected { HomeAssistantView(controller: c) } }
+            .navigationTitle("Settings")
+            .toolbar { ControllerSwitcher() }
+            .sheet(isPresented: $adding) { AddControllerSheet().presentationDetents([.medium, .large]) }
+            .sheet(item: $sheet) { s in
+                switch s {
+                case .claim(let c, let mode): ClaimSheet(controller: c, mode: mode)
+                case .relaySetup(let c): RelaySetupSheet(controller: c)
+                case .relayHelp: RelayHelp()
+                }
+            }
+            #if DEBUG
+            .task {   // -debugOpenClaim YES|unclaim|relay|relayHelp: open that sheet as soon as access is known (sims only; the first-launch race)
+                guard UserDefaults.standard.string(forKey: "debugOpenClaim") != nil, let c = fleet.selected, c.id.hasPrefix("sim-") else { return }
+                while c.access == .unknown { try? await Task.sleep(for: .milliseconds(50)) }
+                switch UserDefaults.standard.string(forKey: "debugOpenClaim") {
+                case "unclaim": sheet = .claim(c, .unclaim)
+                case "relay": sheet = .relaySetup(c)
+                case "relayHelp": sheet = .relayHelp
+                default: sheet = .claim(c, .claim)
+                }
+            }
+            #endif
+            .environment(\.openSheet) { sheet = $0 }
+            .navigationDestination(isPresented: $showAbout) { AboutView() }
+            .navigationDestination(isPresented: $showPeople) { if let c = fleet.selected { PeopleView(controller: c) } }
+            .navigationDestination(isPresented: $showWebPage) { if let c = fleet.selected { WebPageView(controller: c) } }
+            .task {
+                if UserDefaults.standard.bool(forKey: "debugPeople") { try? await Task.sleep(for: .seconds(2)); showPeople = true }
+                if UserDefaults.standard.bool(forKey: "debugWebPage") { try? await Task.sleep(for: .seconds(8)); showWebPage = true }
+            }
+        }
+    }
+}
+
+private struct ControllerSettings: View {
+    @Environment(FleetStore.self) private var fleet
+    let controller: ControllerStore
+    let record: FleetStore.Record
+    @State private var name = ""
+    @State private var site = ""
+    @State private var groups = ""
+    @State private var error: String?
+    @State private var confirmRemove = false
+    private enum Field { case name, site, groups }
+    @FocusState private var field: Field?
+
+    var body: some View {
+        Section {   // no Save button here: Done, or tapping away, saves the field
+            TextField("Name", text: $name).focused($field, equals: .name).submitLabel(.done)
+            TextField("Site, e.g. Smith residence", text: $site).focused($field, equals: .site).submitLabel(.done)
+            TextField("Groups, e.g. north route, tuesdays", text: $groups).focused($field, equals: .groups).submitLabel(.done)
+                .textInputAutocapitalization(.never)
+        } header: { Text("This controller") } footer: {
+            if let error { FootText(error).foregroundStyle(Theme.alert) }
+            else { FootText("The name is stored on the controller, so every phone sees it. Separate groups with commas.") }
+        }
+        .onAppear {   // on the first section: a Form is lazy, so a later section's onAppear may never run
+            name = controller.name
+            site = record.site
+            groups = record.groups.joined(separator: ", ")
+        }
+        .onChange(of: controller.name) { old, new in if name.isEmpty || name == old { name = new } }
+        .onChange(of: field) { old, _ in if let old { commit(old) } }   // Done or tapping away both end up here
+        let demo = controller.id == Demo.id
+        Section {
+            if !demo { NavigationLink { WeatherView(controller: controller) } label: { Label("Weather skip", systemImage: "cloud.sun.rain") } }
+            NavigationLink { RulesView(controller: controller) } label: { Label("Watering rules", systemImage: "building.columns") }
+            if !demo { NavigationLink { CalendarView(controller: controller) } label: { Label("Calendar", systemImage: "calendar") } }
+            if !demo, controller.myGrant == nil || controller.myGrant?.role == "owner" {
+                NavigationLink { HomeAssistantView(controller: controller) } label: { Label("Home Assistant", systemImage: "house") }
+            }
+        } header: { Text("Smart watering") }
+        if demo {
+            // the demo garden runs inside the app: nothing outside it can reach it, and it reaches nothing outside
+            Section {
+                ForEach([("Weather skip", "cloud.sun.rain"), ("Calendar", "calendar"), ("Home Assistant", "house"), ("Alerts", "bell"),
+                         ("People and invites", "person.2"), ("Web page", "globe"), ("Remote access", "antenna.radiowaves.left.and.right")], id: \.0) { t, i in
+                    Label(t, systemImage: i).foregroundStyle(.secondary)
+                }
+            } header: { Text("With a real module") } footer: {
+                FootText("These need a Lawnbreak module on your controller: they reach the internet, or let other phones and apps in. The demo garden runs inside this app, so they're off here.")
+            }
+        } else {
+            AlertsSection(controller: controller)
+            AccessSection(controller: controller)
+            RemoteAccessSection(controller: controller)
+            if controller.takesUpdates { ModuleUpdateSection(controller: controller) }
+        }
+        Section("Connection") {
+            LabeledContent("Status") {
+                StatusPill(text: statusText, color: statusColor)
+            }
+            LabeledContent("Address", value: controller.viaRelay ? "Via relay" : (controller.moduleURL?.host() ?? "Searching…"))
+            LabeledContent("ID") { Text(controller.id).font(.lbData).foregroundStyle(.secondary) }
+        }
+        if let s = controller.status {
+            Section("Controller") {
+                LabeledContent("Model", value: "ESP-Me3")
+                LabeledContent("Firmware", value: s.firmware)
+                ClockRows(controller: controller, shown: "\(s.date) \(s.time)")
+                LabeledContent("Dial", value: s.dialOff ? "OFF" : "AUTO")
+                LabeledContent("Zones", value: "\(s.zones.count)")
+            }
+        }
+        Section {
+            Button("Re-read programs from the controller") { Task { await controller.refreshPrograms() } }
+            Button("Remove from \(Device.this)", role: .destructive) { confirmRemove = true }
+        } footer: {
+            FootText("Re-read after editing a program at the controller. Removing it here doesn't stop the watering.")
+        }
+        .confirmationDialog("Remove \(controller.name) from \(Device.this)?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Remove", role: .destructive) { fleet.remove(controller.id) }
+        } message: {
+            Text("Its schedules keep running. It shows up again under Found if it's on this network.")
+        }
+
+    }
+
+    private func commit(_ f: Field) {
+        switch f {
+        case .name:
+            let n = name.trimmingCharacters(in: .whitespaces)
+            if n.isEmpty { name = controller.name }
+            else if n != controller.name { error = nil; Task { error = await fleet.rename(controller.id, to: n) } }
+        case .site: if site != record.site { fleet.setSite(controller.id, site) }
+        case .groups:
+            let g = groups.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            if g != record.groups { fleet.setGroups(controller.id, g) }
+        }
+    }
+
+    private var statusText: String {
+        switch controller.health {
+        case .offline: return "Offline"
+        case .connecting: return "Connecting"
+        case .noController: return "No controller"
+        default: return "Connected"
+        }
+    }
+
+    private var statusColor: Color {
+        switch controller.health {
+        case .offline, .noController: return Theme.alert
+        case .connecting: return .secondary
+        default: return Theme.sproutText
+        }
+    }
+}
+
+/// The controller's clock, how far off it is, and (for managers) keeping it right: the module sets it when it's
+/// 90 s or more off (firmware/core/api_clock.cpp). Older modules have no /api/clock: just the time.
+struct ClockRows: View {
+    let controller: ControllerStore
+    let shown: String
+    @State private var state: ModuleAPI.ClockState?
+
+    var body: some View {
+        LabeledContent("Clock") {
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(shown)
+                if let d = state?.drift_s { Text(Self.drift(d)).font(.lbCaption).foregroundStyle(abs(d) < 90 ? Theme.sproutText : Theme.sun) }
+            }
+        }
+        .task { state = try? await controller.api?.clock() }   // (an EmptyView's task may never run in a List)
+        if let st = state, st.tz != nil {
+            let zone = (st.tz ?? "").isEmpty ? "The module's own" + (st.zone_now.map { " (\($0))" } ?? "") : TimeZonePicker.title(st.tz!)
+            if controller.may("manager") {
+                NavigationLink {
+                    TimeZonePicker(current: st.tz ?? "") { tz in
+                        Task { if let n = try? await controller.api?.setClock(tz: tz) { state = n } }
+                    }
+                } label: { LabeledContent("Time zone", value: zone) }
+            } else {
+                LabeledContent("Time zone", value: zone)
+            }
+        }
+        if let st = state, controller.may("manager") {
+            Toggle("Keep the clock right", isOn: Binding(get: { st.sync }, set: { on in
+                Task { if let n = try? await controller.api?.setClock(sync: on) { state = n } }
+            }))
+        }
+    }
+
+    static func drift(_ d: Int) -> String {
+        let a = abs(d)
+        if a < 90 { return "On time" }
+        let n = a < 5400 ? "\((a + 30) / 60) min" : a < 172800 ? "\((a + 1800) / 3600) h" : "\((a + 43200) / 86400) days"
+        return n + (d > 0 ? " slow" : " fast")
+    }
+}
+
+/// Choosing the controller's time zone: this phone's at the top, then every zone, searchable by city.
+struct TimeZonePicker: View {
+    let current: String
+    let choose: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var search = ""
+
+    static func title(_ id: String) -> String {
+        let city = id.split(separator: "/").last.map { $0.replacingOccurrences(of: "_", with: " ") } ?? id
+        let abbr = TimeZone(identifier: id)?.abbreviation() ?? ""
+        return abbr.isEmpty ? city : "\(city) (\(abbr))"
+    }
+
+    private var zones: [String] {
+        let all = TimeZone.knownTimeZoneIdentifiers.filter { $0.contains("/") && !$0.hasPrefix("Etc/") }
+        guard !search.isEmpty else { return all }
+        return all.filter { $0.replacingOccurrences(of: "_", with: " ").localizedCaseInsensitiveContains(search) }
+    }
+
+    var body: some View {
+        List {
+            if search.isEmpty {
+                Section {
+                    row(TimeZone.current.identifier, label: Device.This + "'s: " + Self.title(TimeZone.current.identifier))
+                }
+            }
+            Section {
+                ForEach(zones, id: \.self) { row($0, label: $0.replacingOccurrences(of: "_", with: " ")) }
+            }
+        }
+        .searchable(text: $search, prompt: "City")
+        .navigationTitle("Time zone")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(_ id: String, label: String) -> some View {
+        Button {
+            choose(id)
+            dismiss()
+        } label: {
+            HStack {
+                Text(label).foregroundStyle(.primary)
+                Spacer()
+                if id == current { Image(systemName: "checkmark").foregroundStyle(Theme.sproutText) }
+            }
+        }
+    }
+}

@@ -1,0 +1,38 @@
+# XIAO ESP32S3: 8 MB flash, 8 MB octal PSRAM
+CONFIG_IDF_TARGET="esp32s3"
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_USE_MALLOC=y
+# the core is C++17 with threads, exceptions off is fine but std::thread needs pthread stacks big enough for JSON
+CONFIG_COMPILER_CXX_EXCEPTIONS=y
+CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT=10240
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=10240
+# the controller line runs on core 1; Wi-Fi and everything else default to core 0
+CONFIG_FREERTOS_HZ=1000
+# TLS: the relay, the weather service, alerts, an MQTT broker. Common roots bundled.
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL=y
+CONFIG_MBEDTLS_DYNAMIC_BUFFER=y
+# sockets: an HTTP server with a few live streams, the relay, MQTT
+CONFIG_LWIP_MAX_SOCKETS=16
+CONFIG_LWIP_SO_RCVBUF=y
+# the module's clock comes from NTP (and from the controller before that)
+CONFIG_LWIP_SNTP_MAX_SERVERS=2
+# the controller line busy-waits on core 1 during Manchester exchanges (a few hundred ms at most)
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=n
+# updates over Wi-Fi: new firmware that doesn't confirm itself within a minute is rolled back at the next restart
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+# Internal RAM is for task stacks: ordinary allocations over 1 KB and the Wi-Fi/lwIP buffers go to the 8 MB PSRAM.
+# (With everything under 16 KB kept internal, two phones' connections ran internal RAM out and into pieces.)
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=1024
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+
+# Wi-Fi receive buffers, as the module has run since 2026-12-04 (pinned so a fresh build matches the tested one)
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=2
+CONFIG_ESP_WIFI_RX_BA_WIN=2
+CONFIG_WIFI_RMT_STATIC_RX_BUFFER_NUM=10
+CONFIG_WIFI_RMT_RX_BA_WIN=6
+CONFIG_LWIP_TCP_OOSEQ_MAX_PBUFS=4

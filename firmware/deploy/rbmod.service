@@ -1,0 +1,15 @@
+[Unit]
+Description=Rain Bird module (rbmod): talks to the ESP-Me3, serves the API and web page
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pi
+ExecStart=/usr/local/bin/rbmod --port 8080 --state /home/pi/.rbmod/state.txt
+Restart=always
+RestartSec=3
+# The Manchester handshake is bit-banged with busy waits: a higher priority keeps its timing clean.
+Nice=-10
+
+[Install]
+WantedBy=multi-user.target

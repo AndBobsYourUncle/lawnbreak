@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.lawnbreak.app.refresh</string>
+	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.lawnbreak.app.invite</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>lawnbreak</string>
+			</array>
+		</dict>
+	</array>
+	<key>CKSharingSupported</key>
+	<true/>
+	<key>INAlternativeAppNames</key>
+	<array>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>Lawn Break</string>
+			<key>INAlternativeAppNamePronunciationHint</key>
+			<string>lawn break</string>
+		</dict>
+		<dict>
+			<key>INAlternativeAppName</key>
+			<string>Lawn Brake</string>
+			<key>INAlternativeAppNamePronunciationHint</key>
+			<string>lawn brake</string>
+		</dict>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LBCloudKitAPIToken</key>
+	<string>932d58a3a82d16fa81b501e3f856873c8dd3f49ebd66bbd86518de116f7bae21</string>
+	<key>LBCloudKitAPITokenProduction</key>
+	<string>92719c4aebcbc2d233915325ecd1ac297778f7ce8ca7d4a7c7cb8de513e80707</string>
+	<key>LBKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)com.lawnbreak.shared</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_lawnbreak._tcp</string>
+	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Take a photo of a problem you find in a zone, like a broken head or a leak. It stays on this phone.</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>BricolageGrotesque-ExtraBold.ttf</string>
+		<string>BricolageGrotesque-SemiBold.ttf</string>
+		<string>InstrumentSans-Regular.ttf</string>
+		<string>InstrumentSans-SemiBold.ttf</string>
+		<string>JetBrainsMono-Medium.ttf</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>remote-notification</string>
+	</array>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+		<key>UIImageName</key>
+		<string>LaunchMark</string>
+	</dict>
+</dict>
+</plist>

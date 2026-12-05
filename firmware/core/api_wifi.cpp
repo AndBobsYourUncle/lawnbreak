@@ -1,0 +1,85 @@
+// The module's own Wi-Fi (docs/api.md, "Wi-Fi"), where the platform runs it (the ESP32):
+//   GET  /api/wifi        {"managed":true, ...the platform's status, "note"} (or "managed":false on the Pi)
+//   GET  /api/wifi/scan   the networks it can see
+//   PUT  /api/wifi        {"ssid","sealed"}: the password sealed to the module's key (core/seal.hpp), because the
+//                         module's setup network is open. Owner only once claimed (a neighbour can't move it).
+// The change happens on its own thread: the module tries the new network and keeps the old one if that fails,
+// so the reply comes before the move (the phone asking may be about to lose it).
+#include <chrono>
+#include <thread>
+
+#include "api.hpp"
+#include "json.hpp"
+#include "seal.hpp"
+
+namespace rb {
+
+namespace {
+Response error(int code, const std::string& msg) {
+  return {code, "application/json", "{\"ok\":false,\"error\":" + json::str(msg) + "}"};
+}
+}  // namespace
+
+Response Api::wifi_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const std::string& who) {
+  if (!wifi_.status) {
+    if (method == "GET" && p.size() == 2) return {200, "application/json", "{\"managed\":false}"};
+    return error(404, "this module's Wi-Fi is set up by its operating system");
+  }
+  if (method == "GET" && p.size() == 2) {
+    std::string s = wifi_.status(), note;
+    {
+      std::lock_guard<std::mutex> g(mu_);
+      note = wifi_note_;
+    }
+    if (s.size() < 2 || s.back() != '}') s = "{}";
+    s.pop_back();
+    return {200, "application/json", s + (s.size() > 1 ? "," : "") + "\"managed\":true,\"note\":" + json::str(note) + "}"};
+  }
+  if (method == "GET" && p.size() == 3 && p[2] == "scan") return {200, "application/json", "{\"networks\":" + wifi_.scan() + "}"};
+  if (method == "PUT" && p.size() == 2) {
+    std::string ssid, sealed, password;
+    if (!json::get_string(body, "ssid", ssid) || ssid.empty() || ssid.size() > 32) return error(400, "body needs {\"ssid\", \"sealed\"}");
+    if (json::get_string(body, "sealed", sealed)) {
+      std::string priv, pub;
+      {
+        std::lock_guard<std::mutex> g(mu_);
+        priv = box_priv_;
+        pub = box_pub_;
+      }
+      if (!open_sealed(priv, pub, sealed, password)) return error(400, "the password didn't open: was it sealed to this module's key?");
+    }
+    if (password.size() > 63) return error(400, "a Wi-Fi password is 63 characters at most");
+    {
+      std::lock_guard<std::mutex> g(mu_);
+      wifi_note_ = "Joining " + ssid + "...";
+    }
+    std::thread([this, ssid, password, who] {
+      std::this_thread::sleep_for(std::chrono::milliseconds(800));   // let the reply reach the phone first
+      std::string err;
+      bool ok = wifi_.join(ssid, password, err);
+      {
+        std::lock_guard<std::mutex> g(mu_);
+        wifi_note_ = ok ? "Joined " + ssid : "Couldn't join " + ssid + (err.empty() ? "" : ": " + err) + ". Still on the network it had.";
+      }
+      log(who, ok ? "Moved to the Wi-Fi network " + ssid : "Tried the Wi-Fi network " + ssid + " and couldn't join it");
+    }).detach();
+    return {200, "application/json", "{\"ok\":true,\"joining\":" + json::str(ssid) + ",\"local\":" + json::str(local_name_) + "}"};
+  }
+  return error(405, "GET /api/wifi, GET /api/wifi/scan, PUT /api/wifi");
+}
+
+// POST /api/update (owner): the body is a firmware image (lawnbreak.bin from an ESP-IDF build).
+Response Api::update_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const std::string& who) {
+  if (!updater_) return error(404, "this module is updated another way (on the Pi: deploy/install.sh)");
+  if (method != "POST" || p.size() != 2) return error(405, "POST /api/update with the firmware image as the body");
+  if (body.size() < 1024) return error(400, "that's not a firmware image");
+  std::string version, err;
+  if (!updater_(body, version, err)) {
+    log(who, "Tried to update the firmware: " + err);
+    return error(400, err);
+  }
+  log(who, "Updated the firmware to " + version + " (restarting)");
+  return {200, "application/json", "{\"ok\":true,\"version\":" + json::str(version) + ",\"restarting\":true}"};
+}
+
+}  // namespace rb

@@ -1,0 +1,152 @@
+# Module API (v1)
+
+Served by the module on port **80** (the ESP32 module) or **8080** (`rbmod` on a Raspberry Pi). Found by Bonjour as **`_lawnbreak._tcp`**
+(TXT `api=1`). The built-in web page, the iOS app and later Home Assistant all use this API.
+Until a phone claims the module, anyone on the local network can use it. After that, requests must be
+signed by a phone with access (see Access below).
+
+Every response is JSON. Commands wait for the controller's acknowledgement, up to 5 s, and return
+`{"ok": true, "status": {...}}` (the fresh status) or `{"ok": false, "error": "..."}`.
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| GET | `/api/status` | | Full state (below) |
+| GET | `/api/events` | | Server-Sent Events: `event: status` with the full state at once and on every change (about once a second while the clock ticks), plus `: ping` every 15 s |
+| GET | `/api/info` | | `{"product":"lawnbreak","api":1,"id":"lb-0123456789ab","name":"Home"}`. `id` is stable for the module (from the OS machine-id on the Pi, the eFuse MAC on the ESP32); clients key their fleet on it, not on the address |
+| PUT | `/api/info` | `{"name":"Front yard"}` (40 chars max) | `{"ok":true,"info":{…}}`. The name lives on the module, so every phone sees it. `/api/status` and the event stream also carry `id` and `name` |
+| PUT | `/api/programs/{A-D}/meta` | `{"name":"Back lawn","tag":"Lawn","applied":"custom|0101010|1|06:12"}` (any of them; name 40 chars, tag 24, applied 200). `name` is the owner's name for the program, kept on the module | `{"ok":true,"programs":{…}}`. Fleet metadata kept on the module: `tag` names the fleet program it belongs to; `applied` is the schedule the fleet last wrote, so clients can tell "in step" from "changed here". Both come back on every program in `GET /api/programs` |
+| POST | `/api/programs/{A-D}/pause` | `{"note":"leak on zone 3","starts":["07:50"]}`, both optional | `{"ok":true,"programs":{…}}`. Needs manager. The module keeps the program's start times and clears them on the controller, so it doesn't run. `starts` is for a program whose times were already removed by hand. Pausing again only updates the note. While paused, `PUT /api/programs/X` with `starts` changes what it resumes with, not the controller. Start times added at the controller's own panel end the pause |
+| POST | `/api/programs/{A-D}/resume` | `{"starts":["07:00"]}`, optional | Needs manager. Writes the saved times back (or these). 409 if it isn't paused, 400 if it has no times to resume with |
+| PUT | `/api/order` | `{"order":["A","B","D"],"own_days":["D"]}`; `[]` clears it | **Run order.** Needs manager. B starts when A finishes, from A's start times, on A's days. Programs listed in `own_days` keep their own days; only their start time is set. Put them at the end so they never delay the others on days they don't run (the app's overlap fix does that). The module writes B's start times and days to the controller, so the controller still runs both on its own. It keeps them right when A changes: through the API at once, and from the controller's own panel within about a minute (the module re-reads programs every minute). A paused program takes no time; a paused follower keeps its computed time for when it resumes. If the chain would cross midnight, nothing is written and `order_problem` says why. `GET /api/programs` carries `"order"`, `"order_own_days"`, `"order_problem"`, and per program `"follows"` and `"name"` |
+| POST | `/api/zones/{n}/run` | `{"minutes": 1-199}` | Manual run (`4B 00 n m`). Queues behind a running zone, like the app |
+| GET | `/api/calendar.ics` | | The watering calendar (iCalendar): 14 days ahead from the programs, and 14 back from the history. Open while unclaimed; after that, `?key=` or HTTP Basic (`lawnbreak` / key) |
+| GET | `/api/calendar` | | `{"user":"lawnbreak","key":"…","path":"/api/calendar.ics"}` (makes the key on first use) |
+| POST | `/api/calendar/reset` | | A new key; the old one stops working. Needs manager |
+| GET / PUT | `/api/mqtt` | `{"enabled","host","port","tls","user","pass","base","discovery","role":"viewer"|"operator"|"manager","zones":"1,2","run_minutes"}` (any may be left out) | **Home Assistant over MQTT** (`docs/home-assistant.md`). PUT needs owner. GET never returns the password (`has_password`) and adds `connected`, `error`, `topic` |
+| GET / PUT | `/api/rules` | `{"label":"Hillsboro summer","days":"any"|"weekdays"|"odd"|"even","weekdays":bits (Sunday = 1),"no_from":480,"no_to":1080}` (any may be left out; -1 = no window) | **Local watering rules**, kept on the module so every phone sees them; PUT needs manager. The module doesn't enforce them: the app checks programs against them (allowed days, and whether a run, or a whole run order, touches the no-watering hours) and offers fixes. Copy them to other controllers at the same site from the app |
+| GET | `/api/weather` | | Weather skip settings and the last check: `{"enabled","lat","lon","rain_mm","freeze_c","wind_kmh","can_fetch","last":{"at","ok","skip","knows_past","rain_past","rain_next","min_temp","max_wind","reason","source","error","action"}}` |
+| PUT | `/api/weather` | any of `enabled, lat, lon, rain_mm, freeze_c, wind_kmh` | Needs manager. The location is rounded to 2 decimals (about 1 km) when stored. In the half hour before the day's first scheduled watering, the module fetches the forecast from Open-Meteo (falling back to MET Norway, which only forecasts) and skips on rain in the last day or the next (`rain_mm`), a low at or below `freeze_c` in the next 6 h, or wind at or above `wind_kmh` in the next 3 h (0 = off). A skip is a one-day rain delay on the controller. An existing rain delay is left alone, and a failed check retries every 5 minutes, then waters as scheduled. Each outcome goes in the activity log; a skip is also a `zone 0 / "skip" / "weather"` history entry with the reason in `who` |
+| POST | `/api/weather/check` | | A dry run: fetch and decide now, change nothing. Returns `/api/weather` |
+| GET | `/api/history/{days}` (or `?days=`) | | `{"runs":[{"t":unix,"s":seconds,"zone":10,"program":"A"|"manual","source":"schedule"|"app"|"controller","who":"Nick","litres":450.0,"running":true?}],"days":7}`. Every zone run the module saw, oldest first, 35 days by default (max 400). `source`: a program at one of its start times is the schedule; a run started through the API in the minute before is the app (and who); anything else was started at the controller. `litres` appears when the zone has a flow rate. Kept in `history.log` beside the state file |
+| PUT | `/api/zones/{n}/flow` | `{"lpm": 37.9}` (0 clears it) | The zone's flow in litres per minute, for water use. Status zones carry `"flow_lpm"` |
+| PUT | `/api/zones/{n}/note` | `{"note": "leak at the head"}` (120 chars; `""` clears it) | A problem flagged on a zone (walk test, or by hand), kept on the module so every phone sees it. Status zones carry `"note"` and `"note_at"`. An operator with access to the zone may set it. Photos stay on the phone |
+| PUT | `/api/zones/{n}` | `{"name": "..."}`, `{"kind": "lawn"}` and/or `{"hidden": true}` | Zone name, stored on the module (40 chars; `""` resets it). `kind` is what it waters: `lawn`, `beds`, `planters`, `drip`, `trees`, the owner's own words (24 chars, e.g. `"Veggie patch"`), or `""`; status zones carry `"kind"`. The app uses it for Keep dry's "the lawn", so beds and drips keep their watering. `hidden`: a zone that isn't in use; status zones carry `"hidden": true` and the apps leave it out (Today, programs unless they water it, Keep dry, the walk test, the watch, Siri). The controller still has it |
+| POST | `/api/stop` | | Stop all watering (`40`) |
+| POST | `/api/advance` | | Skip to the next zone (`42 00`) |
+| POST | `/api/programs/{A-D}/run` | | Run a program now (`38 p`) |
+| PUT | `/api/rain-delay` | `{"days": 0-14}` | Object 0x14 write, as the Rain Bird app does |
+| GET | `/api/web` | | Open. The web page's login: `{"password_set","claimed","role","min_length"}` |
+| POST | `/api/web/setup` | `{"password"}` | Open, unclaimed only. Starts the dial proof (OFF, then AUTO, within 2 min, followed with `GET /api/claim`, which adds `"web":1`). Then the controller is claimed by the **Web page** member (owner) with this password |
+| POST | `/api/web/reset` | `{"password"}` | Open. Forgot password: a new one after OFF and back to AUTO **three** times within 2 min (`"web":2`). Logs every browser out. A Web page member the owner had limited is made owner again, like an ownership reset |
+| POST | `/api/web/unclaim` | | Open, when claimed. Reset access: after OFF and back to AUTO **three** times within 2 min (`"web":3`), everyone is removed (phones, invites, the page password and its sessions, alert destinations, the Home Assistant broker, remote access) and the calendar gets a new key. The controller is unclaimed. Programs, zone names, flow rates, weather, rules and history stay |
+| GET / PUT | `/api/clock` | PUT `{"sync":bool}` and/or `{"tz":"America/Los_Angeles"}` | **Keep the controller's clock right** (on by default; PUT needs manager). GET: `{"sync","tz","zone_now":"PST","controller":"2026-11-25 11:30:12","drift_s","last_set"}`. Every 10 min the module compares the controller's time and date with its own and, if they differ by 90 s or more, sets both (SetCurrentTime 0x11, SetCurrentDate 0x13) and reads them back. Not while watering, not within 3 min of midnight, not again within the hour. Logged as "Set the controller's clock to 07:20 (it was 12 min slow)". **Time zone:** `tz` is the owner's zone by name (the app sends the phone's when claiming); the module runs its clock on that zone's POSIX rule from `core/tz_table.cpp` (generated by `tools/gen_tz.py` from the tz database, every zone iOS offers), so daylight saving needs no zoneinfo on the device. `""` means the device's own zone (the Pi's) |
+| POST | `/api/update` | the firmware image (`lawnbreak.bin`), as the body | **Updates over Wi-Fi** (ESP32 modules; `GET /api/info` has `"updates":true` and `"version"`). Owner only. Up to 3 MB. The module checks it's Lawnbreak firmware for this chip, writes it to the spare app slot, replies `{"ok","version","restarting":true}`, and restarts into it. If the new firmware doesn't run cleanly for a minute, the next restart goes back to the old one. On the Pi: 404 (`deploy/install.sh` updates it) |
+| GET | `/api/wifi` | | The module's own Wi-Fi (the ESP32; on the Pi `{"managed":false}`, the operating system runs it): `{"joined","ssid","rssi","ip","own","own_on","note"}`. `own` is its open setup network ("Lawnbreak-1A2B"), up while it has no network of yours or has lost it for two minutes; while it's up, any page a phone asks for is the web page (a setup portal) and every DNS name is the module. `note` says how the last change went |
+| GET | `/api/wifi/scan` | | `{"networks":[{"ssid","rssi","secure"}]}`, strongest first |
+| PUT | `/api/wifi` | `{"ssid","sealed"}` | Join a network. `sealed` is the password sealed to the module's box key (`core/seal.hpp`: ECDH P-256, HKDF, HMAC-SHA256 keystream, HMAC tag; the page's `LBSeal.sealFor`), because the setup network is open. Owner only once claimed. It tries the network for up to 25 s and keeps the one it had if that fails; the reply comes first (the asking phone may be about to lose the module) |
+| GET / POST / DELETE | `/api/dry`, `/api/dry/preview`, `/api/dry/{id}` | POST `{"label":"Party","start":unix,"end":unix,"before_s":28800,"after_s":0,"zones":"10,11"}` (`zones` left out or `""`: the whole lawn) | **Keep dry** (POST/DELETE need manager; preview is read-only). A time some or all of the lawn must stay dry. From `before_s` ahead of `start` until `after_s` after `end`, the module skips *scheduled* watering of those zones as it starts: Advance (`42 00`) when the program has unprotected zones left, Stop when it doesn't. Schedules aren't changed, so nothing needs putting back. Manual runs are left alone. Each event lists its `skips` (from the planned waterings, zone by zone); `/api/dry/preview` returns the same for an unsaved event. `GET /api/status` has `"dry":{"id","label","until","zones"}` while one is on. Logged as "Kept dry for Party: skipped Zone 10 (Back lawn)", in history as a `dry` skip, and to Home Assistant as a `skipped` event. At most 10 events; a week long at most; forgotten a day after they end |
+| POST | `/api/web/login` | `{"password"}` | `{"token","role"}`: a session for 30 days, sent as `Authorization: Bearer <token>` (or `?session=` on `/api/events`, which EventSource can't send headers to). Five wrong passwords lock logins for a minute. The password is kept as PBKDF2-SHA256 (20,000 rounds, salted), never as typed |
+| POST | `/api/web/logout` | | Ends the session in the `Authorization` header |
+| PUT | `/api/web` | `{"password","role"?}` | Needs owner (from the app): turns on the web page with a password, as `role` (default owner). It's the **Web page** member in `/api/grants`, limited or removed like anyone; removing it turns the page off |
+| DELETE | `/api/web` | | Needs owner: turns the web page password off |
+| GET | `/api/programs` | | All four programs (below). Read from the controller at connect, every minute, and on refresh |
+| POST | `/api/programs/refresh` | | Re-read the programs now (after editing on the controller's front panel) |
+| PUT | `/api/programs/{A-D}` | partial program | Only the fields sent change. Written like the Rain Bird app does (3 object writes), then read back |
+| GET | `/` | | The built-in web page |
+
+HTTP codes: 200 ok, 400 bad body, 404 unknown path, 409 refused (by the controller or validation),
+503 not connected to the controller.
+
+## Status
+
+```json
+{
+  "api": 1,
+  "connected": true,
+  "state": "connected",            // starting | handshake | connected | retrying
+  "error": "",                     // why it's retrying, when it is
+  "model": 9, "protocol": "2.12", "firmware": "3.11.1",
+  "time": "11:41:48", "date": "2026-11-25",   // the controller's own clock
+  "dial": "auto",                  // auto | off
+  "rain_delay_days": 0,
+  "rain_sensor": 0,                // raw 3E value
+  "running": false,
+  "zones": [{"zone": 1, "name": "Zone 1", "active": false}, ...],
+  "current": {"zone": 11, "name": "Back lawn", "program": "manual", "remaining_s": 53},   // or null
+  "queue": [{"zone": 11, "program": "manual", "remaining_s": 53}],
+  "version": 16                    // bumps on every change
+}
+```
+`program` is `"manual"` or `"A"`–`"D"`. `remaining_s` counts down once a second, as polled from the controller.
+
+## Programs
+
+```json
+{"programs": [{
+  "program": "A",
+  "seasonal_pct": 100,            // 0-300
+  "mode": "custom",               // custom | cyclic | odd | even   (custom and odd confirmed on our ME3)
+  "mode_raw": 0,
+  "days": [false, true, false, true, false, true, true],   // Sunday first; used by "custom"
+  "cycle_days": 2, "days_left": 0,                          // used by "cyclic"
+  "starts": ["07:00"],            // up to 6, sorted; empty = the program never starts by itself
+  "run_times": [{"zone": 1, "name": "Zone 1", "seconds": 0}, ...],   // every available zone
+  "total_s": 2700
+}], "read_ms_ago": 1200}
+```
+PUT body, any subset: `{"seasonal_pct": 90, "mode": "custom", "days": [...7], "cycle_days": 3,
+"starts": ["06:15", "18:30"], "run_times": [{"zone": 2, "minutes": 7}]}` (`seconds` or `minutes`, 0–199 min).
+`status.programs_stamp` changes whenever the programs are re-read, so a client knows to fetch them again.
+
+## Access (keys, not accounts)
+
+Unclaimed modules are open, as above. Once claimed, every request except `GET /api/info`, the claim routes and invite redemption must be signed by a phone with access, and that includes `GET /api/events`. The design is in `docs/fleet.md`, the code in `firmware/core/auth.*`, and a reference client in `tools/lb.py`.
+
+**API keys, for integrations** (Homebridge, Node-RED, scripts). An owner makes one in the app (Settings → the
+controller → People → Integrations) or on the web page (Settings → Integrations), or with `POST /api/keys`
+`{"name":"Homebridge","role":"operator","zones":"2,3","expires_days":0}` (owner only). The reply carries the key
+once: `lbk_` + 32 hex characters. The module keeps only its SHA-256. Send it as `Authorization: Bearer lbk_…` with
+any request in this document, or as `?api_key=lbk_…` where headers can't be sent (`/api/events` from EventSource).
+A key is a member of the access list like a phone: role viewer, operator or manager (never owner: managing access
+stays with people), optionally some zones and an expiry. It's listed in `GET /api/grants` with `"kind":"key"`
+(phones `"phone"`, the web page `"web"`), changed with `PUT` and revoked with `DELETE /api/grants/{id}`. What it does
+is in the activity log under its name. Keys work on the controller's network; from away, a script needs the
+relay's tunnel (`tools/lb.py --relay`).
+
+```
+curl -H 'Authorization: Bearer lbk_…' http://<controller>:8080/api/status
+curl -H 'Authorization: Bearer lbk_…' -X POST http://<controller>:8080/api/zones/3/run -d '{"minutes":5}'
+```
+
+**Signature headers:**
+- `X-LB-Key`: the first 16 hex characters of the phone's P-256 public key.
+- `X-LB-Time`: unix seconds, within 5 minutes of the module's clock.
+- `X-LB-Sig`: hex r‖s, an ECDSA P-256 signature over SHA-256 of `METHOD \n PATH \n TIME \n hex(SHA-256(body))`.
+- Each signature works once (replay guard).
+
+**Roles:**
+
+| Role | Allows |
+|---|---|
+| viewer | `GET` everything |
+| operator | also run, stop and advance zones, and rain delay; may be limited to some zones, and then whole programs are off limits |
+| manager | also programs, zone names and fleet tags |
+| owner | also the module's name, people and invites |
+
+**Routes:**
+
+| Method | Path | Who | Body → reply |
+|---|---|---|---|
+| GET | `/api/claim` | anyone | `{"stage":"unclaimed"\|"turn_off"\|"turn_back"\|"claimed"\|"expired","claimed":bool,"seconds_left":n}`, plus `"turns_left":n,"reset":bool` while one is in progress |
+| POST | `/api/claim` | anyone, while unclaimed | `{"key":"<128 hex X‖Y>","name":"Nick"}`. Then turn the controller's dial to OFF and back to AUTO within 2 minutes; the module watches the dial and makes that key the owner. While someone else's claim is in progress, another key gets 409 |
+| POST | `/api/claim` with `"reset":true` | anyone, once claimed | **Ownership reset** for an owner who lost their phone: turn the dial OFF and back to AUTO **three** times within 2 minutes. Every grant and invite is then removed and this key becomes the only owner. It is logged as "Reset ownership at the controller". Like claiming, it needs a phone to ask and someone at the controller, so it can't happen by accident or from afar |
+| GET | `/api/whoami` | any signed phone | the caller's grant |
+| GET | `/api/activity` | viewer+ | `{"activity":[{"t","who","what"}…]}`, newest first, last 100 |
+| GET | `/api/grants` | owner | `{"grants":[…],"invites":[…]}` |
+| PUT | `/api/grants/{id}` | owner | `{"role"?, "zones"?: "1,2", "expires"?: unix}` |
+| DELETE | `/api/grants/{id}` | owner, or the phone itself | the last owner can't be removed |
+| POST | `/api/invites` | owner | `{"role","zones":"1,2","access_days":30,"label":"Maria (gardener)"}` → `{"secret", …}`. Usable once, within 7 days; only a hash of the secret is stored |
+| DELETE | `/api/invites/{id}` | owner | cancels an invite |
+| POST | `/api/invites/redeem` | anyone holding the secret | `{"secret","key","name"}` → `{"you":grant,"info":…}` |
+
+The app's invite link is `lawnbreak://join?u=<module address>&id=<module id>&n=<name>&s=<secret>`.

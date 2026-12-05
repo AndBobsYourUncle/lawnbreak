@@ -1,0 +1,15 @@
+{
+  "name": "lawnbreak-relay",
+  "version": "0.1.0",
+  "description": "A blind, end-to-end-encrypted pipe between Lawnbreak modules and phones. Run your own.",
+  "type": "module",
+  "license": "SEE LICENSE IN ../LICENSE.md",
+  "private": true,
+  "scripts": {
+    "start": "node src/node.js",
+    "test": "node test/relay.test.js"
+  },
+  "dependencies": {
+    "ws": "8.18.0"
+  }
+}

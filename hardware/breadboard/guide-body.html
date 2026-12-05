@@ -1,0 +1,114 @@
+<div class="wrap">
+<header>
+  <span class="eyebrow">Lawnbreak · the no-solder build</span>
+  <h1>Lawnbreak on a Breadboard</h1>
+  <p class="lede">A Lawnbreak module from parts you can buy on Amazon: a XIAO ESP32S3, two PC817 optocouplers and three resistors on a breadboard, joined to the controller's accessory port by a 5-pin plug with just three wires in it. It runs from a USB charger, so it never touches the controller's 24 V AC.</p>
+  <div class="meta"><span>No soldering: about 30 minutes, plus the firmware</span><span>For an ESP-Me3 with a power outlet nearby</span><span>Replaces the LNK2 in its port</span></div>
+</header>
+
+<figure class="fig">
+  <div class="draw">
+  @@SVG@@
+  </div>
+  <figcaption>Row a at the bottom. Above the breadboard's centre gap (rows f–j) is the XIAO's side; below it (a–e) is the controller's. Only the two PC817s cross the gap, and they pass light, not current. R1 and R3 are 4.7k; R2 is 470. Not to scale.</figcaption>
+</figure>
+
+<section>
+  <div class="head"><span class="num">WHY IT'S SAFE</span><h2>Slots 1 and 5 stay empty</h2></div>
+  <p>The controller's accessory port has five pins. The two ends, 1 and 5, carry 24 V AC. Your plug has no wires in those slots, so the AC never leaves the controller. The middle three are signals: 2 (the controller talks), 3 (their common), 4 (the controller listens). They touch only the PC817s' controller side. The XIAO runs from its own USB charger and stays electrically separate from the controller.</p>
+  <p>Wiring mistakes here can't hurt anything. A PC817 in backwards just stays dark, and if slots 2 and 4 are swapped, the module simply can't find the controller.</p>
+</section>
+
+<section>
+  <div class="head"><span class="num">STEP 1</span><h2>Parts</h2><div class="chips"><span class="chip">All on Amazon</span></div></div>
+  <div class="tbl"><table>
+    <tr><th>Part</th><th>Notes</th></tr>
+    <tr><td>1 × <b>Seeed XIAO ESP32S3</b>, with its antenna</td><td>the plain one with 8 MB PSRAM, not the Sense, and not the C3 or C5</td></tr>
+    <tr><td>2 × <b>PC817</b> optocouplers (PC817C), DIP-4</td><td>usually sold in packs of 10 or more</td></tr>
+    <tr><td>2 × <b>4.7k</b> resistors, 1/4 W (R1, R3)</td><td>bands: yellow, violet, red, gold (or yellow, violet, black, brown, brown)</td></tr>
+    <tr><td>1 × <b>470</b> resistor, 1/4 W (R2)</td><td>bands: yellow, violet, brown, gold (or yellow, violet, black, black, brown)</td></tr>
+    <tr><td>A <b>breadboard</b> with a + rail along the top</td><td>half-size or larger</td></tr>
+    <tr><td>About 8 <b>male-to-male jumper wires</b></td><td>3 of them long enough to reach from the breadboard to the controller's port</td></tr>
+    <tr><td>A <b>JST-XH 2.54 mm pre-crimped wire kit</b></td><td>you need one <b>5-pin housing</b> and <b>3 crimped wires</b></td></tr>
+    <tr><td>A <b>USB-C cable</b> and a <b>phone charger</b></td><td>and an outlet near the controller</td></tr>
+    <tr><td>A multimeter, if you have one</td><td>optional: it tells slots 2 and 4 apart in step 6</td></tr>
+  </table></div>
+</section>
+
+<section>
+  <div class="head"><span class="num">STEP 2</span><h2>The plug: three wires in the middle</h2><div class="chips"><span class="chip">2 min</span></div></div>
+  <ol>
+    <li>Take one <b>5-pin XH housing</b> and three <b>crimped wires</b>.</li>
+    <li>Push a wire into each of the <b>three middle slots</b> until it clicks, with the crimp's little latch facing the housing's windows. Tug each one: it shouldn't come out.</li>
+    <li>The <b>two end slots stay empty</b>. They're the controller's AC.</li>
+    <li>If the wires' far ends are crimped too, push a male jumper pin into each, so they can go into the breadboard.</li>
+  </ol>
+  <p>Which middle wire is which gets sorted out at the controller, in step 6. The middle one is always slot 3.</p>
+</section>
+
+<section>
+  <div class="head"><span class="num">STEP 3</span><h2>The two PC817s face opposite ways</h2><div class="chips"><span class="chip">1 min</span></div></div>
+  <p>The <b>dot</b> marks leg 1, with leg 2 beside it on the same edge. Legs 3 and 4 run back along the other edge, with 4 across from 1: they count counter-clockwise from the dot, seen from above. The LED side (legs 1 and 2) always goes to whatever lights it:</p>
+  <ul>
+    <li><b>#1 (listening)</b>: the controller lights it, so its dot goes <b>below</b> the gap, at <b>e10</b>.</li>
+    <li><b>#2 (talking)</b>: the XIAO lights it, so it's <b>turned round</b>, with legs 1 and 2 above the gap. That puts its dot at the <b>top right</b>, <b>f15</b>. Leg 2 is then at f14, leg 3 at e14 and leg 4 at e15.</li>
+  </ul>
+</section>
+
+<section>
+  <div class="head"><span class="num">STEP 4</span><h2>Build it on the breadboard</h2><div class="chips"><span class="chip">No soldering</span><span class="chip">15 min</span></div></div>
+  <p>Match the drawing at the top.</p>
+  <ol>
+    <li><b>The XIAO:</b> solder its two pin strips on, or buy one with pins fitted. It goes across the gap, <b>shield up</b>, with the USB end off the left: pins in <b>rows h and d, columns 1–7</b>. Then <span class="mono">5V GND 3V3</span> are at h1, h2, h3, and <span class="mono">D0 D1</span> are at d1, d2. Clip the antenna on.</li>
+    <li><b>3V3 to the rail:</b> a short jumper from <b>j3</b> to any hole on the <b>+ rail</b> along the top.</li>
+    <li><b>PC817 #1:</b> columns 10 and 11, <b>dot at e10</b>.</li>
+    <li><b>PC817 #2:</b> columns 14 and 15, turned round, <b>dot at f15</b> (top right).</li>
+    <li><b>R1 (4.7k):</b> + rail → <b>j10</b>. <b>R2 (470):</b> + rail → <b>j15</b> (#2's leg 1). <b>R3 (4.7k):</b> + rail → <b>j14</b> (#2's leg 2).</li>
+    <li><b>Jumpers:</b>
+      <ul>
+        <li><b>i2 → i11</b> (GND to #1's leg 3)</li>
+        <li><b>b1 → h10</b> (D0 to #1's leg 4)</li>
+        <li><b>c2 → g14</b> (D1 to #2's leg 2)</li>
+        <li><b>c11 → c14</b> (joins the two controller-side commons: #1's leg 2 and #2's leg 3)</li>
+      </ul>
+    </li>
+  </ol>
+</section>
+
+<section>
+  <div class="head"><span class="num">STEP 5</span><h2>Firmware, and set it up in the app</h2><div class="chips"><span class="chip">On the bench</span></div></div>
+  <ol>
+    <li>Build and flash the module firmware from <span class="mono">firmware/platform/esp32</span> with ESP-IDF 6.1: <span class="mono">idf.py build</span>, then <span class="mono">idf.py -p /dev/cu.usbmodem* flash</span>, with the XIAO on USB. It can stay in the breadboard. The same firmware runs on every Lawnbreak board.</li>
+    <li>On the iPhone, open Lawnbreak, then <b>Settings → Add a controller → Set up a new Lawnbreak module</b>. The app joins the module's own Wi-Fi, gives it your home network, and claims it for your phone.</li>
+    <li>The app will say it can't reach a controller yet. That's expected.</li>
+  </ol>
+</section>
+
+<section>
+  <div class="head"><span class="num">STEP 6</span><h2>At the controller</h2><div class="chips"><span class="chip">10 min</span><span class="chip">Not during a watering</span></div></div>
+  <ol>
+    <li>Unplug the <b>LNK2</b> from the controller's accessory port. Keep it: it goes back in if you ever remove Lawnbreak.</li>
+    <li>Push your plug onto the port's 5 pins. It only fits one way.</li>
+    <li><b>Find slot 4</b>, with a multimeter on DC volts: black probe on the <b>middle wire</b>, red probe on each of the other two in turn. One reads about <b>3.3 V</b>; that's slot 4. The other reads about 0 V; that's slot 2. Mark them with tape. With no meter, pick either one: step 7 tells you if it's wrong.</li>
+    <li>Into the breadboard: <b>slot 2 → a10</b>, <b>the middle (slot 3) → a11</b>, <b>slot 4 → a15</b>.</li>
+    <li>Plug the XIAO's USB-C into the <b>charger</b>.</li>
+  </ol>
+</section>
+
+<section>
+  <div class="head"><span class="num">STEP 7</span><h2>The check</h2><div class="chips"><span class="chip">5 min</span></div></div>
+  <div class="tbl"><table>
+    <tr><th>What</th><th>Right</th><th>Not yet</th></tr>
+    <tr><td>The app, within a minute or two</td><td class="pass">the controller shows live, with its model and clock</td><td class="fail">"can't reach the controller"</td></tr>
+    <tr><td>Programs</td><td class="pass">they load</td><td class="fail">stuck on "Checking…"</td></tr>
+    <tr><td>A 1-minute run of one zone</td><td class="pass">starts, and stops by itself</td><td class="fail">"couldn't connect to the controller"</td></tr>
+  </table></div>
+  <div class="callout"><b>If it doesn't connect</b><p>Unplug the charger and swap the wires in <b>a10 and a15</b> (slots 2 and 4), then plug it back in. If it still doesn't, check the dots are at e10 and f15 and the three resistors are in the right holes.</p></div>
+</section>
+
+<div class="callout stop"><b>The one rule</b><p>Never put a wire in the plug's <b>end slots, 1 and 5</b>: they carry the controller's AC.</p></div>
+
+<footer>
+  <p>How it works: the controller's TX (pin 2) is about 3.2 V behind roughly 600 Ω, enough to light #1's LED with no resistor. #1's transistor pulls D0 low, so the XIAO sees the line upside down, and the firmware notices and flips it. To talk, the XIAO pulls D1 low, lighting #2's LED through R2 (about 4 mA). #2's transistor then pulls the controller's RX (pin 4) down against its own pull-up, the way the LNK2 does it. R3 keeps #2 dark while the XIAO starts. The soldered version, powered by the controller itself, is the module kit: <span class="mono">hardware/module-kit</span>.</p>
+</footer>
+</div>

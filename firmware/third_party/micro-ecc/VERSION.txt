@@ -1,0 +1,2 @@
+micro-ecc v1.1 (github.com/kmackay/micro-ecc, tag v1.1, 24c60e243580c7868f4334a1ba3123481fe1aa48), BSD-2-Clause.
+Used for P-256 ECDSA signature checks (the iPhone Secure Enclave signs with P-256). Unmodified.

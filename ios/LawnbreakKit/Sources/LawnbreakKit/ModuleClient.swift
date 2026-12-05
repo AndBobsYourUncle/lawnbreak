@@ -1,0 +1,441 @@
+import Foundation
+import Network
+
+/// Finds the module on the local network with Bonjour (_lawnbreak._tcp) and resolves it to an
+/// http://host:port base URL.
+public final class ModuleBrowser {
+    private var browser: NWBrowser?
+    private var resolving: [NWConnection] = []
+
+    public init() {}
+
+    /// Calls `found` on the main queue with a base URL for every module seen.
+    public func start(found: @escaping (URL, String) -> Void) {
+        stop()
+        let b = NWBrowser(for: .bonjour(type: "_lawnbreak._tcp", domain: nil), using: .tcp)
+        b.browseResultsChangedHandler = { [weak self] results, _ in
+            for r in results {
+                guard case let .service(name, _, _, _) = r.endpoint else { continue }
+                self?.resolve(r.endpoint, name: name, found: found)
+            }
+        }
+        b.start(queue: .main)
+        browser = b
+    }
+
+    public func stop() {
+        browser?.cancel()
+        browser = nil
+        resolving.forEach { $0.cancel() }
+        resolving = []
+    }
+
+    /// Open a throwaway TCP connection to the service just to learn its IPv4 address and port.
+    private func resolve(_ endpoint: NWEndpoint, name: String, found: @escaping (URL, String) -> Void) {
+        let params = NWParameters.tcp
+        if let ip = params.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options {
+            ip.version = .v4
+        }
+        let c = NWConnection(to: endpoint, using: params)
+        resolving.append(c)
+        c.stateUpdateHandler = { [weak self, weak c] state in
+            guard let c else { return }
+            switch state {
+            case .ready:
+                if case let .hostPort(host, port) = c.currentPath?.remoteEndpoint {
+                    var h = "\(host)"
+                    if let pct = h.firstIndex(of: "%") { h = String(h[..<pct]) }   // drop an interface suffix
+                    if let url = URL(string: "http://\(h):\(port.rawValue)") { found(url, name) }
+                }
+                c.cancel()
+            case .failed, .cancelled:
+                self?.resolving.removeAll { $0 === c }
+            default:
+                break
+            }
+        }
+        c.start(queue: .main)
+    }
+}
+
+private struct ErrorReply: Decodable { public let error: String? }
+
+public enum ModuleError: LocalizedError {
+    case refused(String)
+    case noAccess(String)
+    case badReply
+    public var errorDescription: String? {
+        switch self {
+        case .refused(let m), .noAccess(let m): return m.prefix(1).uppercased() + m.dropFirst()
+        case .badReply: return "The module sent something unexpected."
+        }
+    }
+}
+
+/// HTTP client for one module (docs/api.md). Every request is signed with this phone's key
+/// (DeviceKey); an unclaimed module ignores the signature, a claimed one requires it.
+public struct ModuleAPI {
+    public let base: URL
+    /// Set when the controller is reached through its relay instead of the local network.
+    public var tunnel: RelayTunnel? = nil
+
+    private static let session: URLSession = {
+        let c = URLSessionConfiguration.default
+        c.timeoutIntervalForRequest = 10
+        c.waitsForConnectivity = false
+        c.httpMaximumConnectionsPerHost = 16
+        return URLSession(configuration: c)
+    }()
+
+    private static let streamSession: URLSession = {
+        let c = URLSessionConfiguration.default
+        c.timeoutIntervalForRequest = 40       // the module pings every 15 s
+        c.timeoutIntervalForResource = 24 * 3600
+        c.httpMaximumConnectionsPerHost = 64   // one long-lived stream per controller; several can share a host
+        return URLSession(configuration: c)
+    }()
+
+    /// A signed request for `path` ("api/status").
+    private func request(_ method: String, _ path: String, json: Any? = nil) throws -> URLRequest {
+        var req = URLRequest(url: base.appendingPathComponent(path))
+        req.httpMethod = method
+        if let json {
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: json)
+        }
+        for (k, v) in DeviceKey.headers(method: method, path: "/" + path, body: req.httpBody) { req.setValue(v, forHTTPHeaderField: k) }
+        return req
+    }
+
+    /// Sends and decodes; a refusal ({"ok":false,"error":...} or a 4xx) becomes ModuleError.refused.
+    private func call<T: Decodable>(_ method: String, _ path: String, json: Any? = nil, as type: T.Type) async throws -> T {
+        let data: Data, code: Int
+        if let tunnel {
+            let body = try json.map { try JSONSerialization.data(withJSONObject: $0) }
+            (code, data) = try await tunnel.request(method: method, path: "/" + path, body: body,
+                                                    headers: DeviceKey.headers(method: method, path: "/" + path, body: body))
+        } else {
+            let (d, resp) = try await Self.session.data(for: try request(method, path, json: json))
+            data = d
+            code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        }
+        if code >= 400 {
+            let msg = (try? JSONDecoder().decode(ErrorReply.self, from: data))?.error ?? "Refused (\(code))"
+            throw code == 401 || code == 403 ? ModuleError.noAccess(msg) : ModuleError.refused(msg)
+        }
+        guard let v = try? JSONDecoder().decode(T.self, from: data) else { throw ModuleError.badReply }
+        return v
+    }
+
+    public func status() async throws -> ModuleStatus { try await call("GET", "api/status", as: ModuleStatus.self) }
+
+    /// Server-Sent Events: yields the full status at once and after every change.
+    public func events() -> AsyncThrowingStream<ModuleStatus, Error> {
+        AsyncThrowingStream { cont in
+            let task = Task {
+                do {
+                    if let tunnel {
+                        for try await json in try await tunnel.events(headers: DeviceKey.headers(method: "GET", path: "/api/events", body: nil)) {
+                            if let s = try? JSONDecoder().decode(ModuleStatus.self, from: json) { cont.yield(s) }
+                        }
+                        cont.finish()
+                        return
+                    }
+                    var req = try request("GET", "api/events")
+                    req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+                    let (bytes, resp) = try await Self.streamSession.bytes(for: req)
+                    if let code = (resp as? HTTPURLResponse)?.statusCode, code == 401 || code == 403 {
+                        throw ModuleError.noAccess("\(Device.This) has no access to this controller.")
+                    }
+                    for try await line in bytes.lines where line.hasPrefix("data:") {
+                        let json = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
+                        if let s = try? JSONDecoder().decode(ModuleStatus.self, from: Data(json.utf8)) {
+                            cont.yield(s)
+                        }
+                    }
+                    cont.finish()
+                } catch {
+                    cont.finish(throwing: error)
+                }
+            }
+            cont.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    @discardableResult
+    public func send(_ method: String, _ path: String, _ body: [String: Any]? = nil) async throws -> ModuleStatus? {
+        let reply = try await call(method, path, json: body, as: CommandReply.self)
+        guard reply.ok else { throw ModuleError.refused(reply.error ?? "Refused") }
+        return reply.status
+    }
+
+    public func runZone(_ zone: Int, minutes: Int) async throws -> ModuleStatus? {
+        try await send("POST", "api/zones/\(zone)/run", ["minutes": minutes])
+    }
+    public func stop() async throws -> ModuleStatus? { try await send("POST", "api/stop") }
+    public func advance() async throws -> ModuleStatus? { try await send("POST", "api/advance") }
+    public func runProgram(_ p: String) async throws -> ModuleStatus? { try await send("POST", "api/programs/\(p)/run") }
+    public func rainDelay(days: Int) async throws -> ModuleStatus? { try await send("PUT", "api/rain-delay", ["days": days]) }
+    public func programs() async throws -> ProgramsReply { try await call("GET", "api/programs", as: ProgramsReply.self) }
+    public func refreshPrograms() async throws -> ProgramsReply { try await call("POST", "api/programs/refresh", as: ProgramsReply.self) }
+
+    /// Writes a whole program; returns all programs as the controller stored them.
+    public func save(_ p: Program) async throws -> ProgramsReply {
+        let body: [String: Any] = [
+            "seasonal_pct": p.seasonal_pct, "mode": p.mode, "days": p.days, "cycle_days": p.cycle_days, "starts": p.starts,
+            "run_times": p.run_times.map { ["zone": $0.zone, "seconds": $0.seconds] },
+        ]
+        let reply = try await call("PUT", "api/programs/\(p.program)", json: body, as: ProgramWriteReply.self)
+        guard reply.ok, let progs = reply.programs else { throw ModuleError.refused(reply.error ?? "Refused") }
+        return progs
+    }
+
+    /// Pauses a program: the module keeps its start times and clears them on the controller.
+    /// `starts` is for a program whose times were already removed by hand.
+    public func pause(_ letter: String, note: String, starts: [String]? = nil) async throws -> ProgramsReply {
+        var body: [String: Any] = ["note": note]
+        if let starts { body["starts"] = starts }
+        let reply = try await call("POST", "api/programs/\(letter)/pause", json: body, as: ProgramWriteReply.self)
+        guard reply.ok, let progs = reply.programs else { throw ModuleError.refused(reply.error ?? "Refused") }
+        return progs
+    }
+
+    /// Resumes a paused program with its saved start times, or `starts` if given.
+    public func resume(_ letter: String, starts: [String]? = nil) async throws -> ProgramsReply {
+        var body: [String: Any] = [:]
+        if let starts { body["starts"] = starts }
+        let reply = try await call("POST", "api/programs/\(letter)/resume", json: body, as: ProgramWriteReply.self)
+        guard reply.ok, let progs = reply.programs else { throw ModuleError.refused(reply.error ?? "Refused") }
+        return progs
+    }
+
+    /// Run order: e.g. ["A", "B"] runs B straight after A, from A's start times. [] clears it.
+    public func setOrder(_ order: [String], ownDays: [String] = []) async throws -> ProgramsReply {
+        let reply = try await call("PUT", "api/order", json: ["order": order, "own_days": ownDays], as: ProgramWriteReply.self)
+        guard reply.ok, let progs = reply.programs else { throw ModuleError.refused(reply.error ?? "Refused") }
+        return progs
+    }
+
+    /// Fleet metadata for one program: its tag ("Lawn") and/or the schedule the fleet last wrote.
+    public func setProgramMeta(_ letter: String, tag: String? = nil, applied: String? = nil, name: String? = nil) async throws -> ProgramsReply {
+        var body: [String: String] = [:]
+        if let name { body["name"] = name }
+        if let tag { body["tag"] = tag }
+        if let applied { body["applied"] = applied }
+        let reply = try await call("PUT", "api/programs/\(letter)/meta", json: body, as: ProgramWriteReply.self)
+        guard reply.ok, let progs = reply.programs else { throw ModuleError.refused(reply.error ?? "Refused") }
+        return progs
+    }
+
+    public func info() async throws -> ModuleInfo { try await call("GET", "api/info", as: ModuleInfo.self) }
+
+    /// Sends a firmware image (POST /api/update, owner only). The module writes it, replies, and restarts on it.
+    /// Home network only: 1.8 MB is too much for the relay. Returns the version it took.
+    public func update(image: Data) async throws -> String {
+        guard tunnel == nil else { throw ModuleError.refused("Updates go over the home network: try again at home.") }
+        var req = URLRequest(url: base.appendingPathComponent("api/update"))
+        req.httpMethod = "POST"
+        req.timeoutInterval = 120   // the upload, then writing it to flash before the reply
+        req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        for (k, v) in DeviceKey.headers(method: "POST", path: "/api/update", body: image) { req.setValue(v, forHTTPHeaderField: k) }
+        let (data, resp) = try await URLSession.shared.upload(for: req, from: image)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if code >= 400 {
+            let msg = (try? JSONDecoder().decode(ErrorReply.self, from: data))?.error ?? "Refused (\(code))"
+            throw code == 401 || code == 403 ? ModuleError.noAccess(msg) : ModuleError.refused(msg)
+        }
+        struct Reply: Decodable { let version: String? }
+        return (try? JSONDecoder().decode(Reply.self, from: data))?.version ?? ""
+    }
+
+    // Wi-Fi on an ESP32 module (its own setup network, then the home one)
+    public func wifi() async throws -> WifiState { try await call("GET", "api/wifi", as: WifiState.self) }
+    public func wifiScan() async throws -> [WifiNetwork] { try await call("GET", "api/wifi/scan", as: WifiScan.self).networks }
+    /// The password is sealed to the module's key (Seal.swift) before it goes: the setup network is open.
+    public func joinWifi(ssid: String, password: String, box: String) async throws -> WifiJoining {
+        try await call("PUT", "api/wifi", json: ["ssid": ssid, "sealed": try Seal.seal(password, toBox: box)], as: WifiJoining.self)
+    }
+
+    public func relayState() async throws -> RelayState { try await call("GET", "api/relay", as: RelayState.self) }
+    public func setRelay(_ url: String) async throws -> RelayState { try await call("PUT", "api/relay", json: ["url": url], as: RelayState.self) }
+
+    public func renameModule(_ name: String) async throws -> ModuleInfo {
+        struct Reply: Decodable { public let ok: Bool; public let error: String?; public let info: ModuleInfo? }
+        let r = try await call("PUT", "api/info", json: ["name": name], as: Reply.self)
+        guard r.ok, let info = r.info else { throw ModuleError.refused(r.error ?? "Refused") }
+        return info
+    }
+
+    public struct AlertsState: Codable {
+        public struct Dest: Codable, Identifiable { public let id: String; public let name: String; public let env: String; public let started: Bool; public let last_ok: Int; public let last_error: String }
+        public struct Recent: Codable, Identifiable { public let at: Int; public let kind: String; public let title: String; public let body: String; public var id: String { "\(at)\(kind)" } }
+        public let destinations: [Dest]
+        public let recent: [Recent]
+    }
+    public func alerts() async throws -> AlertsState { try await call("GET", "api/alerts", as: AlertsState.self) }
+    public func alertsSignUp(_ body: [String: Any]) async throws -> Bool { try await call("PUT", "api/alerts/icloud", json: body, as: OkReply.self).ok }
+    public func alertsSignOff(_ id: String) async throws -> Bool { try await call("DELETE", "api/alerts/icloud/\(id)", as: OkReply.self).ok }
+    public func alertsTest() async throws -> Bool { try await call("POST", "api/alerts/test", as: OkReply.self).ok }
+
+    /// Home Assistant over MQTT (docs/home-assistant.md). The password is never sent back.
+    public struct MqttState: Codable, Equatable {
+        public var enabled: Bool
+        public var host: String
+        public var port: Int
+        public var tls: Bool
+        public var user: String
+        public let has_password: Bool
+        public var role: String
+        public var zones: [Int]
+        public var run_minutes: Int
+        public let connected: Bool
+        public let error: String
+        public let topic: String
+    }
+    public func mqtt() async throws -> MqttState { try await call("GET", "api/mqtt", as: MqttState.self) }
+    public func setMqtt(_ fields: [String: Any]) async throws -> MqttState { try await call("PUT", "api/mqtt", json: fields, as: MqttState.self) }
+
+    /// The watering calendar feed (docs/home-assistant.md): its path and key (user "lawnbreak").
+    public struct CalendarInfo: Codable, Equatable { public let user: String; public let key: String; public let path: String }
+    public func calendarInfo() async throws -> CalendarInfo { try await call("GET", "api/calendar", as: CalendarInfo.self) }
+    public func resetCalendar() async throws -> CalendarInfo { try await call("POST", "api/calendar/reset", as: CalendarInfo.self) }
+
+    public func rules() async throws -> WateringRules { try await call("GET", "api/rules", as: WateringRules.self) }
+    public func setRules(_ r: WateringRules) async throws -> WateringRules {
+        try await call("PUT", "api/rules", json: ["label": r.label, "days": r.days, "weekdays": r.weekdays, "no_from": r.no_from, "no_to": r.no_to],
+                       as: WateringRules.self)
+    }
+
+    public func weather() async throws -> WeatherState { try await call("GET", "api/weather", as: WeatherState.self) }
+    public func setWeather(_ fields: [String: Any]) async throws -> WeatherState { try await call("PUT", "api/weather", json: fields, as: WeatherState.self) }
+    /// What it would decide right now (changes nothing).
+    public func checkWeather() async throws -> WeatherState { try await call("POST", "api/weather/check", as: WeatherState.self) }
+
+    /// Zone runs over the last `days` days (newest last).
+    public func history(days: Int) async throws -> [HistoryRun] { try await call("GET", "api/history/\(days)", as: HistoryReply.self).runs }
+
+    /// A zone's flow rate in litres per minute (0 clears it), for water use.
+    public func setFlow(zone: Int, lpm: Double) async throws -> ModuleStatus? {
+        try await send("PUT", "api/zones/\(zone)/flow", ["lpm": lpm])
+    }
+
+    /// Flags a problem on a zone (shown to every phone); "" clears it.
+    public func setNote(zone: Int, _ note: String) async throws -> ModuleStatus? {
+        try await send("PUT", "api/zones/\(zone)/note", ["note": note])
+    }
+
+    public func rename(zone: Int, to name: String) async throws -> ModuleStatus? {
+        try await send("PUT", "api/zones/\(zone)", ["name": name])
+    }
+
+    /// Hides a zone that isn't in use (or shows it again), for every phone and the web page.
+    public func setHidden(zone: Int, _ hidden: Bool) async throws -> ModuleStatus? {
+        try await send("PUT", "api/zones/\(zone)", ["hidden": hidden])
+    }
+
+    /// What a zone waters (ZoneKind's raw value); "" clears it.
+    public func setKind(zone: Int, _ kind: String) async throws -> ModuleStatus? {
+        try await send("PUT", "api/zones/\(zone)", ["kind": kind])
+    }
+
+    // MARK: access (firmware/core/auth.hpp)
+
+    public func claimState() async throws -> ClaimState { try await call("GET", "api/claim", as: ClaimState.self) }
+    /// `reset`: the owner lost their phone; three dial turns make this phone the owner and remove everyone else.
+    public func startClaim(name: String, reset: Bool = false) async throws -> ClaimState {
+        var body: [String: Any] = ["key": DeviceKey.publicKeyHex, "name": name]
+        if reset { body["reset"] = true }
+        return try await call("POST", "api/claim", json: body, as: ClaimState.self)
+    }
+    /// Reset access at the controller (three turns): everyone removed, unclaimed; the yard's settings kept.
+    public func unclaim() async throws -> ClaimState { try await call("POST", "api/web/unclaim", as: ClaimState.self) }
+    public func whoami() async throws -> Grant { try await call("GET", "api/whoami", as: Grant.self) }
+    public func access() async throws -> AccessList { try await call("GET", "api/grants", as: AccessList.self) }
+    public func removeAccess(_ id: String) async throws {
+        struct OK: Decodable { public let ok: Bool }
+        _ = try await call("DELETE", "api/grants/\(id)", as: OK.self)
+    }
+    public func createInvite(role: String, zones: [Int], accessDays: Int, label: String) async throws -> CreatedInvite {
+        try await call("POST", "api/invites", json: ["role": role, "zones": zones.map(String.init).joined(separator: ","),
+                                                    "access_days": accessDays, "label": label], as: CreatedInvite.self)
+    }
+    /// An API key for an integration (Homebridge, a script): viewer, operator or manager; removed like anyone.
+    public func createAPIKey(name: String, role: String, zones: [Int], expiresDays: Int) async throws -> CreatedAPIKey {
+        try await call("POST", "api/keys", json: ["name": name, "role": role, "zones": zones.map(String.init).joined(separator: ","),
+                                                 "expires_days": expiresDays], as: CreatedAPIKey.self)
+    }
+    public func cancelInvite(_ id: String) async throws {
+        struct OK: Decodable { public let ok: Bool }
+        _ = try await call("DELETE", "api/invites/\(id)", as: OK.self)
+    }
+    public func redeem(secret: String, name: String) async throws -> Redeemed {
+        try await call("POST", "api/invites/redeem", json: ["secret": secret, "key": DeviceKey.publicKeyHex, "name": name], as: Redeemed.self)
+    }
+    /// The module's own web page and its password (docs/api.md, "Web page"). It's the "Web page" member of the
+    /// access list, so its role is changed like anyone's.
+    public static let webPageID = "7765622d70616765"
+    /// GET/PUT /api/clock: keeping the controller's clock right.
+    public struct ClockState: Codable, Equatable {
+        public let sync: Bool
+        public var tz: String?         // the owner's zone by name; "" = the module's own
+        public var zone_now: String?   // what the module's clock calls it now ("PST")
+        public let controller: String
+        public let drift_s: Int?       // module minus controller; positive: the controller is slow
+        public let last_set: Int
+    }
+    public func clock() async throws -> ClockState { try await call("GET", "api/clock", as: ClockState.self) }
+    public func setClock(sync: Bool) async throws -> ClockState { try await call("PUT", "api/clock", json: ["sync": sync], as: ClockState.self) }
+    public func setClock(tz: String) async throws -> ClockState { try await call("PUT", "api/clock", json: ["tz": tz], as: ClockState.self) }
+
+    // Keep dry (docs/api.md)
+    public struct DryNew: Sendable {
+        public var label: String, start: Date, end: Date, beforeHours: Int, afterHours: Int, zones: [Int]
+        public init(label: String, start: Date, end: Date, beforeHours: Int, afterHours: Int, zones: [Int]) {
+            self.label = label; self.start = start; self.end = end; self.beforeHours = beforeHours; self.afterHours = afterHours; self.zones = zones
+        }
+        public var json: [String: Any] {
+            ["label": label, "start": Int(start.timeIntervalSince1970), "end": Int(end.timeIntervalSince1970),
+             "before_s": beforeHours * 3600, "after_s": afterHours * 3600, "zones": zones.map(String.init).joined(separator: ",")]
+        }
+    }
+    public func dryEvents() async throws -> [DryEvent] {
+        struct R: Decodable { let events: [DryEvent] }
+        return try await call("GET", "api/dry", as: R.self).events
+    }
+    public func dryPreview(_ e: DryNew) async throws -> DryEvent { try await call("POST", "api/dry/preview", json: e.json, as: DryEvent.self) }
+    public func addDry(_ e: DryNew) async throws -> DryEvent {
+        struct R: Decodable { let event: DryEvent }
+        return try await call("POST", "api/dry", json: e.json, as: R.self).event
+    }
+    public func removeDry(_ id: String) async throws {
+        struct OK: Decodable { let ok: Bool }
+        _ = try await call("DELETE", "api/dry/\(id)", as: OK.self)
+    }
+
+    public struct WebState: Codable, Equatable {
+        public let password_set: Bool
+        public let claimed: Bool
+        public let role: String
+        public let min_length: Int
+    }
+    public func web() async throws -> WebState { try await call("GET", "api/web", as: WebState.self) }
+    /// Turns the page's password on, or changes it (every browser is logged out).
+    public func setWeb(password: String, role: String) async throws {
+        struct OK: Decodable { public let ok: Bool }
+        _ = try await call("PUT", "api/web", json: ["password": password, "role": role], as: OK.self)
+    }
+    public func disableWeb() async throws {
+        struct OK: Decodable { public let ok: Bool }
+        _ = try await call("DELETE", "api/web", as: OK.self)
+    }
+    public func setRole(_ id: String, role: String) async throws {
+        struct OK: Decodable { public let ok: Bool }
+        _ = try await call("PUT", "api/grants/\(id)", json: ["role": role], as: OK.self)
+    }
+    public func activity() async throws -> [ActivityEntry] { try await call("GET", "api/activity", as: ActivityReply.self).activity }
+
+    public init(base: URL, tunnel: RelayTunnel? = nil) {
+        self.base = base
+        self.tunnel = tunnel
+    }
+}

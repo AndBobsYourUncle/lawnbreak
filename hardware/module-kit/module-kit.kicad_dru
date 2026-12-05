@@ -1,0 +1,5 @@
+(version 1)
+# Single-sided ground pours: tracks crowd some ground pads, leaving one thermal spoke. One 0.5 mm spoke carries
+# far more than this board's ~0.1 A, and thermals keep the pads easy to hand-solder, so one is enough.
+(rule "one spoke is enough"
+  (constraint min_resolved_spokes (min 1)))

@@ -1,0 +1,364 @@
+import Foundation
+
+/// The module's state, as served by GET /api/status and the /api/events stream (docs/api.md).
+public struct ModuleStatus: Codable, Equatable {
+    public struct Zone: Codable, Equatable, Identifiable {
+        public let zone: Int
+        public let name: String
+        public let active: Bool
+        public var note: String?        // a problem flagged on this zone ("leak at the head"), kept on the module
+        public var note_at: Int?
+        public var flow_lpm: Double?    // litres per minute, for water use (set in History → Flow rates)
+        public var kind: String?        // ZoneKind: what it waters, so "the whole lawn" can mean just the lawn
+        public var hidden: Bool?        // not in use: the apps leave it out (the controller still has it)
+        public var id: Int { zone }
+        public var isHidden: Bool { hidden == true }
+    }
+
+    public struct Run: Codable, Equatable {
+        public let zone: Int
+        public let name: String?
+        public let program: String      // "manual" or "A"-"D"
+        public let remaining_s: Int
+        public var started: Int? = nil  // when this zone began (current only; firmware from 2026-11-30 on)
+    }
+
+    public let api: Int
+    public let id: String?          // module id and name (firmware from 2026-11-25 on)
+    public let name: String?
+    public let connected: Bool
+    public let state: String
+    public let error: String
+    public let model: Int
+    public let `protocol`: String
+    public let firmware: String
+    public let time: String
+    public let date: String
+    public let dial: String
+    public let rain_delay_days: Int
+    public let rain_sensor: Int
+    public let running: Bool
+    public let zones: [Zone]
+    public let current: Run?
+    public let queue: [Run]
+    public let programs_stamp: Int?
+    public let version: Int
+    /// Keeping the lawn dry right now (Keep dry): scheduled watering of these zones is skipped until `until`.
+    public var dry: DryNow? = nil
+    public struct DryNow: Codable, Equatable {
+        public let id: String
+        public let label: String
+        public let until: Int
+        public let zones: [Int]    // empty: every zone
+    }
+
+    public var dialOff: Bool { dial == "off" }
+}
+
+/// Keep dry (GET/POST /api/dry): a time some or all of the lawn must stay dry, a party say. The module skips
+/// scheduled watering of those zones from `before_s` ahead of it until `after_s` after; schedules aren't touched.
+public struct DryEvent: Codable, Equatable, Identifiable {
+    public struct Skip: Codable, Equatable, Hashable {
+        public let start: Int
+        public let title: String
+        public let program: String
+        public let zones: [Int]
+        public let whole: Bool     // the whole run, not just some of its zones
+    }
+    public let id: String
+    public let label: String
+    public let start: Int
+    public let end: Int
+    public let before_s: Int
+    public let after_s: Int
+    public let zones: [Int]
+    public let from: Int
+    public let until: Int
+    public let active: Bool
+    public let skips: [Skip]
+    public var startDate: Date { Date(timeIntervalSince1970: TimeInterval(start)) }
+    public var endDate: Date { Date(timeIntervalSince1970: TimeInterval(end)) }
+    public var fromDate: Date { Date(timeIntervalSince1970: TimeInterval(from)) }
+    public var untilDate: Date { Date(timeIntervalSince1970: TimeInterval(until)) }
+}
+
+/// GET /api/info: who this module is. `id` is stable across address changes.
+public struct ModuleInfo: Codable, Equatable {
+    public let product: String?
+    public let api: Int
+    public let id: String?
+    public let name: String
+    public let box: String?      // the module's tunnel key (hex), for reaching it through a relay
+    public let relay: String?    // its relay, "" when remote access is off
+    public var local: String?    // its name on the home network, "pi-tap.local:8080" (survives a new IP address)
+    public var version: String?  // its firmware, "0.1.0+3a962b2" (ESP32 modules)
+    public var updates: Bool?    // takes a firmware update over Wi-Fi (POST /api/update)
+}
+
+/// GET /api/wifi on an ESP32 module (firmware/core/api_wifi.cpp). On the Pi only `managed: false`.
+public struct WifiState: Codable, Equatable {
+    public var managed: Bool
+    public var joined: Bool?
+    public var ssid: String?
+    public var rssi: Int?
+    public var ip: String?
+    public var own: String?
+    public var own_on: Bool?
+    public var note: String?
+}
+public struct WifiNetwork: Codable, Hashable, Identifiable { public let ssid: String; public let rssi: Int; public let secure: Bool; public var id: String { ssid } }
+public struct WifiScan: Codable { public let networks: [WifiNetwork] }
+public struct WifiJoining: Codable { public let ok: Bool; public let joining: String; public let local: String? }
+
+public struct RelayState: Codable, Equatable { public let url: String; public let connected: Bool; public let error: String }
+
+// MARK: access
+
+public struct ClaimState: Codable { public let stage: String; public let claimed: Bool?; public let seconds_left: Int?; public let how: String?; public var turns_left: Int?; public var reset: Bool? }
+
+public struct Grant: Codable, Identifiable, Equatable {
+    public let id: String
+    public let name: String
+    public let role: String              // owner | manager | operator | viewer
+    public let zones: [Int]              // empty: all zones
+    public let expires: Int              // unix seconds, 0 = never
+    public let expired: Bool
+    public let by: String
+    public let at: Int
+    public var kind: String?             // phone | web | key (an integration's API key)
+    public var isAPIKey: Bool { kind == "key" }
+}
+
+/// POST /api/keys: the token is in this reply and nowhere else (the module keeps only its hash).
+public struct CreatedAPIKey: Codable { public let ok: Bool; public let token: String; public let key: Grant }
+
+public struct PendingInvite: Codable, Identifiable { public let id: String; public let label: String; public let role: String; public let zones: [Int]; public let access_expires: Int; public let redeem_by: Int }
+public struct AccessList: Codable { public let grants: [Grant]; public let invites: [PendingInvite] }
+public struct CreatedInvite: Codable { public let ok: Bool; public let id: String; public let secret: String; public let redeem_by: Int; public let info: ModuleInfo }
+public struct Redeemed: Codable { public let ok: Bool; public let you: Grant; public let info: ModuleInfo }
+public struct ActivityEntry: Codable, Identifiable, Hashable { public let t: Int; public let who: String; public let what: String; public var id: String { "\(t)\(who)\(what)" } }
+public struct ActivityReply: Codable { public let activity: [ActivityEntry] }
+
+public enum Role {
+    public static let all = ["owner", "manager", "operator", "viewer"]
+    public static func title(_ r: String) -> String { r.prefix(1).uppercased() + r.dropFirst() }
+    public static func blurb(_ r: String) -> String {
+        switch r {
+        case "owner": return "Everything, including who has access"
+        case "manager": return "Run, stop, rain delay and edit schedules"
+        case "operator": return "Run and stop zones, rain delay. Schedules are read-only"
+        default: return "See status and activity only"
+        }
+    }
+}
+
+/// One program as served by GET /api/programs.
+public struct Program: Codable, Equatable, Identifiable {
+    public struct RunTime: Codable, Equatable, Identifiable {
+        public let zone: Int
+        public let name: String
+        public var seconds: Int
+        public var id: Int { zone }
+    }
+    public let program: String          // "A"-"D"
+    public var seasonal_pct: Int
+    public var mode: String             // custom | cyclic | odd | even
+    public let mode_raw: Int
+    public var days: [Bool]             // Sunday first
+    public var cycle_days: Int
+    public let days_left: Int
+    public var starts: [String]         // "HH:MM"
+    public var run_times: [RunTime]
+    public let total_s: Int
+    public var tag: String?             // fleet program this belongs to ("Lawn"), stored on the module
+    public var applied: String?         // the schedule the fleet last wrote (see FleetPlan.swift)
+    public var name: String?            // the owner's name for it, kept on the module ("Back lawn")
+    public var follows: String?         // in a run order: starts when this program finishes (set by the module)
+    public var paused: Pause?           // paused on the module: its start times wait there, the controller has none
+    public var id: String { program }
+
+    public struct Pause: Codable, Equatable {
+        public let since: Int           // unix seconds
+        public let note: String
+        public let starts: [String]     // what it resumes with
+        public var sinceDate: Date { Date(timeIntervalSince1970: TimeInterval(since)) }
+    }
+
+    /// "Back lawn", or "Program A" if it has no name.
+    public var title: String { (name ?? "").isEmpty ? "Program \(program)" : name! }
+    public var hasName: Bool { !(name ?? "").isEmpty }
+
+    /// The start times it runs with, or will once resumed.
+    public var plannedStarts: [String] { paused?.starts ?? starts }
+    /// For editing: a paused program's saved times stand in for the controller's (none), and saving them
+    /// changes what it resumes with.
+    public var editable: Program {
+        guard let paused else { return self }
+        var p = self
+        p.starts = paused.starts
+        return p
+    }
+
+    /// Minutes after midnight for each start time.
+    public var startMinutes: [Int] {
+        starts.compactMap { s in
+            let p = s.split(separator: ":").compactMap { Int($0) }
+            return p.count == 2 ? p[0] * 60 + p[1] : nil
+        }
+    }
+    /// Watering time with the seasonal adjustment applied.
+    public var adjustedTotal: Int { total_s * seasonal_pct / 100 }
+    public var isScheduled: Bool { !starts.isEmpty && run_times.contains { $0.seconds > 0 } }
+
+    public static let dayLetters = ["S", "M", "T", "W", "T", "F", "S"]
+    public static let dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+
+    public var daysSummary: String {
+        switch mode {
+        case "odd": return "Odd days"
+        case "even": return "Even days"
+        case "cyclic": return cycle_days == 1 ? "Every day" : "Every \(cycle_days) days"
+        default:
+            if days.allSatisfy({ $0 }) { return "Every day" }
+            if !days.contains(true) { return "No days" }
+            return zip(days, Self.dayNames).filter { $0.0 }.map { $0.1 }.joined(separator: " ")
+        }
+    }
+}
+
+/// One zone run, from GET /api/history (firmware Api::history_tick).
+public struct HistoryRun: Codable, Identifiable, Equatable {
+    public let t: Int               // started, unix seconds
+    public let s: Int               // how long it ran
+    public let zone: Int
+    public let program: String      // "manual" or "A"-"D"
+    public let source: String       // "schedule", "app", "controller"
+    public let who: String
+    public var litres: Double?
+    public var running: Bool?
+    public var id: String { "\(t)-\(zone)" }
+    public var date: Date { Date(timeIntervalSince1970: TimeInterval(t)) }
+}
+public struct HistoryReply: Codable { public let runs: [HistoryRun]; public let days: Int }
+
+public struct OkReply: Codable { public let ok: Bool }
+
+/// GET /api/weather: the controller's weather-skip settings and its last check.
+public struct WeatherState: Codable, Equatable {
+    public struct Last: Codable, Equatable {
+        public let at: Int
+        public let ok: Bool
+        public let skip: Bool
+        public let rain_past: Double
+        public let rain_next: Double
+        public let min_temp: Double
+        public let max_wind: Double
+        public let reason: String
+        public let error: String
+        public let action: String
+        public var knows_past: Bool?
+        public var source: String?
+    }
+    public var enabled: Bool
+    public var lat: Double
+    public var lon: Double
+    public var rain_mm: Double
+    public var freeze_c: Double
+    public var wind_kmh: Double
+    public let can_fetch: Bool
+    public let last: Last
+    public var hasLocation: Bool { lat != 0 || lon != 0 }
+}
+
+/// Water amounts in the phone's own units.
+public enum WaterUnit {
+    public static var gallons: Bool { Locale.current.measurementSystem == .us }
+    public static func text(_ litres: Double) -> String {
+        let v = gallons ? litres / 3.785 : litres
+        return "\(Int(v.rounded()).formatted()) \(gallons ? "gal" : "L")"
+    }
+    public static func rate(_ lpm: Double) -> String {
+        gallons ? String(format: "%.1f gal/min", lpm / 3.785) : String(format: "%.1f L/min", lpm)
+    }
+}
+
+public struct ProgramsReply: Codable {
+    public let programs: [Program]
+    public var order: [String]?           // run order: back to back from the first one's start times
+    public var order_own_days: [String]?  // programs in the order that keep their own days (only the start time is set)
+    public var order_problem: String?
+}
+
+public struct ProgramWriteReply: Codable {
+    public let ok: Bool
+    public let error: String?
+    public let programs: ProgramsReply?
+}
+
+/// Reply to a command: {"ok": true, "status": {...}} or {"ok": false, "error": "..."}.
+public struct CommandReply: Codable {
+    public let ok: Bool
+    public let error: String?
+    public let status: ModuleStatus?
+}
+
+public extension Int {
+    /// 2700 -> "45 min", 5400 -> "1 h 30 min"
+    public var durationText: String {
+        let m = (self + 59) / 60
+        if m < 60 { return "\(m) min" }
+        return m % 60 == 0 ? "\(m / 60) h" : "\(m / 60) h \(m % 60) min"
+    }
+    /// 420 -> "7:00 AM" in the phone's own clock style
+    public var clockText: String {
+        var c = DateComponents()
+        c.hour = self / 60
+        c.minute = self % 60
+        let d = Calendar.current.date(from: c) ?? Date()
+        return d.formatted(date: .omitted, time: .shortened)
+    }
+
+    /// 75 -> "1:15"
+    public var minutesSeconds: String { String(format: "%d:%02d", self / 60, self % 60) }
+}
+
+/// What a zone waters. Set once (Today → Edit zones, or a zone's long-press menu), stored on the module; Keep dry's
+/// "the lawn" is the zones marked lawn, so the beds and drips keep their watering. These are the ready-made ones; a
+/// zone's kind can also be the owner's own words ("Veggie patch"), kept as typed.
+public enum ZoneKind: String, CaseIterable, Identifiable, Sendable {
+    case lawn, beds, planters, drip, trees
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .lawn: "Lawn"
+        case .beds: "Beds"
+        case .planters: "Planters"
+        case .drip: "Drip"
+        case .trees: "Trees"
+        }
+    }
+    public var symbol: String {
+        switch self {
+        case .lawn: "leaf"
+        case .beds: "camera.macro"
+        case .planters: "cube"
+        case .drip: "drop"
+        case .trees: "tree"
+        }
+    }
+}
+
+extension ZoneKind {
+    /// "Lawn" for "lawn", or the owner's own kind as typed.
+    public static func title(_ raw: String) -> String { ZoneKind(rawValue: raw)?.title ?? raw }
+    public static func symbol(_ raw: String) -> String { ZoneKind(rawValue: raw)?.symbol ?? "tag" }
+    /// The kinds these zones use: the ready-made ones in their order, then the owner's own, A to Z.
+    public static func inUse(_ zones: [ModuleStatus.Zone]) -> [String] {
+        let used = Set(zones.compactMap { $0.kind }.filter { !$0.isEmpty })
+        return allCases.map(\.rawValue).filter(used.contains) + used.filter { ZoneKind(rawValue: $0) == nil }.sorted()
+    }
+    /// What to offer when picking one: every ready-made kind, then the owner's own already in use.
+    public static func choices(_ zones: [ModuleStatus.Zone]) -> [String] {
+        allCases.map(\.rawValue) + inUse(zones).filter { ZoneKind(rawValue: $0) == nil }
+    }
+}

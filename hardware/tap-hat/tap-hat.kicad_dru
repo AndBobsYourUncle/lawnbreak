@@ -1,0 +1,4 @@
+(version 1)
+# Hand-soldered THT board: one thermal spoke into a pour is acceptable.
+(rule "thermal spokes"
+  (constraint min_resolved_spokes 1))

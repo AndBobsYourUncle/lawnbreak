@@ -1,0 +1,15 @@
+Qty,Refs,Part,Manufacturer part number,Source,Notes
+1,J1,JST XH 5-pin male header,B5B-XH-A,XH kit (Amazon) or Mouser,With a fully reversed XH lead to the controller
+1,F1,Resettable fuse 0.3 A hold 72 V radial,Littelfuse RXEF030,Mouser,
+1,D1,Bridge rectifier 1 A 400 V DIP-4,Vishay DF04M,Mouser,"Square pad is +. Pin order 1 +, 2 -, 3 ~, 4 ~"
+1,C1,100 uF 63 V electrolytic radial (10 mm),Panasonic EEU-FR1J101,Mouser,Long lead is +
+2,C2 C3,10 uF 63 V electrolytic radial (5 mm),Wurth 860020772010,Mouser,Long lead is +
+1,U1,5 V 0.5 A switching regulator SIP-3,RECOM R-78HB5.0-0.5,Mouser,Pin 1 (Vin) in the square pad
+1,D2,Schottky diode,1N5819,Amazon pack or Mouser,Band toward the K. A 1N4148 also works
+2,U2 U3,Phototransistor optocoupler DIP-4,PC817C (alternative: Vishay VO617A-3),Mouser or Amazon pack,Dot to the dot. In sockets
+2,(U2 U3),DIP-4 socket 300 mil (machined round pin),any (e.g. Mill-Max 110-44-304-41-001000),"Amazon (uxcell 10pcs DIP IC Chip Socket Adaptor, Dual Row 4 Round Pin 7.6 Row Pitch) or Mouser","Optional: the PC817 can solder straight in. No notch on these: the opto's dot sets the way round"
+2,R1 R3,Resistor 4.7k 1/4 W,YAGEO MFR-25FBF52-4K7,Mouser,Yellow violet red (gold/brown)
+1,R2,Resistor 470 1/4 W,YAGEO MFR-25FBF52-470R,Mouser,Yellow violet brown (gold/brown)
+2,J3 J4,1x7 female header 2.54 mm,any (or a 1x40 strip cut to length),Amazon,The XIAO's sockets
+1,(XIAO),Seeed XIAO ESP32S3 (8 MB PSRAM),Seeed 113991114,Mouser or DigiKey,Not the Sense version
+4,(holes),M2.5 standoffs and screws,any,Amazon,Optional: for a case

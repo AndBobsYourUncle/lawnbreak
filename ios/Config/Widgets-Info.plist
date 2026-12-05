@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- The widgets read this phone's key from the shared keychain group to ask controllers themselves (WidgetRefresh) -->
+	<key>LBKeychainGroup</key>
+	<string>$(AppIdentifierPrefix)com.lawnbreak.shared</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Lawnbreak's widgets read your controller's status on your home network.</string>
+	<!-- The module serves plain HTTP on the local network -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSExtension</key>
+	<dict>
+		<key>NSExtensionPointIdentifier</key>
+		<string>com.apple.widgetkit-extension</string>
+	</dict>
+</dict>
+</plist>

@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<title>Lawnbreak on a Breadboard</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: one reading column of numbered steps, a single wiring drawing near the top; same look as the tap HAT build guide. */
+:root {
+  --bg: #f2f4f1; --surface: #ffffff; --fg: #17201b; --muted: #5a675f; --line: #d3dbd4;
+  --mask: #276447; --silk: #eef1ea; --hot: #e07a2e; --hot-soft: rgba(224,122,46,.16);
+  --done: #1e7a4a; --done-soft: rgba(30,122,74,.12); --stop: #c2412f; --stop-soft: rgba(194,65,47,.10);
+  --note: #eef5f0; --code-bg: #e8ede8; --wire: #3b6fb6; --chip: #1d1f22; --chip-edge: #55595f; --pin: #b9bec4;
+  --f-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --f-body: "Inter", -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1512; --surface: #161e1a; --fg: #e4ebe6; --muted: #95a49a; --line: #2a3630;
+  --mask: #1f553b; --silk: #e8ece6; --hot: #f0924a; --hot-soft: rgba(240,146,74,.18);
+  --done: #7cc29a; --done-soft: rgba(124,194,154,.14); --stop: #ef6b57; --stop-soft: rgba(239,107,87,.14);
+  --note: #18251f; --code-bg: #1f2a24; --wire: #7aa7e8; --chip: #2a2d31; --chip-edge: #6b7077; --pin: #9aa0a6; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1512; --surface: #161e1a; --fg: #e4ebe6; --muted: #95a49a; --line: #2a3630;
+  --mask: #1f553b; --silk: #e8ece6; --hot: #f0924a; --hot-soft: rgba(240,146,74,.18);
+  --done: #7cc29a; --done-soft: rgba(124,194,154,.14); --stop: #ef6b57; --stop-soft: rgba(239,107,87,.14);
+  --note: #18251f; --code-bg: #1f2a24; --wire: #7aa7e8; --chip: #2a2d31; --chip-edge: #6b7077; --pin: #9aa0a6; color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--f-body) }
+.wrap { max-width: 820px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; display: grid; gap: 2.25rem }
+h1, h2, h3 { font-family: var(--f-display); line-height: 1.15; text-wrap: balance; margin: 0 }
+h1 { font-size: clamp(2rem, 5vw, 2.8rem); letter-spacing: -.02em }
+h2 { font-size: 1.35rem }
+h3 { font-size: 1.02rem }
+p { margin: 0 }
+ol, ul { margin: 0; padding-left: 1.25rem; display: grid; gap: .4rem }
+.mono { font-family: var(--f-mono); font-size: .88em }
+.eyebrow { font: 600 .74rem/1 var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted) }
+.lede { color: var(--muted); max-width: 62ch; font-size: 1.05rem }
+header { display: grid; gap: .9rem }
+.meta { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; color: var(--muted); font-size: .92rem }
+section { display: grid; gap: .9rem; border-top: 1px solid var(--line); padding-top: 1.8rem }
+.num { font: 600 .8rem/1 var(--f-mono); color: var(--hot); letter-spacing: .08em }
+.head { display: grid; gap: .4rem }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem }
+.chip { font: 500 .74rem/1 var(--f-mono); padding: .35rem .5rem; border-radius: 5px; background: var(--code-bg) }
+.callout { border-left: 3px solid var(--hot); background: var(--note); padding: .75rem 1rem; border-radius: 0 8px 8px 0; display: grid; gap: .35rem }
+.callout.stop { border-color: var(--stop); background: var(--stop-soft) }
+.callout b { font-family: var(--f-display) }
+.pass { color: var(--done); font-weight: 600 } .fail { color: var(--stop); font-weight: 600 }
+.tbl { overflow-x: auto }
+table { border-collapse: collapse; width: 100%; font-size: .93rem }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top }
+th { font: 600 .72rem/1.2 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+.fig { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem; display: grid; gap: .6rem; min-width: 0 }
+.fig .draw { overflow-x: auto }
+.fig svg { width: 100%; min-width: 560px; height: auto; display: block }
+.fig figcaption { font-size: .9rem; color: var(--muted) }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; display: grid; gap: .5rem; min-width: 0 }
+footer { color: var(--muted); font-size: .88rem; border-top: 1px solid var(--line); padding-top: 1.5rem }
+/* drawing */
+.s-board { fill: var(--mask) }
+.s-silk { font: 600 10px var(--f-mono); fill: var(--silk) }
+.s-pin { fill: var(--pin) }
+.s-chip { fill: var(--chip); stroke: var(--chip-edge); stroke-width: 1 }
+.s-chiptext { font: 700 10px var(--f-mono); fill: #e9ecef }
+.s-dot { fill: #e9ecef }
+.s-hdr { fill: var(--chip); stroke: var(--chip-edge) }
+.s-wire { fill: none; stroke: var(--wire); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round }
+.s-res { fill: #c9b48a; stroke: #8f7c55 }
+.s-band { fill: #6b4f2a }
+.s-label { font: 500 11px var(--f-body); fill: var(--fg) }
+.s-small { font: 500 10px var(--f-mono); fill: var(--muted) }
+.s-hot { font: 700 11px var(--f-mono); fill: var(--hot) }
+.s-stop { font: 700 10px var(--f-mono); fill: var(--stop) }
+.s-xiao { fill: var(--surface); stroke: var(--fg); stroke-width: 1.2 }
+.s-ac { fill: none; stroke: var(--stop); stroke-width: 1.5; stroke-dasharray: 3 3 }
+</style>
+
+<div class="wrap">
+<header>
+  <span class="eyebrow">Lawnbreak · the no-solder build</span>
+  <h1>Lawnbreak on a Breadboard</h1>
+  <p class="lede">A Lawnbreak module from parts you can buy on Amazon: a XIAO ESP32S3, two PC817 optocouplers and three resistors on a breadboard, joined to the controller's accessory port by a 5-pin plug with just three wires in it. It runs from a USB charger, so it never touches the controller's 24 V AC.</p>
+  <div class="meta"><span>No soldering: about 30 minutes, plus the firmware</span><span>For an ESP-Me3 with a power outlet nearby</span><span>Replaces the LNK2 in its port</span></div>
+</header>
+
+<figure class="fig">
+  <div class="draw">
+  <svg viewBox="0 0 760 430" role="img" aria-label="Breadboard wiring, row a at the bottom. The XIAO in columns 1 to 7, pins in rows h and d. A jumper from j3 to the plus rail. PC817 number 1 across the gap at columns 10 and 11, dot at e10. PC817 number 2 at columns 14 and 15, turned round, dot at f15. R1 4.7k from the plus rail to j10, R2 470 from the plus rail to j15, R3 4.7k from the plus rail to j14. Jumpers i2 to i11, b1 to h10, c2 to g14, c11 to c14. Three wires from a10, a11 and a15 to slots 2, 3 and 4 of the 5-pin plug on the controller; slots 1 and 5 stay empty.">
+    <rect x="92" y="18" width="428" height="278" rx="6" fill="#f3f1ea" stroke="#cfc9bb"/>
+    <rect x="92" y="182" width="428" height="8" fill="#e2ddd0"/>
+    <line x1="104" y1="42" x2="508" y2="42" stroke="#c2412f" stroke-width="1.5"/>
+    <text x="100" y="46" text-anchor="end" font-family="JetBrains Mono, monospace" font-size="11" font-weight="700" fill="#c2412f">+</text>
+    <rect x="117" y="53" width="6" height="6" rx="1" fill="#9d978a"/>
+    <text x="120" y="31" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="#8f8a80">1</text>
+    <rect x="117" y="87" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="117" y="107" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="117" y="127" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="117" y="147" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="117" y="167" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="117" y="197" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="117" y="217" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="117" y="237" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="117" y="257" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="117" y="277" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="141" y="53" width="6" height="6" rx="1" fill="#9d978a"/>
+    <text x="144" y="31" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="#8f8a80">2</text>
+    <rect x="141" y="87" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="141" y="107" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="141" y="127" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="141" y="147" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="141" y="167" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="141" y="197" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="141" y="217" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="141" y="237" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="141" y="257" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="141" y="277" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="165" y="53" width="6" height="6" rx="1" fill="#9d978a"/>
+    <text x="168" y="31" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="#8f8a80">3</text>
+    <rect x="165" y="87" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="165" y="107" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="165" y="127" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="165" y="147" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="165" y="167" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="165" y="197" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="165" y="217" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="165" y="237" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="165" y="257" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="165" y="277" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="189" y="53" width="6" height="6" rx="1" fill="#9d978a"/>
+    <text x="192" y="31" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="#8f8a80">4</text>
+    <rect x="189" y="87" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="189" y="107" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="189" y="127" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="189" y="147" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="189" y="167" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="189" y="197" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="189" y="217" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="189" y="237" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="189" y="257" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="189" y="277" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="213" y="53" width="6" height="6" rx="1" fill="#9d978a"/>
+    <text x="216" y="31" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="#8f8a80">5</text>
+    <rect x="213" y="87" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="213" y="107" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="213" y="127" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="213" y="147" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="213" y="167" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="213" y="197" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="213" y="217" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="213" y="237" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="213" y="257" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="213" y="277" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="237" y="53" width="6" height="6" rx="1" fill="#9d978a"/>
+    <text x="240" y="31" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="#8f8a80">6</text>
+    <rect x="237" y="87" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="237" y="107" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="237" y="127" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="237" y="147" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="237" y="167" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="237" y="197" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="237" y="217" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="237" y="237" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="237" y="257" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="237" y="277" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="261" y="53" width="6" height="6" rx="1" fill="#9d978a"/>
+    <text x="264" y="31" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="#8f8a80">7</text>
+    <rect x="261" y="87" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="261" y="107" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="261" y="127" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="261" y="147" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="261" y="167" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="261" y="197" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="261" y="217" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="261" y="237" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="261" y="257" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="261" y="277" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="285" y="53" width="6" height="6" rx="1" fill="#9d978a"/>
+    <text x="288" y="31" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="#8f8a80">8</text>
+    <rect x="285" y="87" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="285" y="107" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="285" y="127" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="285" y="147" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="285" y="167" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="285" y="197" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="285" y="217" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="285" y="237" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="285" y="257" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="285" y="277" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="309" y="53" width="6" height="6" rx="1" fill="#9d978a"/>
+    <text x="312" y="31" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="#8f8a80">9</text>
+    <rect x="309" y="87" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="309" y="107" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="309" y="127" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="309" y="147" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="309" y="167" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="309" y="197" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="309" y="217" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="309" y="237" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="309" y="257" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="309" y="277" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="333" y="53" width="6" height="6" rx="1" fill="#9d978a"/>
+    <text x="336" y="31" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="#8f8a80">10</text>
+    <rect x="333" y="87" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="333" y="107" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="333" y="127" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="333" y="147" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="333" y="167" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="333" y="197" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="333" y="217" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="333" y="237" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="333" y="257" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="333" y="277" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="357" y="53" width="6" height="6" rx="1" fill="#9d978a"/>
+    <text x="360" y="31" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="#8f8a80">11</text>
+    <rect x="357" y="87" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="357" y="107" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="357" y="127" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="357" y="147" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="357" y="167" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="357" y="197" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="357" y="217" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="357" y="237" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="357" y="257" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="357" y="277" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="381" y="53" width="6" height="6" rx="1" fill="#9d978a"/>
+    <text x="384" y="31" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="#8f8a80">12</text>
+    <rect x="381" y="87" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="381" y="107" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="381" y="127" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="381" y="147" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="381" y="167" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="381" y="197" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="381" y="217" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="381" y="237" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="381" y="257" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="381" y="277" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="405" y="53" width="6" height="6" rx="1" fill="#9d978a"/>
+    <text x="408" y="31" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="#8f8a80">13</text>
+    <rect x="405" y="87" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="405" y="107" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="405" y="127" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="405" y="147" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="405" y="167" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="405" y="197" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="405" y="217" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="405" y="237" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="405" y="257" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="405" y="277" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="429" y="53" width="6" height="6" rx="1" fill="#9d978a"/>
+    <text x="432" y="31" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="#8f8a80">14</text>
+    <rect x="429" y="87" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="429" y="107" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="429" y="127" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="429" y="147" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="429" y="167" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="429" y="197" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="429" y="217" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="429" y="237" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="429" y="257" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="429" y="277" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="453" y="53" width="6" height="6" rx="1" fill="#9d978a"/>
+    <text x="456" y="31" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="#8f8a80">15</text>
+    <rect x="453" y="87" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="453" y="107" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="453" y="127" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="453" y="147" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="453" y="167" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="453" y="197" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="453" y="217" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="453" y="237" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="453" y="257" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="453" y="277" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="477" y="53" width="6" height="6" rx="1" fill="#9d978a"/>
+    <text x="480" y="31" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="#8f8a80">16</text>
+    <rect x="477" y="87" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="477" y="107" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="477" y="127" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="477" y="147" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="477" y="167" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="477" y="197" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="477" y="217" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="477" y="237" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="477" y="257" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="477" y="277" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="501" y="53" width="6" height="6" rx="1" fill="#9d978a"/>
+    <text x="504" y="31" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="7" fill="#8f8a80">17</text>
+    <rect x="501" y="87" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="501" y="107" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="501" y="127" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="501" y="147" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="501" y="167" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="501" y="197" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="501" y="217" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="501" y="237" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="501" y="257" width="6" height="6" rx="1" fill="#9d978a"/>
+    <rect x="501" y="277" width="6" height="6" rx="1" fill="#9d978a"/>
+    <text x="104" y="93" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#8f8a80">j</text>
+    <text x="104" y="113" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#8f8a80">i</text>
+    <text x="104" y="133" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#8f8a80">h</text>
+    <text x="104" y="153" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#8f8a80">g</text>
+    <text x="104" y="173" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#8f8a80">f</text>
+    <text x="104" y="203" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#8f8a80">e</text>
+    <text x="104" y="223" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#8f8a80">d</text>
+    <text x="104" y="243" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#8f8a80">c</text>
+    <text x="104" y="263" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#8f8a80">b</text>
+    <text x="104" y="283" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" fill="#8f8a80">a</text>
+    <rect x="68" y="158" width="34" height="34" rx="4" fill="#9aa0a6" stroke="#55595f"/>
+    <text x="85" y="206" text-anchor="middle" class="s-small">USB</text>
+    <rect x="108" y="120" width="168" height="110" rx="8" fill="#e9ecef" stroke="#17201b" stroke-width="1.2"/>
+    <circle cx="120" cy="130" r="4" fill="#b9963c"/><circle cx="120" cy="220" r="4" fill="#b9963c"/>
+    <circle cx="144" cy="130" r="4" fill="#b9963c"/><circle cx="144" cy="220" r="4" fill="#b9963c"/>
+    <circle cx="168" cy="130" r="4" fill="#b9963c"/><circle cx="168" cy="220" r="4" fill="#b9963c"/>
+    <circle cx="192" cy="130" r="4" fill="#b9963c"/><circle cx="192" cy="220" r="4" fill="#b9963c"/>
+    <circle cx="216" cy="130" r="4" fill="#b9963c"/><circle cx="216" cy="220" r="4" fill="#b9963c"/>
+    <circle cx="240" cy="130" r="4" fill="#b9963c"/><circle cx="240" cy="220" r="4" fill="#b9963c"/>
+    <circle cx="264" cy="130" r="4" fill="#b9963c"/><circle cx="264" cy="220" r="4" fill="#b9963c"/>
+    <text x="120" y="146" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700" fill="#17201b">5V</text>
+    <text x="144" y="146" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700" fill="#c2412f">GND</text>
+    <text x="168" y="146" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700" fill="#c2412f">3V3</text>
+    <text x="120" y="210" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700" fill="#c2412f">D0</text>
+    <text x="144" y="210" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700" fill="#c2412f">D1</text>
+    <text x="204" y="180" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700" fill="#17201b">XIAO · shield up</text>
+    <rect x="333" y="167" width="6" height="6" fill="#b9bec4"/><rect x="333" y="197" width="6" height="6" fill="#b9bec4"/>
+    <rect x="357" y="167" width="6" height="6" fill="#b9bec4"/><rect x="357" y="197" width="6" height="6" fill="#b9bec4"/>
+    <rect x="324" y="174" width="48" height="22" rx="3" fill="#1d1f22" stroke="#55595f"/>
+    <circle cx="331" cy="191" r="3" fill="#e9ecef"/>
+    <text x="341" y="184" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" font-weight="700" fill="#e9ecef">4</text>
+    <text x="360" y="184" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" font-weight="700" fill="#e9ecef">3</text>
+    <text x="341" y="194" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" font-weight="700" fill="#e9ecef">1</text>
+    <text x="360" y="194" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" font-weight="700" fill="#e9ecef">2</text>
+    <rect x="429" y="167" width="6" height="6" fill="#b9bec4"/><rect x="429" y="197" width="6" height="6" fill="#b9bec4"/>
+    <rect x="453" y="167" width="6" height="6" fill="#b9bec4"/><rect x="453" y="197" width="6" height="6" fill="#b9bec4"/>
+    <rect x="420" y="174" width="48" height="22" rx="3" fill="#1d1f22" stroke="#55595f"/>
+    <circle cx="461" cy="179" r="3" fill="#e9ecef"/>
+    <text x="437" y="184" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" font-weight="700" fill="#e9ecef">2</text>
+    <text x="451" y="184" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" font-weight="700" fill="#e9ecef">1</text>
+    <text x="437" y="194" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" font-weight="700" fill="#e9ecef">3</text>
+    <text x="456" y="194" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="8" font-weight="700" fill="#e9ecef">4</text>
+    <text x="348" y="318" text-anchor="middle" class="s-small"></text>
+    <path d="M336 56 V90" stroke="#8f7c55" stroke-width="2" fill="none"/>
+    <rect x="331" y="66" width="10" height="18" rx="4" fill="#c9b48a" stroke="#8f7c55"/>
+    <rect x="331" y="68" width="10" height="2" fill="#e2c72a"/>
+    <rect x="331" y="72" width="10" height="2" fill="#7a3fa0"/>
+    <rect x="331" y="76" width="10" height="2" fill="#17201b"/>
+    <rect x="331" y="80" width="10" height="2" fill="#6b4f2a"/>
+    <path d="M456 56 V90" stroke="#8f7c55" stroke-width="2" fill="none"/>
+    <rect x="451" y="66" width="10" height="18" rx="4" fill="#c9b48a" stroke="#8f7c55"/>
+    <rect x="451" y="68" width="10" height="2" fill="#e2c72a"/>
+    <rect x="451" y="72" width="10" height="2" fill="#7a3fa0"/>
+    <rect x="451" y="76" width="10" height="2" fill="#17201b"/>
+    <rect x="451" y="80" width="10" height="2" fill="#17201b"/>
+    <path d="M432 56 V90" stroke="#8f7c55" stroke-width="2" fill="none"/>
+    <rect x="427" y="66" width="10" height="18" rx="4" fill="#c9b48a" stroke="#8f7c55"/>
+    <rect x="427" y="68" width="10" height="2" fill="#e2c72a"/>
+    <rect x="427" y="72" width="10" height="2" fill="#7a3fa0"/>
+    <rect x="427" y="76" width="10" height="2" fill="#17201b"/>
+    <rect x="427" y="80" width="10" height="2" fill="#6b4f2a"/>
+    <text x="328" y="79" text-anchor="end" class="s-hot">R1 4.7k</text>
+    <text x="424" y="79" text-anchor="end" class="s-hot">R3 4.7k</text>
+    <text x="464" y="79" text-anchor="start" class="s-hot">R2 470</text>
+    <path d="M168 90 V56" stroke="#c2412f" stroke-width="3" stroke-linecap="round" fill="none"/>
+    <circle cx="168" cy="90" r="4" fill="#3b3f44"/>
+    <circle cx="168" cy="56" r="4" fill="#3b3f44"/>
+    <path d="M144 110 Q252 96 360 110" stroke="#8a5cc2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <circle cx="144" cy="110" r="4" fill="#3b3f44"/>
+    <circle cx="360" cy="110" r="4" fill="#3b3f44"/>
+    <path d="M120 260 V306 H324 V130 H336" stroke="#3b6fb6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <circle cx="120" cy="260" r="4" fill="#3b3f44"/>
+    <circle cx="336" cy="130" r="4" fill="#3b3f44"/>
+    <path d="M144 240 V314 H420 V150 H432" stroke="#1f9aa0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <circle cx="144" cy="240" r="4" fill="#3b3f44"/>
+    <circle cx="432" cy="150" r="4" fill="#3b3f44"/>
+    <path d="M360 240 Q396 228 432 240" stroke="#55595f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <circle cx="360" cy="240" r="4" fill="#3b3f44"/>
+    <circle cx="432" cy="240" r="4" fill="#3b3f44"/>
+    <rect x="572" y="318" width="172" height="26" rx="3" fill="#f2f0ea" stroke="#8f8a80"/>
+    <text x="658" y="270" text-anchor="middle" class="s-label">5-pin XH plug, on the controller</text>
+    <text x="658" y="286" text-anchor="middle" class="s-small">three wires, in the middle slots</text>
+    <rect x="585" y="326" width="10" height="10" rx="1" fill="#0d0e10" stroke="#8f8a80"/>
+    <text x="590" y="300" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700" fill="var(--fg)">AC</text>
+    <text x="590" y="312" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="var(--muted)">5</text>
+    <rect x="619" y="326" width="10" height="10" rx="1" fill="#0d0e10" stroke="#8f8a80"/>
+    <text x="624" y="300" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700" fill="var(--fg)">RX</text>
+    <text x="624" y="312" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="var(--muted)">4</text>
+    <rect x="653" y="326" width="10" height="10" rx="1" fill="#0d0e10" stroke="#8f8a80"/>
+    <text x="658" y="300" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700" fill="var(--fg)">COM</text>
+    <text x="658" y="312" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="var(--muted)">3</text>
+    <rect x="687" y="326" width="10" height="10" rx="1" fill="#0d0e10" stroke="#8f8a80"/>
+    <text x="692" y="300" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700" fill="var(--fg)">TX</text>
+    <text x="692" y="312" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="var(--muted)">2</text>
+    <rect x="721" y="326" width="10" height="10" rx="1" fill="#0d0e10" stroke="#8f8a80"/>
+    <text x="726" y="300" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" font-weight="700" fill="var(--fg)">AC</text>
+    <text x="726" y="312" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="var(--muted)">1</text>
+    <rect x="580" y="321" width="20" height="20" rx="3" class="s-ac"/>
+    <text x="566" y="335" text-anchor="end" class="s-stop">no wire</text>
+    <rect x="716" y="321" width="20" height="20" rx="3" class="s-ac"/>
+    <text x="726" y="362" text-anchor="middle" class="s-stop">no wire</text>
+    <path d="M456 280 V372 H624 V338" stroke="#8a5cc2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <circle cx="456" cy="280" r="4" fill="#3b3f44"/>
+    <path d="M360 280 V388 H658 V338" stroke="#2e9a5a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <circle cx="360" cy="280" r="4" fill="#3b3f44"/>
+    <path d="M336 280 V404 H692 V338" stroke="#e07a2e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <circle cx="336" cy="280" r="4" fill="#3b3f44"/>
+    <text x="464" y="366" class="s-small">a15 → slot 4 (≈3.3 V)</text>
+    <text x="368" y="384" class="s-small">a11 → slot 3, the middle</text>
+    <text x="332" y="420" class="s-hot">a10 → slot 2</text>
+    <text x="366" y="215" class="s-small" text-anchor="start"></text>
+    <text x="530" y="176" class="s-small">#2: dot at f15</text>
+    <text x="530" y="208" class="s-small">#1: dot at e10</text>
+    </svg>
+  </div>
+  <figcaption>Row a at the bottom. Above the breadboard's centre gap (rows f–j) is the XIAO's side; below it (a–e) is the controller's. Only the two PC817s cross the gap, and they pass light, not current. R1 and R3 are 4.7k; R2 is 470. Not to scale.</figcaption>
+</figure>
+
+<section>
+  <div class="head"><span class="num">WHY IT'S SAFE</span><h2>Slots 1 and 5 stay empty</h2></div>
+  <p>The controller's accessory port has five pins. The two ends, 1 and 5, carry 24 V AC. Your plug has no wires in those slots, so the AC never leaves the controller. The middle three are signals: 2 (the controller talks), 3 (their common), 4 (the controller listens). They touch only the PC817s' controller side. The XIAO runs from its own USB charger and stays electrically separate from the controller.</p>
+  <p>Wiring mistakes here can't hurt anything. A PC817 in backwards just stays dark, and if slots 2 and 4 are swapped, the module simply can't find the controller.</p>
+</section>
+
+<section>
+  <div class="head"><span class="num">STEP 1</span><h2>Parts</h2><div class="chips"><span class="chip">All on Amazon</span></div></div>
+  <div class="tbl"><table>
+    <tr><th>Part</th><th>Notes</th></tr>
+    <tr><td>1 × <b>Seeed XIAO ESP32S3</b>, with its antenna</td><td>the plain one with 8 MB PSRAM, not the Sense, and not the C3 or C5</td></tr>
+    <tr><td>2 × <b>PC817</b> optocouplers (PC817C), DIP-4</td><td>usually sold in packs of 10 or more</td></tr>
+    <tr><td>2 × <b>4.7k</b> resistors, 1/4 W (R1, R3)</td><td>bands: yellow, violet, red, gold (or yellow, violet, black, brown, brown)</td></tr>
+    <tr><td>1 × <b>470</b> resistor, 1/4 W (R2)</td><td>bands: yellow, violet, brown, gold (or yellow, violet, black, black, brown)</td></tr>
+    <tr><td>A <b>breadboard</b> with a + rail along the top</td><td>half-size or larger</td></tr>
+    <tr><td>About 8 <b>male-to-male jumper wires</b></td><td>3 of them long enough to reach from the breadboard to the controller's port</td></tr>
+    <tr><td>A <b>JST-XH 2.54 mm pre-crimped wire kit</b></td><td>you need one <b>5-pin housing</b> and <b>3 crimped wires</b></td></tr>
+    <tr><td>A <b>USB-C cable</b> and a <b>phone charger</b></td><td>and an outlet near the controller</td></tr>
+    <tr><td>A multimeter, if you have one</td><td>optional: it tells slots 2 and 4 apart in step 6</td></tr>
+  </table></div>
+</section>
+
+<section>
+  <div class="head"><span class="num">STEP 2</span><h2>The plug: three wires in the middle</h2><div class="chips"><span class="chip">2 min</span></div></div>
+  <ol>
+    <li>Take one <b>5-pin XH housing</b> and three <b>crimped wires</b>.</li>
+    <li>Push a wire into each of the <b>three middle slots</b> until it clicks, with the crimp's little latch facing the housing's windows. Tug each one: it shouldn't come out.</li>
+    <li>The <b>two end slots stay empty</b>. They're the controller's AC.</li>
+    <li>If the wires' far ends are crimped too, push a male jumper pin into each, so they can go into the breadboard.</li>
+  </ol>
+  <p>Which middle wire is which gets sorted out at the controller, in step 6. The middle one is always slot 3.</p>
+</section>
+
+<section>
+  <div class="head"><span class="num">STEP 3</span><h2>The two PC817s face opposite ways</h2><div class="chips"><span class="chip">1 min</span></div></div>
+  <p>The <b>dot</b> marks leg 1, with leg 2 beside it on the same edge. Legs 3 and 4 run back along the other edge, with 4 across from 1: they count counter-clockwise from the dot, seen from above. The LED side (legs 1 and 2) always goes to whatever lights it:</p>
+  <ul>
+    <li><b>#1 (listening)</b>: the controller lights it, so its dot goes <b>below</b> the gap, at <b>e10</b>.</li>
+    <li><b>#2 (talking)</b>: the XIAO lights it, so it's <b>turned round</b>, with legs 1 and 2 above the gap. That puts its dot at the <b>top right</b>, <b>f15</b>. Leg 2 is then at f14, leg 3 at e14 and leg 4 at e15.</li>
+  </ul>
+</section>
+
+<section>
+  <div class="head"><span class="num">STEP 4</span><h2>Build it on the breadboard</h2><div class="chips"><span class="chip">No soldering</span><span class="chip">15 min</span></div></div>
+  <p>Match the drawing at the top.</p>
+  <ol>
+    <li><b>The XIAO:</b> solder its two pin strips on, or buy one with pins fitted. It goes across the gap, <b>shield up</b>, with the USB end off the left: pins in <b>rows h and d, columns 1–7</b>. Then <span class="mono">5V GND 3V3</span> are at h1, h2, h3, and <span class="mono">D0 D1</span> are at d1, d2. Clip the antenna on.</li>
+    <li><b>3V3 to the rail:</b> a short jumper from <b>j3</b> to any hole on the <b>+ rail</b> along the top.</li>
+    <li><b>PC817 #1:</b> columns 10 and 11, <b>dot at e10</b>.</li>
+    <li><b>PC817 #2:</b> columns 14 and 15, turned round, <b>dot at f15</b> (top right).</li>
+    <li><b>R1 (4.7k):</b> + rail → <b>j10</b>. <b>R2 (470):</b> + rail → <b>j15</b> (#2's leg 1). <b>R3 (4.7k):</b> + rail → <b>j14</b> (#2's leg 2).</li>
+    <li><b>Jumpers:</b>
+      <ul>
+        <li><b>i2 → i11</b> (GND to #1's leg 3)</li>
+        <li><b>b1 → h10</b> (D0 to #1's leg 4)</li>
+        <li><b>c2 → g14</b> (D1 to #2's leg 2)</li>
+        <li><b>c11 → c14</b> (joins the two controller-side commons: #1's leg 2 and #2's leg 3)</li>
+      </ul>
+    </li>
+  </ol>
+</section>
+
+<section>
+  <div class="head"><span class="num">STEP 5</span><h2>Firmware, and set it up in the app</h2><div class="chips"><span class="chip">On the bench</span></div></div>
+  <ol>
+    <li>Build and flash the module firmware from <span class="mono">firmware/platform/esp32</span> with ESP-IDF 6.1: <span class="mono">idf.py build</span>, then <span class="mono">idf.py -p /dev/cu.usbmodem* flash</span>, with the XIAO on USB. It can stay in the breadboard. The same firmware runs on every Lawnbreak board.</li>
+    <li>On the iPhone, open Lawnbreak, then <b>Settings → Add a controller → Set up a new Lawnbreak module</b>. The app joins the module's own Wi-Fi, gives it your home network, and claims it for your phone.</li>
+    <li>The app will say it can't reach a controller yet. That's expected.</li>
+  </ol>
+</section>
+
+<section>
+  <div class="head"><span class="num">STEP 6</span><h2>At the controller</h2><div class="chips"><span class="chip">10 min</span><span class="chip">Not during a watering</span></div></div>
+  <ol>
+    <li>Unplug the <b>LNK2</b> from the controller's accessory port. Keep it: it goes back in if you ever remove Lawnbreak.</li>
+    <li>Push your plug onto the port's 5 pins. It only fits one way.</li>
+    <li><b>Find slot 4</b>, with a multimeter on DC volts: black probe on the <b>middle wire</b>, red probe on each of the other two in turn. One reads about <b>3.3 V</b>; that's slot 4. The other reads about 0 V; that's slot 2. Mark them with tape. With no meter, pick either one: step 7 tells you if it's wrong.</li>
+    <li>Into the breadboard: <b>slot 2 → a10</b>, <b>the middle (slot 3) → a11</b>, <b>slot 4 → a15</b>.</li>
+    <li>Plug the XIAO's USB-C into the <b>charger</b>.</li>
+  </ol>
+</section>
+
+<section>
+  <div class="head"><span class="num">STEP 7</span><h2>The check</h2><div class="chips"><span class="chip">5 min</span></div></div>
+  <div class="tbl"><table>
+    <tr><th>What</th><th>Right</th><th>Not yet</th></tr>
+    <tr><td>The app, within a minute or two</td><td class="pass">the controller shows live, with its model and clock</td><td class="fail">"can't reach the controller"</td></tr>
+    <tr><td>Programs</td><td class="pass">they load</td><td class="fail">stuck on "Checking…"</td></tr>
+    <tr><td>A 1-minute run of one zone</td><td class="pass">starts, and stops by itself</td><td class="fail">"couldn't connect to the controller"</td></tr>
+  </table></div>
+  <div class="callout"><b>If it doesn't connect</b><p>Unplug the charger and swap the wires in <b>a10 and a15</b> (slots 2 and 4), then plug it back in. If it still doesn't, check the dots are at e10 and f15 and the three resistors are in the right holes.</p></div>
+</section>
+
+<div class="callout stop"><b>The one rule</b><p>Never put a wire in the plug's <b>end slots, 1 and 5</b>: they carry the controller's AC.</p></div>
+
+<footer>
+  <p>How it works: the controller's TX (pin 2) is about 3.2 V behind roughly 600 Ω, enough to light #1's LED with no resistor. #1's transistor pulls D0 low, so the XIAO sees the line upside down, and the firmware notices and flips it. To talk, the XIAO pulls D1 low, lighting #2's LED through R2 (about 4 mA). #2's transistor then pulls the controller's RX (pin 4) down against its own pull-up, the way the LNK2 does it. R3 keeps #2 dark while the XIAO starts. The soldered version, powered by the controller itself, is the module kit: <span class="mono">hardware/module-kit</span>.</p>
+</footer>
+</div>

@@ -1,0 +1,15 @@
+<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<!-- Lets the iOS app (and any browser) find the module: Bonjour type _lawnbreak._tcp -->
+<service-group>
+  <name replace-wildcards="yes">Lawnbreak on %h</name>
+  <service>
+    <type>_lawnbreak._tcp</type>
+    <port>8080</port>
+    <txt-record>api=1</txt-record>
+  </service>
+  <service>
+    <type>_http._tcp</type>
+    <port>8080</port>
+  </service>
+</service-group>

@@ -1,0 +1,431 @@
+{
+    "$schema": "https://schemas.kicad.org/drc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-11-25T11:12:52",
+    "ignored_checks": [
+        {
+            "description": "Footprint has no courtyard defined",
+            "key": "missing_courtyard"
+        },
+        {
+            "description": "Track endpoint not centered on via",
+            "key": "track_not_centered_on_via"
+        },
+        {
+            "description": "Tuning profile track geometries",
+            "key": "tuning_profile_track_geometries"
+        },
+        {
+            "description": "Footprint doesn't match symbol's footprint filters",
+            "key": "footprint_filters_mismatch"
+        },
+        {
+            "description": "Footprint component type doesn't match footprint pads",
+            "key": "footprint_type_mismatch"
+        }
+    ],
+    "included_severities": [
+        "error",
+        "warning",
+        "exclusion"
+    ],
+    "kicad_version": "10.0.8",
+    "schematic_parity": [],
+    "source": "tap-hat.kicad_pcb",
+    "unconnected_items": [],
+    "violations": [
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 162.0,
+                        "y": 168.0
+                    },
+                    "uuid": "c4575899-936a-4d96-a572-430d7d0a1d46"
+                },
+                {
+                    "description": "Segment of J2 on F.Silkscreen",
+                    "pos": {
+                        "x": 126.62,
+                        "y": 165.39
+                    },
+                    "uuid": "7aa25346-4933-4d43-9310-60a06118be38"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 162.0,
+                        "y": 168.0
+                    },
+                    "uuid": "c4575899-936a-4d96-a572-430d7d0a1d46"
+                },
+                {
+                    "description": "Segment of J2 on F.Silkscreen",
+                    "pos": {
+                        "x": 129.27,
+                        "y": 165.39
+                    },
+                    "uuid": "1d7d2d2a-c4aa-498f-96c6-5266f45c2887"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 162.0,
+                        "y": 168.0
+                    },
+                    "uuid": "c4575899-936a-4d96-a572-430d7d0a1d46"
+                },
+                {
+                    "description": "Segment of J2 on F.Silkscreen",
+                    "pos": {
+                        "x": 131.81,
+                        "y": 165.39
+                    },
+                    "uuid": "f253801e-a333-49a3-a914-d584cee1112c"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 162.0,
+                        "y": 168.0
+                    },
+                    "uuid": "c4575899-936a-4d96-a572-430d7d0a1d46"
+                },
+                {
+                    "description": "Segment of J2 on F.Silkscreen",
+                    "pos": {
+                        "x": 134.35,
+                        "y": 165.39
+                    },
+                    "uuid": "b09c919c-83b1-486f-8945-ee3242a67696"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 162.0,
+                        "y": 168.0
+                    },
+                    "uuid": "c4575899-936a-4d96-a572-430d7d0a1d46"
+                },
+                {
+                    "description": "Segment of J2 on F.Silkscreen",
+                    "pos": {
+                        "x": 136.89,
+                        "y": 165.39
+                    },
+                    "uuid": "95a1bcb7-3efb-412f-b539-52601984a36e"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "Silkscreen clipped by board edge",
+            "items": [
+                {
+                    "description": "Segment on Edge.Cuts",
+                    "pos": {
+                        "x": 162.0,
+                        "y": 168.0
+                    },
+                    "uuid": "c4575899-936a-4d96-a572-430d7d0a1d46"
+                },
+                {
+                    "description": "Segment of J2 on F.Silkscreen",
+                    "pos": {
+                        "x": 139.54,
+                        "y": 168.15
+                    },
+                    "uuid": "add72630-5bb2-4d83-9715-5cf7418f32fa"
+                }
+            ],
+            "severity": "warning",
+            "type": "silk_edge_clearance"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'tap'",
+            "items": [
+                {
+                    "description": "Footprint U1",
+                    "pos": {
+                        "x": 116.0,
+                        "y": 111.5
+                    },
+                    "uuid": "0ea03014-1ab8-4889-b4d8-ac7a6d33798c"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'tap'",
+            "items": [
+                {
+                    "description": "Footprint RV1",
+                    "pos": {
+                        "x": 102.06,
+                        "y": 145.03
+                    },
+                    "uuid": "5967fee9-f5b7-49d1-acb2-2157f95e2140"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'tap'",
+            "items": [
+                {
+                    "description": "Footprint K1",
+                    "pos": {
+                        "x": 102.6,
+                        "y": 122.0
+                    },
+                    "uuid": "75d94b13-a43a-48b7-b2d4-d87b92a85f03"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'tap'",
+            "items": [
+                {
+                    "description": "Footprint RV2",
+                    "pos": {
+                        "x": 109.76,
+                        "y": 146.83
+                    },
+                    "uuid": "7c7ca22e-f438-46ed-939e-f04940d0b896"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'tap'",
+            "items": [
+                {
+                    "description": "Footprint A2",
+                    "pos": {
+                        "x": 153.7,
+                        "y": 123.4
+                    },
+                    "uuid": "8f1dd748-a6c9-49d7-80da-c2e1d2ecc6a7"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "The current configuration does not include the footprint library 'tap'",
+            "items": [
+                {
+                    "description": "Footprint A1",
+                    "pos": {
+                        "x": 145.2,
+                        "y": 146.7
+                    },
+                    "uuid": "9bfe3d70-f37e-4226-bbc7-dadaaa4ff94f"
+                }
+            ],
+            "severity": "warning",
+            "type": "lib_footprint_issues"
+        },
+        {
+            "description": "Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.6500 mm)",
+            "items": [
+                {
+                    "description": "Reference field of D2",
+                    "pos": {
+                        "x": 141.9,
+                        "y": 114.725
+                    },
+                    "uuid": "da6cc870-cf14-4401-9395-78170ba4e58f"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
+        },
+        {
+            "description": "Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.6500 mm)",
+            "items": [
+                {
+                    "description": "Reference field of R1",
+                    "pos": {
+                        "x": 117.055,
+                        "y": 144.114999
+                    },
+                    "uuid": "3c56d190-8873-4880-abd3-08bd8bb147b0"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
+        },
+        {
+            "description": "Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.6500 mm)",
+            "items": [
+                {
+                    "description": "Reference field of C6",
+                    "pos": {
+                        "x": 143.545,
+                        "y": 106.485
+                    },
+                    "uuid": "1f93fc9b-f2f0-4f91-8dac-e81d7a1aa54a"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
+        },
+        {
+            "description": "Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.6500 mm)",
+            "items": [
+                {
+                    "description": "Reference field of R13",
+                    "pos": {
+                        "x": 112.0,
+                        "y": 112.735
+                    },
+                    "uuid": "00dc472d-c2d2-47f6-af2f-e95ccda57dbb"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
+        },
+        {
+            "description": "Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.6500 mm)",
+            "items": [
+                {
+                    "description": "Reference field of R12",
+                    "pos": {
+                        "x": 141.0,
+                        "y": 161.935
+                    },
+                    "uuid": "5f859e25-9f1f-4b51-bc7f-939b72cba7a7"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
+        },
+        {
+            "description": "Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.6500 mm)",
+            "items": [
+                {
+                    "description": "Reference field of R2",
+                    "pos": {
+                        "x": 121.7,
+                        "y": 143.725
+                    },
+                    "uuid": "bc16ca69-b8f5-48ea-9664-9b47e24edd92"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
+        },
+        {
+            "description": "Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.6500 mm)",
+            "items": [
+                {
+                    "description": "Reference field of R5",
+                    "pos": {
+                        "x": 135.399999,
+                        "y": 106.515
+                    },
+                    "uuid": "8945ef39-ec75-432d-95a3-d28950eb5371"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
+        },
+        {
+            "description": "Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.6500 mm)",
+            "items": [
+                {
+                    "description": "Reference field of R11",
+                    "pos": {
+                        "x": 135.855,
+                        "y": 161.935
+                    },
+                    "uuid": "cb1ef854-724b-46a6-8e00-21a09df876c3"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
+        },
+        {
+            "description": "Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.6500 mm)",
+            "items": [
+                {
+                    "description": "Reference field of R14",
+                    "pos": {
+                        "x": 110.175,
+                        "y": 116.664999
+                    },
+                    "uuid": "1370a640-0fb9-470c-b0f6-5f71a71d9192"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
+        },
+        {
+            "description": "Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.6500 mm)",
+            "items": [
+                {
+                    "description": "Reference field of R18",
+                    "pos": {
+                        "x": 139.693,
+                        "y": 114.6
+                    },
+                    "uuid": "ad809578-05f8-488f-9dc8-3209f21b006a"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
+        },
+        {
+            "description": "Text height out of range (board setup constraints silk text height min height 0.8000 mm; actual 0.6500 mm)",
+            "items": [
+                {
+                    "description": "Reference field of R6",
+                    "pos": {
+                        "x": 138.6,
+                        "y": 112.735
+                    },
+                    "uuid": "0f10b96a-7e4c-4196-bb39-0396eef87474"
+                }
+            ],
+            "severity": "warning",
+            "type": "text_height"
+        }
+    ]
+}

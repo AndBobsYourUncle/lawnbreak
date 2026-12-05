@@ -1,0 +1,101 @@
+import SwiftUI
+import LawnbreakKit
+
+/// The module firmware that ships inside this app (Firmware/module-firmware.bin, copied from
+/// firmware/platform/esp32/build/lawnbreak.bin for each release). Each app version carries the firmware that goes
+/// with it, and offers it to modules running something older.
+enum ModuleFirmware {
+    static let image: Data? = Bundle.main.url(forResource: "module-firmware", withExtension: "bin")
+        .flatMap { try? Data(contentsOf: $0, options: .mappedIfSafe) }
+
+    /// Read from the image itself: an ESP32 app image starts 0xE9, and its app description (magic 0xABCD5432 at
+    /// byte 32) holds the version string at bytes 48–79.
+    static let version: String? = image.flatMap { d in
+        guard d.count > 80, d[d.startIndex] == 0xE9,
+              d[d.startIndex + 32 ..< d.startIndex + 36] == Data([0x32, 0x54, 0xCD, 0xAB]) else { return nil }
+        let raw = d[d.startIndex + 48 ..< d.startIndex + 80].prefix { $0 != 0 }
+        return String(data: Data(raw), encoding: .utf8)
+    }
+
+    /// "0.1.0+3a962b2": the release number decides; with the same number, a different build (commit) counts as newer,
+    /// since the app's copy is the one that was released with it.
+    static func isNewer(_ a: String, than b: String) -> Bool {
+        func parts(_ v: String) -> ([Int], String) {
+            let s = v.split(separator: "+", maxSplits: 1).map(String.init)
+            return (s[0].split(separator: ".").map { Int($0) ?? 0 }, s.count > 1 ? s[1] : "")
+        }
+        let (na, ba) = parts(a), (nb, bb) = parts(b)
+        if na != nb { return na.lexicographicallyPrecedes(nb) == false }
+        return ba != bb
+    }
+}
+
+/// Settings → this controller → Module: its firmware, and the update this app carries.
+struct ModuleUpdateSection: View {
+    let controller: ControllerStore
+    @State private var working = false
+    @State private var step = ""
+    @State private var result: (ok: Bool, text: String)?
+    @State private var confirm = false
+
+    var body: some View {
+        Section {
+            LabeledContent("Firmware", value: controller.moduleVersion ?? "…")
+            if controller.updateOffered || working {
+                Button { confirm = true } label: {
+                    HStack(spacing: 8) {
+                        if working { ProgressView().controlSize(.small) }
+                        Text(working ? step : "Update to \(ModuleFirmware.version ?? "")")
+                    }
+                }
+                .disabled(working)
+            }
+            if let r = result {
+                Label(r.text, systemImage: r.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .font(.lbCaption).foregroundStyle(r.ok ? Theme.sproutText : Theme.sun)
+            }
+        } header: { Text("Module") } footer: {
+            if controller.updateOffered && !working {
+                FootText("An update for the module comes with this version of the app. It takes about a minute: the module restarts, and the controller keeps watering meanwhile.")
+            }
+        }
+        .confirmationDialog("Update the module?", isPresented: $confirm, titleVisibility: .visible) {
+            Button("Update") { update() }
+        } message: {
+            Text("It restarts on the new firmware, about a minute. Watering carries on: the controller runs its own schedules.")
+        }
+        .task(id: controller.id) { await controller.refreshInfo() }
+    }
+
+    private func update() {
+        guard let image = ModuleFirmware.image, let target = ModuleFirmware.version, let api = controller.api else { return }
+        let before = controller.moduleVersion
+        working = true
+        result = nil
+        Task {
+            defer { working = false }
+            step = "Sending the update…"
+            do { _ = try await api.update(image: image) }
+            catch is URLError {
+                // the reply can be lost as the module restarts (seen 2026-12-04: it updated, the app said "timed out"):
+                // whether it took is told by the version it comes back with, below
+            } catch {
+                result = (false, error.localizedDescription)
+                return
+            }
+            // it restarts; a new build that doesn't make it through its first minute rolls back on the next start
+            step = "Restarting…"
+            for _ in 0..<40 {
+                try? await Task.sleep(for: .seconds(3))
+                await controller.refreshInfo()
+                if controller.moduleVersion == target {
+                    result = (true, "Updated to \(target).")
+                    return
+                }
+            }
+            result = controller.moduleVersion == before
+                ? (false, "The module is back, still on \(before ?? "its old firmware"): the update didn't take.")
+                : (false, "The module hasn't come back yet. Give it a minute, then check here again.")
+        }
+    }
+}

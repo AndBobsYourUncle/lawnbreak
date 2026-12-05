@@ -1,0 +1,208 @@
+// The Lawnbreak module on an ESP32-S3 (a Seeed XIAO ESP32S3 on the module kit, hardware/module-kit).
+// The same module as the Pi's (platform/linux/main.cpp): the controller session, the API and web page, the relay,
+// Home Assistant, weather, alerts, history. Only this layer differs: Wi-Fi, flash storage, mDNS, NTP, and the
+// controller line on core 1.
+#include <cstdio>
+#include <mutex>
+#include <functional>
+#include <deque>
+#include <condition_variable>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <thread>
+
+#include "api.hpp"
+#include "controller.hpp"
+#include "esp_app_desc.h"
+#include "esp_heap_caps.h"
+#include "esp_mac.h"
+#include "esp_netif_sntp.h"
+#include "esp_pthread.h"
+#include "esp_vfs_fat.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "http_server.hpp"
+#include "https_get.hpp"
+#include "link_esp32.hpp"
+#include "mdns.h"
+#include "mqtt_client.hpp"
+#include "nvs_flash.h"
+#include "relay_client.hpp"
+#include "button.hpp"
+#include "captive_dns.hpp"
+#include "ota.hpp"
+#include "wifi.hpp"
+
+extern const char* kWebPage;
+
+namespace {
+constexpr int kPort = 80;
+const char* kState = "/data/state.txt";
+const char* kActivity = "/data/activity.log";
+const char* kHistory = "/data/history.log";
+
+std::string read_file(const std::string& p) {
+  std::ifstream f(p);
+  std::stringstream s;
+  s << f.rdbuf();
+  return s.str();
+}
+void write_file(const std::string& p, const std::string& data) {
+  std::string tmp = p + ".tmp";
+  {
+    std::ofstream f(tmp, std::ios::trunc);
+    f << data;
+  }
+  remove(p.c_str());   // FAT's rename won't replace an existing file
+  rename(tmp.c_str(), p.c_str());
+}
+void append_file(const std::string& p, const std::string& line) {
+  std::ofstream f(p, std::ios::app);
+  f << line;
+}
+
+// Every flash write (settings, logs, a firmware update) runs on this one task. Erasing a sector (FAT's wear levelling,
+// or the OTA slot) needs more stack than a web request's 10 KB, and giving every request 16 KB ran internal RAM out
+// (and into pieces) with a couple of phones connected. One 16 KB stack, set aside at start, does them all in turn.
+struct FlashJob {
+  std::function<void()> f;
+  bool done = false;
+};
+std::mutex flash_mu;
+std::condition_variable flash_cv;
+std::deque<FlashJob*> flash_q;
+void on_flash_task(std::function<void()> f) {
+  FlashJob j{std::move(f)};
+  std::unique_lock<std::mutex> l(flash_mu);
+  flash_q.push_back(&j);
+  flash_cv.notify_all();
+  flash_cv.wait(l, [&] { return j.done; });
+}
+void flash_worker() {
+  std::unique_lock<std::mutex> l(flash_mu);
+  for (;;) {
+    flash_cv.wait(l, [] { return !flash_q.empty(); });
+    FlashJob* j = flash_q.front();
+    flash_q.pop_front();
+    l.unlock();
+    j->f();
+    l.lock();
+    j->done = true;
+    flash_cv.notify_all();
+  }
+}
+
+// threads started after this get these settings (std::thread is a pthread on ESP-IDF)
+void thread_cfg(const char* name, int core, int prio, size_t stack, bool psram = false, bool inherit = false) {
+  esp_pthread_cfg_t c = esp_pthread_get_default_config();
+  c.thread_name = name;
+  c.pin_to_core = core;
+  c.prio = prio;
+  c.stack_size = stack;
+  if (psram) c.stack_alloc_caps = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
+  c.inherit_cfg = inherit;
+  esp_pthread_set_cfg(&c);
+}
+}  // namespace
+
+extern "C" void app_main() {
+  if (nvs_flash_init() != ESP_OK) { nvs_flash_erase(); nvs_flash_init(); }
+  esp_vfs_fat_mount_config_t fat{};
+  fat.format_if_mount_failed = true;
+  fat.max_files = 6;
+  wl_handle_t wl;
+  if (esp_vfs_fat_spiflash_mount_rw_wl("/data", "storage", &fat, &wl) != ESP_OK) printf("lawnbreak: storage didn't mount\n");
+
+  // identity from the chip's factory MAC: stable, unique, nothing to configure
+  uint8_t mac[6];
+  esp_efuse_mac_get_default(mac);
+  char idb[16], own[24], host[24];
+  snprintf(idb, sizeof idb, "lb-%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+  snprintf(own, sizeof own, "Lawnbreak-%02X%02X", mac[4], mac[5]);
+  snprintf(host, sizeof host, "lawnbreak-%02x%02x", mac[4], mac[5]);
+  static std::string id = idb;
+
+  // the last resort: BOOT held 10 s forgets everything the module knows (its Wi-Fi, who has access, its settings and
+  // logs, its key) and it starts over as new. Before anything else, so it works even if the rest won't start.
+  lbbutton::start([] {
+    remove(kState); remove(kActivity); remove(kHistory);
+    nvs_flash_erase();   // the saved Wi-Fi network
+  });
+
+  static rb::Esp32Link link;
+  link.begin();
+  link.log(std::string("lawnbreak ") + esp_app_get_description()->version + ": " + id);
+
+  bool joined = lbwifi::start(own, 30000);
+  link.log(joined ? "wifi: joined, " + lbwifi::address() : std::string("wifi: own network ") + own + ", " + lbwifi::address());
+
+  esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+  esp_netif_sntp_init(&sntp);
+
+  mdns_init();
+  mdns_hostname_set(host);
+  mdns_instance_name_set("Lawnbreak");
+  mdns_txt_item_t txt[] = {{"id", id.c_str()}};
+  mdns_service_add(nullptr, "_lawnbreak", "_tcp", kPort, txt, 1);
+
+  static rb::Controller ctl(link);
+  thread_cfg("flash", 0, 6, 16384);   // the flash writer (on_flash_task): first, so its 16 KB is one unbroken block
+  std::thread(flash_worker).detach();
+  thread_cfg("controller", 1, 20, 12288);   // core 1, above the network tasks: the Manchester timing
+  std::thread([] { ctl.run(); }).detach();
+  // everything else on core 0, with Wi-Fi: stacks in PSRAM (each used under 3 KB of 10 KB in internal RAM, measured
+  // 2026-12-04), and passed on to the threads these start (the relay's remote requests run the same handlers as
+  // web requests). None of them writes flash itself: that goes through on_flash_task.
+  thread_cfg("lb", 0, 5, 16384, true, true);
+
+  static rb::Api api(ctl, [] { return read_file(kState); }, [](const std::string& s) { on_flash_task([&] { write_file(kState, s); }); }, kWebPage, id);
+  api.set_activity_store([] { return read_file(kActivity); }, [](const std::string& line) { on_flash_task([&] { append_file(kActivity, line); }); });
+  static rb::RelayClient relay(api, id, [] { return ctl.status().version; });
+  api.on_relay_change([] { relay.restart(); });
+  api.start_order_keeper();
+  api.set_history_store([] { return read_file(kHistory); }, [](const std::string& line) { on_flash_task([&] { append_file(kHistory, line); }); });
+  api.start_history();
+  api.set_weather_fetch(rb::https_get);
+  api.start_weather();
+  api.set_alert_post(rb::https_post);
+  api.start_alerts();
+  static rb::MqttClient mqtt(api, id, [] { return ctl.status().version; });
+  api.on_mqtt_change([] { mqtt.restart(); });
+  mqtt.start();
+  relay.start();
+  api.set_local_name(std::string(host) + ".local");
+  // Wi-Fi from the page and the app (passwords sealed to the module's key), and the setup portal
+  rb::Api::WifiHooks wh;
+  wh.status = lbwifi::status_json;
+  wh.scan = lbwifi::scan_json;
+  wh.join = lbwifi::join;
+  api.set_wifi(wh);
+  api.set_captive(lbwifi::own_on);
+  api.set_version(lbota::version());
+  api.set_updater([](const std::string& image, std::string& version, std::string& err) {
+    bool ok = false;
+    on_flash_task([&] { ok = lbota::apply(image, version, err); });
+    return ok;
+  });
+  std::thread([] {   // a clean minute on new firmware keeps it; otherwise the next restart rolls back
+    std::this_thread::sleep_for(std::chrono::seconds(60));
+    on_flash_task(lbota::confirm);   // writes the OTA records: not from a PSRAM stack
+  }).detach();
+  lbdns::start(lbwifi::own_on);
+
+  rb::HttpServer::Handlers h;
+  h.request = [](const std::string& m, const std::string& p, const std::string& b, const std::map<std::string, std::string>& hd) {
+    return api.handle(m, p, b, hd);
+  };
+  h.authorize_events = [](const std::string& p, const std::map<std::string, std::string>& hd) { return api.authorize_events(p, hd); };
+  h.snapshot = [] { return api.status_json(); };
+  h.wait_change = [](uint64_t seen, int ms) { return ctl.wait_change(seen, ms); };
+  // web requests (started from this task, which runs the server): stacks in PSRAM, 16 KB each. A rename used 11 KB, and
+  // two phones keep ~5 connections open, more than internal RAM holds. Safe because requests never touch flash
+  // themselves: every flash write goes through on_flash_task, and a task with a PSRAM stack mustn't do one.
+  thread_cfg("http", 0, 5, 16384, true);
+  static rb::HttpServer server(kPort, h);
+  link.log("lawnbreak: serving on port " + std::to_string(kPort));
+  if (!server.serve()) link.log("lawnbreak: can't listen on port " + std::to_string(kPort));
+}

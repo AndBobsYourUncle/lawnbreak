@@ -1,0 +1,17 @@
+menu "Lawnbreak"
+    config LB_DEV_WIFI_SSID
+        string "Bench Wi-Fi network (development only)"
+        default ""
+        help
+            For bench testing before the setup page exists: the network to join when none is saved.
+            Lives in sdkconfig, which is not committed. Leave empty to start the module's own network.
+    config LB_DEV_WIFI_PASSWORD
+        string "Bench Wi-Fi password (development only)"
+        default ""
+    config LB_PIN_RX
+        int "GPIO: controller TX (U2's collector, XIAO D0)"
+        default 1
+    config LB_PIN_TX
+        int "GPIO: drives controller RX (U3's LED, XIAO D1)"
+        default 2
+endmenu

@@ -1,0 +1,3 @@
+/* Alert notifications from the controller's module (CloudAlerts.swift): the record's own title and body. */
+"LB_ALERT_TITLE" = "%1$@";
+"LB_ALERT_BODY" = "%1$@";

@@ -1,0 +1,314 @@
+// The module's HTTP API, transport-agnostic: the server hands over (method, path, body) and sends back
+// the Response. The web page and the iOS app are both clients of this; see docs/api.md.
+#pragma once
+#include <atomic>
+#include <functional>
+#include <map>
+#include <set>
+#include <mutex>
+#include <string>
+
+#include "auth.hpp"
+#include "controller.hpp"
+#include "weather.hpp"
+#include "alerts.hpp"
+#include <deque>
+
+namespace rb {
+
+struct Response {
+  int status = 200;
+  std::string type = "application/json";
+  std::string body;
+};
+
+class Api {
+ public:
+  // load()/save() persist module-side settings (module and zone names) as an opaque text blob.
+  // `id` is this module's stable identity (survives address changes); clients key their fleet on it.
+  Api(Controller& c, std::function<std::string()> load, std::function<void(const std::string&)> save,
+      const char* web_page, std::string id);
+  using Headers = std::map<std::string, std::string>;   // lowercase names
+  // Checks who is asking (once the module is claimed), applies their role, logs changes, then serves.
+  Response handle(const std::string& method, const std::string& path, const std::string& body, const Headers& headers = {});
+  // 200 if these headers may open GET /api/events, otherwise the refusal to send.
+  Response authorize_events(const std::string& path, const Headers& headers);
+  std::string status_json();
+  // Unix-seconds clock (tests set a fake one) and where the activity log lives (a file on the Pi).
+  void set_clock(std::function<int64_t()> f) { clock_ = std::move(f); }
+  void set_activity_store(std::function<std::string()> load, std::function<void(const std::string&)> append);
+  // Watering history (docs/api.md): one line per zone run, kept beside the state file on the Pi.
+  void set_history_store(std::function<std::string()> load, std::function<void(const std::string&)> append);
+  // Looks at the live status and records zone runs as they start and finish. start_history() calls it once a
+  // second on its own thread; tests call it directly.
+  void history_tick();
+  void start_history();
+  // Weather skip: how to fetch (https_get on the Pi), and the check before the day's first watering.
+  using Fetch = std::function<bool(const std::string& host, const std::string& path, std::string& body, std::string& err)>;
+  void set_weather_fetch(Fetch f) { fetch_ = std::move(f); }
+
+  // Wi-Fi, on platforms where the module runs it (the ESP32; on the Pi the operating system does). See api_wifi.cpp.
+  struct WifiHooks {
+    std::function<std::string()> status;   // JSON object: {"joined","ssid","ip","own","rssi"}
+    std::function<std::string()> scan;     // JSON array: [{"ssid","rssi","secure"}]
+    // Try `ssid`; keep the network it had if that fails. Slow (seconds): called on its own thread.
+    std::function<bool(const std::string& ssid, const std::string& password, std::string& err)> join;
+  };
+  void set_wifi(WifiHooks h) { wifi_ = std::move(h); }
+  // While the module's own setup network is up: any page a phone asks for is the web page, so joining it opens the
+  // page by itself (iOS, Android and Windows check a known page and show the portal when it isn't what they expect).
+  void set_captive(std::function<bool()> on) { captive_ = std::move(on); }
+  // Updates over Wi-Fi, where the platform can (the ESP32: two app slots). Writes the image to the spare slot and
+  // checks it; on success the platform restarts into it a moment later (and rolls back if it doesn't run cleanly).
+  using Updater = std::function<bool(const std::string& image, std::string& version, std::string& err)>;
+  void set_updater(Updater u) { updater_ = std::move(u); }
+  void set_version(const std::string& v) { version_ = v; }
+  void weather_tick();
+  /// The module's name on the home network ("pi-tap.local:8080"): what the app and page share instead of an IP
+  /// address that the router may change.
+  void set_local_name(const std::string& n) { local_name_ = n; }
+  void clock_tick();                          // keeps the controller's clock right (core/api_clock.cpp)
+  void start_weather();
+  // Alerts: how to POST (https_post on the Pi), the per-second check for things worth telling, and the
+  // background sender. alerts_tick() runs from start_history()'s thread; tests call it directly.
+  using Post = std::function<bool(const std::string& host, const std::string& path, const std::string& json, int& status,
+                                  std::string& reply, std::string& err)>;
+  void set_alert_post(Post p) { post_ = std::move(p); }
+  void alerts_tick();
+  void start_alerts();
+  // Home Assistant over MQTT (docs/home-assistant.md; core/api_mqtt.cpp). net/mqtt_client does the talking.
+  struct MqttConfig {
+    bool enabled = false;
+    std::string host;
+    int port = 1883;
+    bool tls = false;
+    std::string user, pass;
+    std::string base = "lawnbreak";           // topics: <base>/<module id>/...
+    std::string discovery = "homeassistant";  // Home Assistant's discovery prefix
+    std::string role = "operator";            // what Home Assistant may do: viewer | operator | manager
+    std::vector<int> zones;                   // empty = all
+    int run_minutes = 10;                     // how long a valve opened from Home Assistant runs
+  };
+  MqttConfig mqtt_config();
+  std::string mqtt_topic();                   // "<base>/<module id>"
+  void set_mqtt_state(bool connected, const std::string& error);
+  void on_mqtt_change(std::function<void()> f) { mqtt_changed_ = std::move(f); }
+  std::vector<std::pair<std::string, std::string>> mqtt_discovery();   // (retained config topic, payload)
+  std::string mqtt_state();                   // the retained state JSON every entity reads
+  void mqtt_command(const std::string& topic, const std::string& payload);
+  // Watering events for Home Assistant (started, finished, skipped): queued here, published by net/mqtt_client.
+  std::vector<std::string> take_mqtt_events();
+  // A valve command from Home Assistant just arrived: say "opening" / "closing" until the controller confirms
+  // (a few seconds), so the toggle doesn't flick back meanwhile. Returns true if it was a valve command.
+  bool mqtt_valve_pending(const std::string& topic, const std::string& payload);
+  // The controller's status and programs have been read (after starting): what the module reports is real.
+  // PUT /api/mqtt {"debug":true}: log each MQTT packet in and out to the journal (not saved; off at restart)
+  bool mqtt_debug() { return mqtt_debug_; }
+  std::atomic<bool> mqtt_debug_{false};
+  bool controller_ready() { Status s = c_.status(); return s.connected && !s.programs.empty(); }
+
+  // The schedule, worked out from the programs (core/api_calendar.cpp): what will water in the next `days` days.
+  struct Planned {
+    int64_t start = 0, end = 0;   // unix seconds
+    int program = 0;              // 0 = A
+    std::string title;            // "Back lawn" or "Program A"
+    std::vector<int> zones;
+  };
+  std::vector<Planned> planned_runs(int64_t from, int days);
+  std::string calendar_ics(int64_t now);   // the feed: planned waterings ahead, what watered (and skips) before
+  int send_alerts();   // sends what's queued now; returns how many went (the sender thread calls it)
+
+  // Remote access (docs/relay.md): the module's static tunnel key, and the relay it dials out to.
+  const std::string& box_priv() const { return box_priv_; }
+  const std::string& box_pub() const { return box_pub_; }
+  std::string relay_url();
+  std::string relay_token();
+  void set_relay_state(bool connected, const std::string& error);
+  void on_relay_change(std::function<void()> f) { relay_changed_ = std::move(f); }
+
+ private:
+  Response serve(const std::string& method, const std::string& path, const std::string& body);   // no access checks
+  Response access_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const Grant* who);
+  void log(const std::string& who, const std::string& what);
+  std::string describe(const std::string& method, const std::vector<std::string>& p, const std::string& body);
+  void watch_claim();
+  Response command(CmdType t, int a, int b);
+  std::string programs_json();
+ public:
+  // Brings the later programs in the run order in line with the first; returns false if it couldn't.
+  bool reconcile_order();
+  // Runs reconcile_order() whenever the module re-reads the programs (every minute, and after writes),
+  // so front-panel edits to the first program carry through. For a long-lived Api (main, the sim).
+  void start_order_keeper();
+ private:
+  Response put_program(int index, const std::string& body);
+  std::string zone_name(int z);
+  std::string module_name();
+  void save_state();
+  std::string info_json();
+
+  Controller& c_;
+  std::function<void(const std::string&)> save_;
+  const char* web_;
+  std::mutex mu_;
+  std::map<int, std::string> names_;
+  std::set<int> hidden_;                // zones the owner doesn't use: the apps leave them out (the controller still has them)
+  std::map<int, std::string> kinds_;   // what a zone waters: "lawn", "beds", "drip"… or the owner's own ("Veggie patch"); Keep dry's "the lawn"
+  struct ZoneNote { int64_t at = 0; std::string text; };   // "leak at the head", from a walk test or by hand
+  std::map<int, ZoneNote> notes_;
+  std::string id_;
+  std::string name_;   // the owner's name for this controller, e.g. "Front yard"
+  // Fleet metadata per program (A-D), kept on the module so every phone sees it:
+  // tag = what the program waters ("Lawn"); applied = the schedule the fleet last wrote, so a client
+  // can tell a program that still follows its fleet schedule from one changed locally.
+  std::string tags_[4], applied_[4];
+  std::string pnames_[4];   // the owner's name for each program ("Back lawn"); the controller only has A-D
+  // A paused program (docs/api.md): its start times are kept here and cleared on the controller, so it
+  // doesn't run until resumed. Rain Bird has no pause; without this you delete the times and try to remember them.
+  struct Pause { bool on = false; std::vector<int> starts; int64_t since = 0; std::string note; };
+  Pause pauses_[4];
+  // Run order (docs/api.md): programs run back to back from the first one's start times. The module
+  // works out the later programs' start times (and copies the first one's days) and writes them to the
+  // controller, so the controller still runs it all on its own.
+  std::vector<int> order_;
+  int own_days_ = 0;   // bit i: program i is in the order but keeps its own days (only its start time is set)
+  std::string order_problem_;
+  std::mutex reconcile_mu_;
+  Response put_order(const std::string& body);
+  Response pause_program(int index, const std::string& body);
+  Response resume_program(int index, const std::string& body);
+  bool write_starts(int index, const std::vector<int>& starts, std::string& err);
+  Auth auth_;
+  std::string box_priv_, box_pub_, relay_url_, relay_token_, relay_error_;
+  bool relay_connected_ = false;
+  std::function<void()> relay_changed_;
+  Response relay_route(const std::string& method, const std::string& body);
+  std::deque<Activity> activity_;
+  std::function<void(const std::string&)> activity_append_;
+  struct RunEntry {
+    int64_t t = 0;          // when it started (unix seconds)
+    int seconds = 0;        // how long it actually ran
+    int zone = 0;
+    std::string program;    // "manual" or "A"-"D"
+    std::string source;     // "schedule", "app", "controller" (started at the controller itself)
+    std::string who;        // for "app": the person's name
+  };
+  std::deque<RunEntry> history_;
+  std::function<void(const std::string&)> history_append_;
+  RunEntry open_run_;       // the zone running now (zone 0 = none)
+  bool in_run_ = false;     // a run (one or more zones back to back) is going
+  std::string run_source_, run_who_;
+  int64_t last_cmd_t_ = 0;  // the last run started through the API, and by whom
+  std::string last_cmd_who_;
+  std::map<int, double> flow_lpm_;   // litres per minute per zone, for water use (0/absent = unknown)
+  std::string history_json(int days);
+  MqttConfig mqtt_;
+  bool mqtt_connected_ = false;
+  std::string mqtt_error_;
+  std::function<void()> mqtt_changed_;
+  Response mqtt_route(const std::string& method, const std::string& body);
+  // The web page's login (core/api_web.cpp): a password for a "Web page" member of the access list, and sessions.
+  std::string web_pw_;                          // salt hex \t iterations \t PBKDF2-SHA256 hex ("" = none)
+  std::map<std::string, int64_t> web_sessions_; // sha256(token) hex -> expiry
+  int web_fails_ = 0;
+  int64_t web_locked_until_ = 0;
+  int64_t web_login_logged_ = 0;
+  std::string local_name_;
+  std::string tz_;                            // the owner's time zone by name; "" = the device's own (the Pi's)
+  void apply_tz();
+  bool clock_sync_ = true;                    // keep the controller's clock right (PUT /api/clock)
+  int64_t clock_checked_ = 0, clock_set_ = 0;
+  Response clock_route(const std::string& method, const std::string& body);
+  // Keep dry (core/api_dry.cpp): times when some or all of the lawn must stay dry (a party), with hours before
+  // for the grass to dry and maybe some after. The module skips scheduled watering of those zones as it starts.
+  struct DryEvent {
+    std::string id, label;
+    int64_t start = 0, end = 0;   // the event itself, unix seconds
+    int before_s = 8 * 3600, after_s = 0;
+    std::vector<int> zones;       // empty: every zone
+    int64_t from() const { return start - before_s; }
+    int64_t until() const { return end + after_s; }
+    bool covers(int zone) const;
+    bool active(int64_t now) const { return now >= from() && now < until(); }
+  };
+  std::vector<DryEvent> dry_;
+  int64_t dry_acted_ = 0;         // the last skip (so one start isn't skipped twice while the controller catches up)
+  int dry_acted_zone_ = 0;
+ public:
+  void dry_tick();                // every second: skip scheduled watering of protected zones (core/api_dry.cpp)
+ private:
+  Response dry_route(const std::string& method, const std::vector<std::string>& p, const std::string& body);
+  Response wifi_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const std::string& who);
+  WifiHooks wifi_;
+  std::function<bool()> captive_;
+  Updater updater_;
+  std::string version_;
+  Response update_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const std::string& who);
+  std::string wifi_note_;   // how the last change went: "Joined Home", "Couldn't join Home: wrong password?"
+  std::string dry_json(const DryEvent& e, int64_t now);
+  std::string dry_status(int64_t now);   // for /api/status: the event keeping things dry right now, or ""   // the activity log gets one "Logged in" per 12 hours, not one per login
+  Response web_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const Grant* who,
+                     const std::map<std::string, std::string>& headers);
+  const Grant* web_session(const std::string& path, const std::map<std::string, std::string>& headers, int64_t now);   // mu_ held
+  const Grant* api_key(const std::string& path, const std::map<std::string, std::string>& headers, int64_t now);       // mu_ held
+  void set_web_password(const std::string& stretched, int64_t now);   // mu_ held: password + the Web page member, sessions cleared
+  std::deque<std::string> mqtt_events_;
+  std::map<int, std::pair<bool, int64_t>> valve_pending_;   // zone -> (opening?, since)
+  void mqtt_event(const std::string& type, const std::string& fields_json);   // fields: "\"zone\":3,..." (no braces)
+  std::string cal_token_;
+  double water_total_l_ = 0;   // litres ever measured by flow rate x run time: Home Assistant's water meter                    // the calendar's key: the password for Home Assistant, or ?key= in a link
+  Response calendar_route(const std::string& method, const std::vector<std::string>& p, const std::string& path,
+                          const std::map<std::string, std::string>& headers);
+  // ---- alerts
+  std::vector<AlertDest> dests_;
+  Post post_;
+  struct Pending { std::string dest; AlertMsg msg; int64_t at; int tries = 0; };
+  std::deque<Pending> outbox_;
+  std::deque<std::pair<int64_t, AlertMsg>> recent_alerts_;   // the last few, for the app's Alerts screen
+  int64_t dial_off_since_ = 0, unreachable_since_ = 0;
+  bool dial_alerted_ = false, unreachable_alerted_ = false;
+  int missed_checked_day_ = 0, missed_checked_start_ = -1;
+  int64_t last_run_start_ = 0;
+  void alert(const std::string& kind, const std::string& title, const std::string& body, int64_t ends = 0);   // a visible notification
+  void tick_card(const Status& s, bool running, bool skipped = false);                                         // a silent card update
+  void enqueue(const AlertMsg& m);
+  Response alerts_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const std::string& who_id);
+  std::string run_source(const std::string& prog, int64_t started, const Status& s);
+  // Local watering rules (docs/api.md): kept here so every phone sees them; the app checks programs against them.
+  struct Rules {
+    std::string label;          // "Hillsboro summer rules"
+    std::string days = "any";   // any | weekdays | odd | even
+    int weekdays = 0;           // bit 0 = Sunday, for "weekdays"
+    int no_from = -1, no_to = -1;   // no watering between these (minutes after midnight); -1 = no window
+  };
+  Rules rules_;
+  std::string rules_json();
+  Response rules_route(const std::string& method, const std::string& body);
+  WeatherConfig weather_;
+  Fetch fetch_;
+  WeatherDecision last_wx_;
+  int64_t last_wx_at_ = 0;
+  std::string last_wx_error_, last_wx_action_;
+  int last_wx_day_ = 0;            // yyyymmdd of the last daily check
+  int64_t last_wx_try_ = 0;         // when a failed check last tried (retries every 5 minutes)
+  bool check_weather(WeatherDecision& d, std::string& err);
+  std::string weather_json();
+  Response weather_route(const std::string& method, const std::vector<std::string>& p, const std::string& body);
+  int first_start_today(int64_t now, int& day);
+  std::function<int64_t()> clock_;
+  // stage 0: wait OFF, 1: wait AUTO. A first claim needs one OFF->AUTO turn; an ownership reset (the
+  // owner lost their phone) needs three, and then replaces every grant and invite with the new owner.
+  struct Claim {
+    std::string key, name;
+    int64_t deadline = 0;
+    int stage = 0, need = 1, done = 0;
+    bool reset = false;
+    int web = 0;              // 0: a phone claiming; 1: the web page claiming with a password; 2: resetting the web password
+    std::string web_pw;       // the new password, already salted and stretched (salt \t iterations \t hash)
+  };
+  Claim claim_;
+  std::string claim_result_;   // "", "claimed", "expired"
+  Response put_program_meta(int index, const std::string& body);
+};
+
+}  // namespace rb
