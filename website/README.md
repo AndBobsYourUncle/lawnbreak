@@ -78,6 +78,7 @@ It runs on [Tessryx](https://tessryx.com), workspace `nicks-org`, where the site
 5. **Serve.** Endpoints (`lawnbreak/home`, `features`, `docs/*path`, `build/flash`, …) render each page from its
    record. The stylesheet is a record too, served by `lawnbreak/css/:file` as `text/css`. Its file name carries a hash
    of the contents, so a changed stylesheet gets a new address and browsers never use a stale one.
+   The sitemap the build writes is a record too, served by `lawnbreak/sitemap.xml`.
 
 ### Pushes that don't touch the site
 
