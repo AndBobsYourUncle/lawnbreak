@@ -9,6 +9,10 @@ MEDIA = "https://nicks-org.tessryxusermedia.com/lawnbreak/site/"
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         path = self.path.split("?")[0].rstrip("/") or "/"
+        if path.startswith("/css/"):
+            data = json.load(open(os.path.join(HERE, "dist", "pages", "css.json")))["html"].encode()
+            self.send_response(200); self.send_header("Content-Type", "text/css; charset=utf-8"); self.end_headers()
+            return self.wfile.write(data)
         slug = "home" if path == "/" else path.strip("/").replace("/", "__")
         f = os.path.join(HERE, "dist", "pages", slug + ".json")
         status = 200

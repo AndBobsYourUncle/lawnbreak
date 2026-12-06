@@ -234,6 +234,11 @@ def main():
         page["html"] = templates.document(page)
         out = {k: page[k] for k in ("path", "title", "description", "section", "layout", "html")}
         json.dump(out, open(os.path.join(DIST, "pages", name + ".json"), "w", encoding="utf-8"), ensure_ascii=False)
+    # the stylesheet travels as one more page record; lawnbreak/site-css serves it as text/css
+    json.dump({"path": templates.CSS_PATH, "title": "Stylesheet", "description": "", "section": "", "layout": "css",
+               "html": templates.CSS}, open(os.path.join(DIST, "pages", "css.json"), "w", encoding="utf-8"),
+              ensure_ascii=False)
+    pages_out = [(s.replace("/", "__"), p["path"]) for s, p, _ in pages] + [("css", templates.CSS_PATH)]
     images = []
     for src in sorted(used_images):
         if os.path.exists(os.path.join(IMAGES, src)):
@@ -250,8 +255,7 @@ def main():
         return hashlib.sha256(open(os.path.join(REPO, path), "rb").read()).hexdigest()[:16]
     for i in images:
         i["sha"] = sha(i["file"])
-    page_list = [{"slug": s.replace("/", "__"), "path": p["path"],
-                  "sha": sha(f"website/dist/pages/{s.replace('/', '__')}.json")} for s, p, _ in pages]
+    page_list = [{"slug": s, "path": p, "sha": sha(f"website/dist/pages/{s}.json")} for s, p in pages_out]
     manifest = {"built": today, "pages": page_list, "images": images}
     json.dump(manifest, open(os.path.join(DIST, "manifest.json"), "w"), indent=1)
     print(f"{len(pages)} pages, {len(images)} images -> website/dist/")
