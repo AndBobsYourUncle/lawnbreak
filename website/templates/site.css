@@ -259,3 +259,4 @@ p,li,td,th,blockquote{text-wrap:pretty}
   .compat #where-each-one-stands+p+.table td:first-child::before{content:"Stage " counter(st);display:block;margin-bottom:8px;font:500 11px/1 var(--font-mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-faint)}
 }
 .compat .prose h2#run-the-probe+p+ol{grid-template-columns:repeat(auto-fit,minmax(20rem,1fr))}
+.nw{white-space:nowrap}

@@ -118,6 +118,23 @@ def from_repo(src):
 BLOCK = re.compile(r"(<(p|li|td|th|h[1-4]|figcaption|dd)\b[^>]*>)(.*?)(</\2>)", re.S)
 
 
+HYPHENATED = re.compile(r"(?<![\w\-.])([A-Za-z0-9]{1,5}(?:-[A-Za-z0-9]{1,5})+)(?![\w\-])")
+
+
+def no_hyphen_breaks(body):
+    """Keep short hyphenated words (Wi-Fi, USB-C, ESP-Me3) on one line: a browser may break after any hyphen."""
+    out, skip = [], 0
+    for part in re.split(r"(<[^>]+>)", body):
+        if part.startswith("<"):
+            tag = re.match(r"</?(\w+)", part)
+            if tag and tag.group(1).lower() in ("code", "pre", "script", "style", "svg"):
+                skip += -1 if part.startswith("</") else (0 if part.endswith("/>") else 1)
+            out.append(part)
+        else:
+            out.append(part if skip > 0 else HYPHENATED.sub(r'<span class="nw">\1</span>', part))
+    return "".join(out)
+
+
 def no_orphans(body):
     """Join each text block's last two words with a no-break space, so a short last word never sits alone."""
     def glue(m):
@@ -232,6 +249,7 @@ def main():
         page["body"] = (page["body"].replace("{{firmware_version}}", FIRMWARE_VERSION)
                         .replace("{{firmware_manifest}}", MEDIA + FIRMWARE_DIR + "/manifest.json"))
         page["body"] = no_orphans(page["body"])
+        page["body"] = no_hyphen_breaks(page["body"])
         page["html"] = templates.document(page)
         out = {k: page[k] for k in ("path", "title", "description", "section", "layout", "html")}
         json.dump(out, open(os.path.join(DIST, "pages", name + ".json"), "w", encoding="utf-8"), ensure_ascii=False)
