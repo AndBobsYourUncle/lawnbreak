@@ -261,7 +261,7 @@ def main():
     urls = sorted(p["path"] for s, p, _ in pages if s != "not-found")
     sitemap = ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
                + "".join(f"<url><loc>{templates.SITE}{u}</loc></url>\n" for u in urls) + "</urlset>\n")
-    json.dump({"path": "/sitemap.xml", "title": "Sitemap", "description": "", "section": "", "layout": "xml",
+    json.dump({"path": "/sitemap.xml", "title": "Sitemap", "description": "", "section": "", "layout": "raw",
                "html": sitemap}, open(os.path.join(DIST, "pages", "sitemap.json"), "w", encoding="utf-8"))
     pages_out = ([(s.replace("/", "__"), p["path"]) for s, p, _ in pages]
                  + [("css", templates.CSS_PATH), ("sitemap", "/sitemap.xml")])
