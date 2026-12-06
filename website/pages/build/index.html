@@ -54,6 +54,63 @@ class: wide
 </div>
 </div>
 
+<div class="notify" id="notify">
+<div>
+<h3>Get an email when they're ready</h3>
+<p>Leave your email and we'll write once, when ready-made modules or kits can be ordered. It's used for nothing else, and you can ask us to delete it any time. <a href="/privacy#ready-to-order-emails">Privacy</a></p>
+</div>
+<form class="notify-form" data-interest novalidate>
+<label class="nf-label" for="nf-email">Email</label>
+<input id="nf-email" name="email" type="email" autocomplete="email" inputmode="email" required maxlength="254" placeholder="you@example.com">
+<fieldset class="nf-pick">
+<legend class="nf-label">I'm interested in</legend>
+<label><input type="radio" name="interest" value="module"> A ready-made module</label>
+<label><input type="radio" name="interest" value="kit"> A kit</label>
+<label><input type="radio" name="interest" value="either" checked> Either</label>
+</fieldset>
+<input class="nf-hp" name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true">
+<div class="nf-ts"></div>
+<button class="btn primary" type="submit">Email me when they're ready</button>
+<p class="nf-msg" role="status" aria-live="polite"></p>
+</form>
+</div>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+<script>
+(function () {
+  var form = document.querySelector('[data-interest]');
+  if (!form) { return; }
+  var msg = form.querySelector('.nf-msg'), btn = form.querySelector('button'), box = form.querySelector('.nf-ts');
+  var SITE_KEY = '0x4AAAAAAGjNIXYzV0YbjIVf', id = null, pending = null;
+  function say(text, kind) { msg.textContent = text; msg.className = 'nf-msg' + (kind ? ' ' + kind : ''); }
+  function token() {
+    return new Promise(function (resolve, reject) {
+      if (!window.turnstile) { reject(new Error('The spam check did not load. Reload the page and try again.')); return; }
+      pending = { resolve: resolve, reject: reject };
+      if (id === null) {
+        id = turnstile.render(box, { sitekey: SITE_KEY, action: 'interest', appearance: 'interaction-only', execution: 'execute', theme: 'dark',
+          callback: function (t) { if (pending) { pending.resolve(t); pending = null; } },
+          'error-callback': function () { if (pending) { pending.reject(new Error('The spam check failed. Please try again.')); pending = null; } return true; } });
+      } else { turnstile.reset(id); }
+      turnstile.execute(id);
+    });
+  }
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var email = form.email.value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { say('That email address does not look right.', 'bad'); form.email.focus(); return; }
+    btn.disabled = true; say('Sending…');
+    token().then(function (t) {
+      return fetch('/api/interest', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email, interest: form.querySelector('input[name=interest]:checked').value, website: form.website.value, 'cf-turnstile-response': t }) });
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok || !d.ok) { throw new Error(d.error || 'That did not go through. Please try again.'); } });
+    }).then(function () {
+      form.reset(); say("You're on the list. We'll email you once, when they're ready to order.", 'good');
+    }).catch(function (err) { say(err.message, 'bad'); }).then(function () { btn.disabled = false; });
+  });
+})();
+</script>
+
 <div class="split">
 <div>
 <h2 id="firmware">The firmware</h2>

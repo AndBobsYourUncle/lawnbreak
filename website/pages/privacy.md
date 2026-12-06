@@ -1,7 +1,7 @@
 ---
 title: Privacy policy
 description: What Lawnbreak does with your data: there is no Lawnbreak account and no Lawnbreak server.
-lede: Last updated 5 December 2026.
+lede: Last updated 6 December 2026.
 ---
 
 **Lawnbreak** is an app and a small module that plugs into your irrigation controller. It's built so that your
@@ -29,10 +29,18 @@ garden's data stays with you: there's no Lawnbreak account and no Lawnbreak serv
   you create and control; the connection is encrypted end to end between your phone and your module.
 - **Home Assistant and calendar feeds** run on your module, on your own network.
 
+## Ready-to-order emails
+
+If you ask on lawnbreak.com to hear when ready-made modules or kits can be ordered, we keep your email address and
+which one you're interested in. It's used for one thing: to email you when they're ready to order. It isn't used for
+newsletters or marketing, isn't shared or sold, and is kept privately on Tessryx, the service that hosts this website.
+To stop the form being abused, it's checked by Cloudflare Turnstile, which looks for bots. To have your address
+deleted, email **support@lawnbreak.com**.
+
 ## What we don't do
 
 - No analytics, advertising or tracking, and no third-party SDKs that do.
-- We don't sell or share data, because we don't have it.
+- We don't sell or share data. Apart from ready-to-order emails, we don't have any.
 
 ## Children
 
