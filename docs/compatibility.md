@@ -17,7 +17,7 @@ Support comes in stages. Each one is a box someone can tick, and most need nothi
 | **Runs** | Status, starting and stopping zones, rain delay |
 | **Programs** | Reading and changing the schedules |
 
-✅ confirmed on a real controller · 🧪 firmware written, needs someone to try it · 🔍 we have a good guess · — not yet
+✅ confirmed on a real controller · 🧪 firmware written, needs someone to try it · 🔍 we have a good guess · — not yet
 
 ### Home controllers, sold now
 
