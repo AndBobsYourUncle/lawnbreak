@@ -82,9 +82,14 @@ Api::Api(Controller& c, std::function<std::string()> load, std::function<void(co
     else if (line.compare(0, tab, "box") == 0) {   // box \t priv hex \t pub hex
       size_t t2 = line.find('\t', tab + 1);
       if (t2 != std::string::npos) { from_hex(line.substr(tab + 1, t2 - tab - 1), box_priv_); from_hex(line.substr(t2 + 1), box_pub_); }
-    } else if (line.compare(0, tab, "relay") == 0) {   // relay \t url \t token
+    } else if (line.compare(0, tab, "relay") == 0) {   // relay \t url ("" when off) \t token [\t the url it was made for]
       size_t t2 = line.find('\t', tab + 1);
-      if (t2 != std::string::npos) { relay_url_ = line.substr(tab + 1, t2 - tab - 1); relay_token_ = line.substr(t2 + 1); }
+      if (t2 != std::string::npos) {
+        size_t t3 = line.find('\t', t2 + 1);
+        relay_url_ = line.substr(tab + 1, t2 - tab - 1);
+        relay_token_ = line.substr(t2 + 1, t3 == std::string::npos ? std::string::npos : t3 - t2 - 1);
+        relay_token_url_ = t3 == std::string::npos ? relay_url_ : line.substr(t3 + 1);
+      }
     }
     else if (line.compare(0, tab, "clocksync") == 0) clock_sync_ = line.substr(tab + 1) != "0";
     else if (line.compare(0, tab, "tz") == 0) tz_ = line.substr(tab + 1);
@@ -224,7 +229,8 @@ Response Api::relay_route(const std::string& m, const std::string& body) {
   {
     std::lock_guard<std::mutex> g(mu_);
     if (!auth_.claimed()) return error(409, "claim this controller first: remote access needs to know who may use it");
-    if (url != relay_url_) relay_token_ = url.empty() ? "" : to_hex(random_bytes(16));
+    // a new token only for a different relay: the same relay remembers this module's first token and refuses others
+    if (!url.empty() && (relay_token_.empty() || url != relay_token_url_)) { relay_token_ = to_hex(random_bytes(16)); relay_token_url_ = url; }
     relay_url_ = url;
     relay_connected_ = false;
     relay_error_ = url.empty() ? "" : "connecting";
@@ -245,7 +251,7 @@ void Api::save_state() {
     std::lock_guard<std::mutex> g(mu_);
     if (!name_.empty()) blob += "name\t" + name_ + "\n";
     if (!box_priv_.empty()) blob += "box\t" + to_hex(box_priv_) + "\t" + to_hex(box_pub_) + "\n";
-    if (!relay_url_.empty()) blob += "relay\t" + relay_url_ + "\t" + relay_token_ + "\n";
+    if (!relay_token_.empty()) blob += "relay\t" + relay_url_ + "\t" + relay_token_ + "\t" + relay_token_url_ + "\n";
     for (auto& kv : names_) blob += std::to_string(kv.first) + "\t" + kv.second + "\n";
     if (!cal_token_.empty()) blob += "caltoken\t" + cal_token_ + "\n";
     if (!clock_sync_) blob += "clocksync\t0\n";
@@ -2019,7 +2025,7 @@ void Api::watch_claim() {
         cal_token_ = to_hex(random_bytes(16));   // the old calendar link stops working
         dests_.clear();                          // the iPhones that got alerts
         mqtt_ = MqttConfig{};                    // the Home Assistant broker and its password
-        relay_url_.clear(); relay_token_.clear(); relay_connected_ = false; relay_error_.clear();
+        relay_url_.clear(); relay_connected_ = false; relay_error_.clear();   // remote access off; the relay token stays, so the same relay still accepts it
         who = "At the controller";
         what = "Reset access at the controller: everyone removed, unclaimed";
       } else if (claim_.web == 2 || (claim_.web == 1 && !auth_.claimed())) {

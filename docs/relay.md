@@ -71,7 +71,7 @@ k_c2m = okm[0:32], k_m2c = okm[32:64]
 
 ## The module side
 
-- **Turning it on:** `PUT /api/relay {"url":"wss://…"}`, owner only, and only once the controller is claimed. It makes a fresh relay token. `""` turns remote access off.
+- **Turning it on:** `PUT /api/relay {"url":"wss://…"}`, owner only, and only once the controller is claimed. `""` turns remote access off. The module makes a relay token the first time it uses a relay address, and keeps it while remote access is off and through an ownership reset, so turning it back on with the same relay works (the relay accepts only the first token it saw for that module). A different address gets a new token. Reinstalling the firmware with **erase** loses the token, and that relay then refuses the module; use a different relay address, or clear the module's entry from the relay's storage.
 - **Checking it:** `GET /api/relay` returns `{url, connected, error}`, and `/api/info` includes `relay` and `box` so invites can carry them.
 - **The connection:** `firmware/net/relay_client.cpp` is a WebSocket client with TLS through OpenSSL on the Pi (built with `RB_TLS`; it checks the certificate and the hostname). It reconnects with back-off, pings every 25 seconds, and runs the tunnel's status pushes every 250 ms.
 
