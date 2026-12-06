@@ -59,7 +59,7 @@ Images: `![alt](app/today-watering.png)` points at `docs/images/app/today-wateri
 
 ## How the sync works
 
-It runs on [Tessryx](https://tessryx.io), workspace `nicks-org`, where the site is served from.
+It runs on [Tessryx](https://tessryx.com), workspace `nicks-org`, where the site is served from.
 
 1. **Push to `main`.** GitHub calls the webhook endpoint `lawnbreak/hooks/github`. It checks GitHub's signature
    (secret `lawnbreak-github-webhook`), ignores other branches, and starts the workflow `lawnbreak/site-sync` for
