@@ -39,7 +39,7 @@ controller carries on as before.
 
 - **Water a zone, run a program, skip to the next zone, or stop**, from the app, widgets, the Apple Watch, or Siri
   and Shortcuts ("Water a zone", "Run a program", "Stop watering", "Set a rain delay", "What's watering").
-- **A live Lock Screen card and Dynamic Island** while it waters: which zone, what's next, when it's done. It
+- **A live Lock Screen card** while it waters: which zone, what's next, when it's done. It
   ends on its own when watering finishes.
 - **Home Screen and Lock Screen widgets**, and **Apple Watch complications**.
 - **Several controllers at once.** Every controller at a glance, grouped by site, with actions across any
@@ -57,7 +57,7 @@ controller carries on as before.
 
 ### Weather and the unexpected
 
-- **Weather skips**, decided by the module itself each morning: after rain, before forecast rain, in a freeze, or
+- **Weather skips**, decided by the module itself before the day's first watering: after rain, before forecast rain, in a freeze, or
   in high wind. Forecasts from Open-Meteo, no API key needed. It works with every phone switched off.
 - **Rain delay** for up to 14 days.
 - **Keep the lawn dry:** "There's a party on Saturday." Say when, how long before it must be dry, and which zones;

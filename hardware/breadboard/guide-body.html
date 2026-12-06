@@ -78,8 +78,8 @@
 <section>
   <div class="head"><span class="num">STEP 5</span><h2>Firmware, and set it up in the app</h2><div class="chips"><span class="chip">On the bench</span></div></div>
   <ol>
-    <li>Build and flash the module firmware from <span class="mono">firmware/platform/esp32</span> with ESP-IDF 6.1: <span class="mono">idf.py build</span>, then <span class="mono">idf.py -p /dev/cu.usbmodem* flash</span>, with the XIAO on USB. It can stay in the breadboard. The same firmware runs on every Lawnbreak board.</li>
-    <li>On the iPhone, open Lawnbreak, then <b>Settings → Add a controller → Set up a new Lawnbreak module</b>. The app joins the module's own Wi-Fi, gives it your home network, and claims it for your phone.</li>
+    <li>Put the firmware on the XIAO: plug it into a computer with a USB-C data cable, open <b>lawnbreak.com/build/flash</b> in Chrome or Edge, and press <b>Connect and install</b>. It can stay in the breadboard. (Or build it yourself from <span class="mono">firmware/platform/esp32</span> with ESP-IDF 6.1: <span class="mono">idf.py build</span>, then <span class="mono">idf.py -p /dev/cu.usbmodem* flash</span>.) The same firmware runs on every Lawnbreak board.</li>
+    <li>Unplug it from the computer and plug it into the USB charger. On the iPhone, open Lawnbreak (<a href="https://lawnbreak.com/build/app">coming soon to the App Store</a>), then <b>Settings → Add a controller → Set up a new Lawnbreak module</b>. The app joins the module's own Wi-Fi, gives it your home network, and claims it for your phone.</li>
     <li>The app will say it can't reach a controller yet. That's expected.</li>
   </ol>
 </section>
@@ -109,6 +109,6 @@
 <div class="callout stop"><b>The one rule</b><p>Never put a wire in the plug's <b>end slots, 1 and 5</b>: they carry the controller's AC.</p></div>
 
 <footer>
-  <p>How it works: the controller's TX (pin 2) is about 3.2 V behind roughly 600 Ω, enough to light #1's LED with no resistor. #1's transistor pulls D0 low, so the XIAO sees the line upside down, and the firmware notices and flips it. To talk, the XIAO pulls D1 low, lighting #2's LED through R2 (about 4 mA). #2's transistor then pulls the controller's RX (pin 4) down against its own pull-up, the way the LNK2 does it. R3 keeps #2 dark while the XIAO starts. The soldered version, powered by the controller itself, is the module kit: <span class="mono">hardware/module-kit</span>.</p>
+  <p>How it works: the controller's TX (pin 2) is about 3.2 V behind roughly 600 Ω, enough to light #1's LED with no resistor. #1's transistor pulls D0 low, so the XIAO sees the line upside down, and the firmware notices and flips it. To talk, the XIAO pulls D1 low, lighting #2's LED through R2 (about 4 mA). #2's transistor then pulls the controller's RX (pin 4) down against its own pull-up, the way the LNK2 does it. R3 keeps #2 dark while the XIAO starts. The soldered version, powered by the controller itself, is the <a href="https://github.com/AndBobsYourUncle/lawnbreak/tree/main/hardware/module-kit">module kit</a>.</p>
 </footer>
 </div>

@@ -1,0 +1,142 @@
+"""lawnbreak.com's page template: header, menus, footer and the four layouts. Used by build.py."""
+import html, os, re
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+T = os.path.join(HERE, "templates")
+SITE = "https://lawnbreak.com"
+CSS = open(os.path.join(T, "site.css"), encoding="utf-8").read()
+HEAD = open(os.path.join(T, "head.html"), encoding="utf-8").read()
+MARK = open(os.path.join(T, "mark.html"), encoding="utf-8").read()
+
+NAV = [("Features", "/features", "features"), ("Docs", "/docs", "docs"),
+       ("Compatibility", "/compatibility", "compatibility"), ("Support", "/support", "support")]
+CTA = ("Get Lawnbreak", "/build", "build")
+
+FOOT = [
+    ("Lawnbreak", [("Features", "/features"), ("Get Lawnbreak", "/build"), ("Compatibility", "/compatibility")]),
+    ("Build", [("Breadboard guide", "/build/breadboard"), ("Install the firmware", "/build/flash"),
+               ("Build the app", "/build/app")]),
+    ("Docs", [("Getting started", "/docs/getting-started"), ("Troubleshooting", "/docs/troubleshooting"),
+              ("Home Assistant", "/docs/home-assistant")]),
+    ("Project", [("GitHub", "https://github.com/AndBobsYourUncle/lawnbreak"), ("Support", "/support"),
+                 ("Privacy", "/privacy")]),
+]
+
+MENU_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>'
+
+
+def esc(s):
+    return html.escape(s or "", quote=True)
+
+
+def header(section):
+    links = "".join(f'<a href="{u}"{" class=\"on\"" if s == section else ""}>{n}</a>' for n, u, s in NAV)
+    cta = f'<a class="cta" href="{CTA[1]}">{CTA[0]}</a>'
+    return (f'<header class="top"><div class="wrap"><a class="brand" href="/" aria-label="Lawnbreak home">{MARK}Lawnbreak</a>'
+            f'<nav class="nav" aria-label="Main">{links}{cta}</nav>'
+            f'<details class="menu"><summary aria-label="Menu">{MENU_ICON}Menu</summary><div class="sheet">'
+            f'<a href="/">Home</a>{links}{cta}</div></details></div></header>')
+
+
+def footer():
+    cols = "".join(
+        f'<div><h4>{t}</h4>' + "".join(f'<a href="{u}">{n}</a>' for n, u in links) + "</div>" for t, links in FOOT)
+    return (f'<footer class="foot"><div class="wrap"><div class="about"><a class="brand" href="/">{MARK}Lawnbreak</a>'
+            f'<p>Your sprinkler controller, on your own Wi-Fi. No account, no cloud, no subscription.</p></div>{cols}'
+            f'<p class="legal">© 2026 Lawnbreak. Lawnbreak isn\'t made by or affiliated with Rain Bird. Rain Bird, ESP-Me3 '
+            f'and LNK2 are trademarks of Rain Bird Corporation, used only to say what Lawnbreak works with.</p></div></footer>')
+
+
+def head(page):
+    title = "Lawnbreak · Your sprinklers, off the leash" if page["path"] == "/" else f'{page["title"]} · Lawnbreak'
+    url = SITE + page["path"]
+    d = esc(page["description"])
+    return (f'<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
+            f'<title>{esc(title)}</title><meta name="description" content="{d}"><link rel="canonical" href="{url}">'
+            f'<meta property="og:url" content="{url}"><meta property="og:title" content="{esc(title)}">'
+            f'<meta property="og:description" content="{d}"><meta name="twitter:title" content="{esc(title)}">'
+            f'<meta name="twitter:description" content="{d}">{HEAD}')
+
+
+def page_head(page, crumbs=""):
+    lede = f'<p class="lede">{esc(page["lede"])}</p>' if page.get("lede") else ""
+    return f'<div class="page-head">{crumbs}<h1>{esc(page["title"])}</h1>{lede}</div>'
+
+
+def crumbs_for(page):
+    parts = page["path"].strip("/").split("/")
+    if len(parts) < 2:
+        return ""
+    names = {"docs": "Docs", "build": "Get Lawnbreak"}
+    return f'<p class="crumbs"><a href="/{parts[0]}">{names.get(parts[0], parts[0])}</a></p>'
+
+
+def docs_side(page):
+    groups, out = {}, []
+    for d in page["nav"]:
+        groups.setdefault(d.get("group") or "Docs", []).append(d)
+    for g, items in groups.items():
+        out.append(f"<h4>{esc(g)}</h4>")
+        out += [f'<a href="{d["path"]}"{" class=\"on\"" if d["path"] == page["path"] else ""}>{esc(d["title"])}</a>'
+                for d in items]
+    return "".join(out)
+
+
+def docs_layout(page):
+    side = docs_side(page)
+    overview = f'<a href="/docs"{" class=\"on\"" if page["path"] == "/docs" else ""}>Overview</a>'
+    toc = ""
+    if page.get("toc"):
+        toc = '<aside class="toc"><h4>On this page</h4>' + "".join(
+            f'<a href="#{t["id"]}">{esc(t["title"])}</a>' for t in page["toc"]) + "</aside>"
+    pager = ""
+    if page.get("prev") or page.get("next"):
+        p, n = page.get("prev"), page.get("next")
+        pager = '<nav class="pager">' + (
+            f'<a class="prev" href="{p["path"]}"><small>Previous</small>{esc(p["title"])}</a>' if p else "<span></span>") + (
+            f'<a class="next" href="{n["path"]}"><small>Next</small>{esc(n["title"])}</a>' if n else "") + "</nav>"
+    pick = f'<details class="docpick"><summary>All docs</summary>{overview}{side}</details>'
+    return (f'<div class="wrap docs"><nav class="side" aria-label="Docs">{overview}{side}</nav>'
+            f'<main id="main" class="docmain">{pick}{page_head(page, crumbs_for(page))}<div class="prose">{page["body"]}</div>{pager}</main>{toc}</div>')
+
+
+def document(page):
+    layout = page["layout"]
+    if layout == "raw":
+        return raw(page)
+    if layout == "home":
+        main = f'<main id="main" class="home">{page["body"]}</main>'
+    elif layout == "docs":
+        main = docs_layout(page)
+    else:
+        main = f'<main id="main" class="wrap">{page_head(page, crumbs_for(page))}<div class="prose">{page["body"]}</div></main>'
+    return (f'<!DOCTYPE html><html lang="en"><head>{head(page)}<style>{CSS}</style></head><body>'
+            f'<a class="skip" href="#main">Skip to content</a>{header(page["section"])}{main}{footer()}</body></html>')
+
+
+RAW_BAR = ('<style>#lbbar{position:sticky;top:0;z-index:1000;background:#07120c;border-bottom:1px solid #23402f;'
+           'font-family:"Instrument Sans",ui-sans-serif,system-ui,sans-serif}#lbbar .in{max-width:72rem;margin:0 auto;'
+           'display:flex;align-items:center;gap:16px;height:56px;padding:0 20px}#lbbar a{color:#cfe9da;text-decoration:none;'
+           'font-weight:600;font-size:15px}#lbbar a.b{display:inline-flex;align-items:center;gap:8px;color:#eaf3ec;'
+           'font:800 19px/1 "Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;letter-spacing:-.02em;margin-right:auto}'
+           '#lbbar svg{width:30px;height:30px;overflow:visible}#lbbar a.c{background:#4cc38a;color:#04140b;padding:9px 14px;'
+           'border-radius:999px}h1,h2,h3,h4{text-wrap:balance}p,li,td{text-wrap:pretty}@media print{#lbbar{display:none}}@media (max-width:560px){#lbbar a.h{display:none}}</style>'
+           '<div id="lbbar"><div class="in"><a class="b" href="/">@@MARK@@Lawnbreak</a><a class="h" href="/docs">Docs</a>'
+           '<a class="h" href="/build/flash">Install the firmware</a><a class="c" href="/build">Get Lawnbreak</a></div></div>')
+
+
+def raw(page):
+    doc = page["body"]
+    mark = MARK.replace("var(--sprout)", "#4cc38a").replace("var(--mist)", "#eaf3ec")
+    bar = RAW_BAR.replace("@@MARK@@", mark)
+    extra = (f'<link rel="canonical" href="{SITE}{page["path"]}"><meta name="description" content="{esc(page["description"])}">'
+             )
+    doc = re.sub(r"<title>.*?</title>", f"<title>{esc(page['title'])} · Lawnbreak</title>", doc, count=1, flags=re.S)
+    doc = re.sub(r"(<title>)", extra + r"\1", doc, count=1)
+    if re.search(r"<body[^>]*>", doc):
+        doc = re.sub(r"(<body[^>]*>)", r"\1" + bar.replace("\\", "\\\\"), doc, count=1)
+    else:   # a document without an explicit <body>: the bar goes after </style> of its head
+        i = doc.find("</style>")
+        i = i + len("</style>") if i >= 0 else 0
+        doc = doc[:i] + bar + doc[i:]
+    return doc

@@ -21,3 +21,6 @@ relay/.wrangler/
 # Freerouting files (made by build.sh)
 *.dsn
 *.ses
+
+# website build environment (dist/ is committed: the Tessryx sync reads it from GitHub)
+website/.venv/

@@ -1,0 +1,183 @@
+{
+ "built": "2026-12-05",
+ "pages": [
+  {
+   "slug": "compatibility",
+   "path": "/compatibility"
+  },
+  {
+   "slug": "features",
+   "path": "/features"
+  },
+  {
+   "slug": "home",
+   "path": "/"
+  },
+  {
+   "slug": "not-found",
+   "path": "/not-found"
+  },
+  {
+   "slug": "privacy",
+   "path": "/privacy"
+  },
+  {
+   "slug": "support",
+   "path": "/support"
+  },
+  {
+   "slug": "docs__alerts",
+   "path": "/docs/alerts"
+  },
+  {
+   "slug": "docs__calendar",
+   "path": "/docs/calendar"
+  },
+  {
+   "slug": "docs__getting-started",
+   "path": "/docs/getting-started"
+  },
+  {
+   "slug": "docs__history",
+   "path": "/docs/history"
+  },
+  {
+   "slug": "docs__home-assistant",
+   "path": "/docs/home-assistant"
+  },
+  {
+   "slug": "docs__how-it-works",
+   "path": "/docs/how-it-works"
+  },
+  {
+   "slug": "docs",
+   "path": "/docs"
+  },
+  {
+   "slug": "docs__integrations",
+   "path": "/docs/integrations"
+  },
+  {
+   "slug": "docs__lock-screen-and-watch",
+   "path": "/docs/lock-screen-and-watch"
+  },
+  {
+   "slug": "docs__programs",
+   "path": "/docs/programs"
+  },
+  {
+   "slug": "docs__remote-access",
+   "path": "/docs/remote-access"
+  },
+  {
+   "slug": "docs__several-controllers",
+   "path": "/docs/several-controllers"
+  },
+  {
+   "slug": "docs__sharing",
+   "path": "/docs/sharing"
+  },
+  {
+   "slug": "docs__the-module",
+   "path": "/docs/the-module"
+  },
+  {
+   "slug": "docs__troubleshooting",
+   "path": "/docs/troubleshooting"
+  },
+  {
+   "slug": "docs__walk-test",
+   "path": "/docs/walk-test"
+  },
+  {
+   "slug": "docs__watering",
+   "path": "/docs/watering"
+  },
+  {
+   "slug": "docs__weather",
+   "path": "/docs/weather"
+  },
+  {
+   "slug": "docs__web-page",
+   "path": "/docs/web-page"
+  },
+  {
+   "slug": "build__app",
+   "path": "/build/app"
+  },
+  {
+   "slug": "build__breadboard",
+   "path": "/build/breadboard"
+  },
+  {
+   "slug": "build__flash",
+   "path": "/build/flash"
+  },
+  {
+   "slug": "build",
+   "path": "/build"
+  }
+ ],
+ "images": [
+  {
+   "file": "docs/images/app/history.png",
+   "slug": "lawnbreak/site/app/history.png"
+  },
+  {
+   "file": "docs/images/app/home-assistant.png",
+   "slug": "lawnbreak/site/app/home-assistant.png"
+  },
+  {
+   "file": "docs/images/app/keep-dry.png",
+   "slug": "lawnbreak/site/app/keep-dry.png"
+  },
+  {
+   "file": "docs/images/app/lock-screen.png",
+   "slug": "lawnbreak/site/app/lock-screen.png"
+  },
+  {
+   "file": "docs/images/app/program-editor.png",
+   "slug": "lawnbreak/site/app/program-editor.png"
+  },
+  {
+   "file": "docs/images/app/programs.png",
+   "slug": "lawnbreak/site/app/programs.png"
+  },
+  {
+   "file": "docs/images/app/today-watering.png",
+   "slug": "lawnbreak/site/app/today-watering.png"
+  },
+  {
+   "file": "docs/images/app/weather.png",
+   "slug": "lawnbreak/site/app/weather.png"
+  },
+  {
+   "file": "docs/images/app/welcome.png",
+   "slug": "lawnbreak/site/app/welcome.png"
+  },
+  {
+   "file": "docs/images/watch-1-watering.png",
+   "slug": "lawnbreak/site/watch-1-watering.png"
+  },
+  {
+   "file": "website/dist/firmware/manifest.json",
+   "slug": "lawnbreak/site/firmware/0.1.0-314610d/manifest.json"
+  },
+  {
+   "file": "website/firmware/bootloader.bin",
+   "slug": "lawnbreak/site/firmware/0.1.0-314610d/bootloader.bin"
+  },
+  {
+   "file": "website/firmware/partition-table.bin",
+   "slug": "lawnbreak/site/firmware/0.1.0-314610d/partition-table.bin"
+  },
+  {
+   "file": "website/firmware/ota_data_initial.bin",
+   "slug": "lawnbreak/site/firmware/0.1.0-314610d/ota_data_initial.bin"
+  },
+  {
+   "file": "website/firmware/lawnbreak.bin",
+   "slug": "lawnbreak/site/firmware/0.1.0-314610d/lawnbreak.bin"
+  }
+ ]
+}
