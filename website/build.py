@@ -64,7 +64,7 @@ def path_for(slug):
     return "/" if slug == "home" else "/" + slug
 
 
-used_images = set()
+used_images = {"og-card.jpg"}   # the share card: every page links to it from templates/head.html
 
 
 def fix_images(body_html, name):

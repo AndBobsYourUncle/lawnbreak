@@ -4,132 +4,132 @@
   {
    "slug": "compatibility",
    "path": "/compatibility",
-   "sha": "95d3be6892e8d823"
+   "sha": "4832f787c39f0fdc"
   },
   {
    "slug": "features",
    "path": "/features",
-   "sha": "6f0158f508950a45"
+   "sha": "c77323a3ab7f35cc"
   },
   {
    "slug": "home",
    "path": "/",
-   "sha": "3eac775409750e05"
+   "sha": "f35bb6db243f93c3"
   },
   {
    "slug": "not-found",
    "path": "/not-found",
-   "sha": "dd88dc713e118732"
+   "sha": "549262a7487fc7b1"
   },
   {
    "slug": "privacy",
    "path": "/privacy",
-   "sha": "499a8531ea1e4df9"
+   "sha": "695ed791fd9da83a"
   },
   {
    "slug": "support",
    "path": "/support",
-   "sha": "d3aa4e2041d041fc"
+   "sha": "83861f6ae10e655d"
   },
   {
    "slug": "docs__alerts",
    "path": "/docs/alerts",
-   "sha": "90d2f2acdcd00354"
+   "sha": "8d8ab043c5bcb5ec"
   },
   {
    "slug": "docs__calendar",
    "path": "/docs/calendar",
-   "sha": "33384bd4938078d1"
+   "sha": "a141ff6295804d1a"
   },
   {
    "slug": "docs__getting-started",
    "path": "/docs/getting-started",
-   "sha": "df799ff836ad9a38"
+   "sha": "15c3f234c400e1fc"
   },
   {
    "slug": "docs__history",
    "path": "/docs/history",
-   "sha": "1227062803a705f7"
+   "sha": "651d01bae4c5c44f"
   },
   {
    "slug": "docs__home-assistant",
    "path": "/docs/home-assistant",
-   "sha": "2689a8aa8ecc69f6"
+   "sha": "4b7d7041d09cfef6"
   },
   {
    "slug": "docs__how-it-works",
    "path": "/docs/how-it-works",
-   "sha": "42881117f67d8a27"
+   "sha": "913e2b85e6ae7829"
   },
   {
    "slug": "docs",
    "path": "/docs",
-   "sha": "e4c7eb60e02e7d5e"
+   "sha": "cafabdcfe2541054"
   },
   {
    "slug": "docs__integrations",
    "path": "/docs/integrations",
-   "sha": "dad9c019deb7103f"
+   "sha": "9619f6275704483b"
   },
   {
    "slug": "docs__lock-screen-and-watch",
    "path": "/docs/lock-screen-and-watch",
-   "sha": "e50ba5746342f202"
+   "sha": "d7e8f7c94a9d0dc2"
   },
   {
    "slug": "docs__programs",
    "path": "/docs/programs",
-   "sha": "0c710935cd2204de"
+   "sha": "02b61f1ac5ff962f"
   },
   {
    "slug": "docs__remote-access",
    "path": "/docs/remote-access",
-   "sha": "0a58f889f2d9e803"
+   "sha": "0f768c54c83ce581"
   },
   {
    "slug": "docs__several-controllers",
    "path": "/docs/several-controllers",
-   "sha": "77e4a7dac1cb3203"
+   "sha": "4b1cf5371c10db27"
   },
   {
    "slug": "docs__sharing",
    "path": "/docs/sharing",
-   "sha": "681b5b9a55796df5"
+   "sha": "e6274141b980ac8f"
   },
   {
    "slug": "docs__the-module",
    "path": "/docs/the-module",
-   "sha": "15352d1039fb1aff"
+   "sha": "884b8a79006bcfe4"
   },
   {
    "slug": "docs__troubleshooting",
    "path": "/docs/troubleshooting",
-   "sha": "dd64dd7e58fb8ff6"
+   "sha": "c582e9747979a320"
   },
   {
    "slug": "docs__walk-test",
    "path": "/docs/walk-test",
-   "sha": "18599c6d65a736cf"
+   "sha": "75a6f83323d2b69b"
   },
   {
    "slug": "docs__watering",
    "path": "/docs/watering",
-   "sha": "da263b6df0990b9c"
+   "sha": "83f00e794c79efe3"
   },
   {
    "slug": "docs__weather",
    "path": "/docs/weather",
-   "sha": "7fbb725a5813bdb7"
+   "sha": "fa2d7d528adf6e6c"
   },
   {
    "slug": "docs__web-page",
    "path": "/docs/web-page",
-   "sha": "5a20f4132dc005d7"
+   "sha": "770863878a207df5"
   },
   {
    "slug": "build__app",
    "path": "/build/app",
-   "sha": "0a371eb076292e07"
+   "sha": "400645ab43d4feb3"
   },
   {
    "slug": "build__breadboard",
@@ -139,12 +139,12 @@
   {
    "slug": "build__flash",
    "path": "/build/flash",
-   "sha": "f56ecb319825254a"
+   "sha": "3d62643c3462d355"
   },
   {
    "slug": "build",
    "path": "/build",
-   "sha": "5655a73b25e4cccb"
+   "sha": "256c4de71e40b7fe"
   },
   {
    "slug": "css",
@@ -212,6 +212,11 @@
    "file": "docs/images/breadboard-wiring.png",
    "slug": "lawnbreak/site/breadboard-wiring.png",
    "sha": "a282c1095cbdd9e3"
+  },
+  {
+   "file": "docs/images/og-card.jpg",
+   "slug": "lawnbreak/site/og-card.jpg",
+   "sha": "e0414c297470a785"
   },
   {
    "file": "docs/images/watch-1-watering.png",

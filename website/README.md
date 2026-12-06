@@ -35,6 +35,7 @@ rebuilt doesn't reach the site.
 | `templates/` | `site.css` (the one stylesheet), `head.html` (fonts, icons, link previews), `mark.html` (the logo). |
 | `build.py` | Builds `dist/`. Also tidies text (no lone last words, no line breaks inside short hyphenated words like Wi-Fi). |
 | `preview.py` | A local server that shows `dist/` the way lawnbreak.com does. |
+| `social/` | The share card shown when someone posts a lawnbreak.com link. Edit `og-card.html`, then `python3 website/social/render.py` writes `docs/images/og-card.jpg`. Keep its text large: previews show at about a third of full size. |
 | `firmware/` | The module firmware the [Install the firmware](https://lawnbreak.com/build/flash) page installs, and its `VERSION`. |
 | `dist/` | The build output the sync reads. Committed on purpose. |
 
