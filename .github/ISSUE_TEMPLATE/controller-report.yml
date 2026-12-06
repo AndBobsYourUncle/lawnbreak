@@ -34,7 +34,7 @@ body:
     id: log
     attributes:
       label: Serial log (optional)
-      description: If you had a laptop on USB, the lines from "state: handshake" onwards.
+      description: 'If you had a laptop on USB, the lines from "state: handshake" onwards.'
       render: text
   - type: input
     id: build
