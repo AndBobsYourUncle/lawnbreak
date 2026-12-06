@@ -51,7 +51,7 @@ Each folder has a README that introduces it.
 
 ## Contributing
 
-See [`CONTRIBUTING.md`](CONTRIBUTING.md). Please open an issue before a large pull request.
+Help is very welcome, from a probe report on your controller to code. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Credits
 

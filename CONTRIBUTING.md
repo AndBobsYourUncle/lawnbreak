@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for looking. Bug reports, build reports and questions are welcome as issues.
+Thanks for being here! Bug reports, build reports, questions and ideas are all welcome as issues.
 
 ## Testing on your controller
 
@@ -8,11 +8,16 @@ The most useful contribution needs no code: run the probe on your own controller
 [share the report](docs/compatibility.md#how-to-help). It only asks the controller questions. To go further, by hand
 or with an AI agent, see [`docs/onboarding-a-controller.md`](docs/onboarding-a-controller.md).
 
-## Before a pull request
+## Pull requests
 
-Outside contributions can only be merged with an agreement that lets them be included under this project's licences
-and under commercial licences (see [`LICENSE.md`](LICENSE.md)). **Open an issue first for anything bigger than a small
-fix**, so we can agree on the change and the paperwork before you spend time on it.
+Code, docs and board changes are welcome too. Two things to know:
+
+- **For anything big, open an issue first.** A quick chat about the approach saves you writing something that
+  doesn't fit. Small fixes can go straight to a pull request.
+- **First-timers sign a short agreement, once.** Lawnbreak is free for homes and licensed commercially for kits and
+  products, which helps pay for it. So that your work can be part of both, a bot will ask you to read the
+  [contributor licence agreement](CLA.md) and reply with a one-line comment. You keep the copyright on your work.
+  Reports, probe results and findings in issues don't need it.
 
 ## Working on it
 

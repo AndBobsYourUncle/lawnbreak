@@ -21,6 +21,6 @@ Required Notice: Copyright (c) 2026 Nicholas Page (Lawnbreak, https://lawnbreak.
 ## Commercial licences and contributions
 
 - **Commercial licences:** get in touch through lawnbreak.com.
-- **Contributions:** outside contributions can only be accepted with an agreement that lets them be included under these terms and under commercial licences. Ask before opening a large pull request.
+- **Contributions:** welcome. Contributors sign the [contributor licence agreement](CLA.md) once, on their first pull request, so their work can be included under these terms and under commercial licences. They keep their copyright.
 
 Lawnbreak isn't affiliated with or endorsed by Rain Bird. "Rain Bird" and "ESP-Me3" are Rain Bird Corporation's trademarks, used only to say what this works with.
