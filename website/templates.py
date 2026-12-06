@@ -128,12 +128,28 @@ RAW_BAR = ('<style>#lbbar{position:sticky;top:0;z-index:1000;background:#07120c;
            '<a class="h" href="/build/flash">Install the firmware</a><a class="c" href="/build">Get Lawnbreak</a></div></div>')
 
 
+RAW_FOOT_CSS = ('<style>#lbfoot{margin-top:64px;font-family:"Instrument Sans",ui-sans-serif,system-ui,sans-serif;line-height:1.6}'
+    '#lbfoot .foot{border-top:1px solid #1a3123;background:#050d09}'
+    '#lbfoot .wrap{max-width:72rem;margin:0 auto;padding:48px 20px 28px;display:grid;grid-template-columns:1.4fr repeat(4,1fr);gap:32px;box-sizing:border-box}'
+    '#lbfoot h4{margin:0 0 12px;font:500 11px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:#7d988a}'
+    '#lbfoot a{display:block;padding:4px 0;color:#9fb8a9;text-decoration:none;font-size:15px;border:0}'
+    '#lbfoot a:hover{color:#eaf3ec}'
+    '#lbfoot .brand{display:inline-flex;align-items:center;gap:9px;color:#eaf3ec;font:800 21px/1 "Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;letter-spacing:-.02em}'
+    '#lbfoot .brand svg{width:34px;height:34px;overflow:visible}'
+    '#lbfoot p{margin:12px 0 0;color:#7d988a;font-size:14.4px;max-width:288px;text-wrap:balance}'
+    '#lbfoot .legal{text-wrap:pretty;grid-column:1/-1;margin-top:20px;padding-top:20px;border-top:1px solid #1a3123;font-size:12.8px;max-width:none}'
+    '#lbfoot .nw{white-space:nowrap}'
+    '@media (max-width:860px){#lbfoot .wrap{grid-template-columns:1fr 1fr}#lbfoot .about{grid-column:1/-1}}'
+    '@media print{#lbfoot{display:none}}</style>')
+
+
 def raw(page):
     doc = page["body"]
     mark = MARK.replace("var(--sprout)", "#4cc38a").replace("var(--mist)", "#eaf3ec")
     bar = RAW_BAR.replace("@@MARK@@", mark)
+    fonts = "".join(re.findall(r'<link rel="(?:preconnect|stylesheet)" href="https://fonts\.[^>]*>', HEAD))   # the bar and footer's fonts
     extra = (f'<link rel="canonical" href="{SITE}{page["path"]}"><meta name="description" content="{esc(page["description"])}">'
-             )
+             + fonts)
     doc = re.sub(r"<title>.*?</title>", f"<title>{esc(page['title'])} · Lawnbreak</title>", doc, count=1, flags=re.S)
     doc = re.sub(r"(<title>)", extra + r"\1", doc, count=1)
     if re.search(r"<body[^>]*>", doc):
@@ -142,4 +158,10 @@ def raw(page):
         i = doc.find("</style>")
         i = i + len("</style>") if i >= 0 else 0
         doc = doc[:i] + bar + doc[i:]
+    # the site's footer, with its own styles scoped to #lbfoot so the guide's CSS and the site's can't clash
+    foot = '<div id="lbfoot">' + RAW_FOOT_CSS + footer().replace(MARK, mark) + "</div>"
+    if "</body>" in doc:
+        doc = doc.replace("</body>", foot + "</body>", 1)
+    else:
+        doc += foot
     return doc
