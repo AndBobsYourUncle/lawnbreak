@@ -1,20 +1,46 @@
 # Compatibility
 
-Lawnbreak replaces the LNK2, so it can only work on controllers that take an LNK2. Rain Bird lists seven. They share
-the same 5-pin accessory port, but not the same way of talking over it, so each one needs testing.
+Lawnbreak replaces the LNK2, so it can only work on controllers that take an LNK2. Rain Bird lists nine families.
+They share the same 5-pin accessory port, but not the same way of talking over it, so each one needs testing.
+
+**Does yours take an LNK2?** Rain Bird's rule: a compatible controller has the **Wi-Fi symbol on its front panel**.
 
 ## The list
+
+### Home controllers, sold now
 
 | Controller | Status | Model ID | Notes |
 |---|---|---|---|
 | **ESP-Me3** | ✅ **Works** | 9 | Tested on one controller (firmware 3.11.1): status, zones, programs, runs, rain delay, the clock |
 | ESP-TM2 | 🛠 Needs firmware work | 5, 10, 266, 20 (reported) | Speaks only the slower 2400-bit Manchester link, with a different checksum and schedule format. The wiring is the same, so the breadboard build and kit should fit. [sjwright/rainbird-esphome](https://github.com/sjwright/rainbird-esphome) talks to it |
-| TRU series | 🛠 Likely as the TM2 | 21 (reported) | Rain Bird's current budget controller. Same housing and accessory slot as the TM2, and sjwright's project lists its model ID among the TM2's, so it probably speaks the same way |
-| ESP-Me (built after Nov 2016) | ❓ Untested | | Probably close to the Me3. Older units need Rain Bird's "WiFi Enabled" front panel |
-| ESP-RZXe | ❓ Untested | | |
-| ESP-LXME2 | ❓ Untested | | |
-| ESP-LXIVM | ❓ Untested | | |
-| ESP-RZX (no "e") | ❌ No | | Doesn't take an LNK2. Its 5-pin port carries different signals |
+| TRU (TRU4I, TRU6I, TRU8O) | 🛠 Likely as the TM2 | 21 (reported) | Rain Bird's newest and cheapest. Same housing and accessory slot as the TM2, and sjwright's project lists its model ID among the TM2's, so it probably speaks the same way |
+| ESP-RZXe | ❓ Untested | | Sold outside the US only. Zone-based programming rather than programs |
+
+### Home controllers, older
+
+| Controller | Status | Model ID | Notes |
+|---|---|---|---|
+| ESP-Me | ❓ Untested | | The Me3's predecessor. Only units built after Nov 2, 2016 take an LNK2; older ones need Rain Bird's "WiFi Enabled" front panel. Probably close to the Me3 |
+| ESP-2Wire | ❓ Untested | | A two-wire home controller, on Rain Bird's LNK2 list. No longer on its site |
+
+### Commercial controllers
+
+| Controller | Status | Model ID | Notes |
+|---|---|---|---|
+| ESP-LXME2, LXME2 Pro | ❓ Untested | | Modular, 12 to 48 stations. Rain Bird added LNK2 support later than for the home models |
+| ESP-LXIVM, LXIVM Pro | ❓ Untested | | Two-wire, up to 60 stations (Pro: more), with Smart Valve diagnostics |
+
+The commercial controllers are expensive and have far more stations, flow sensing and features than the app shows
+today. If you run one, a read-only report (below) is still very welcome: it tells us whether the link is the Me3's,
+the TM2's or something new.
+
+### Not compatible
+
+| Controller | Why |
+|---|---|
+| ESP-RZX (no "e") | Doesn't take an LNK2. Its 5-pin port carries different signals |
+| ARC, RC2 | Wi-Fi built in, with no accessory port |
+| ST8-2.0, ESP-BAT-BT | Wi-Fi and Bluetooth timers, with no accessory port |
 
 **Tested yours?** Please [report it](https://github.com/AndBobsYourUncle/lawnbreak/issues/new?template=controller-report.yml),
 whatever happened. "It didn't connect" is useful too.
