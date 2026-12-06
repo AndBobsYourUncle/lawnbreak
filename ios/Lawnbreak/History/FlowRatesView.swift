@@ -13,7 +13,7 @@ struct FlowRatesView: View {
     var body: some View {
         Form {
             Section {
-                ForEach(store.status?.zones ?? []) { z in
+                ForEach((store.status?.zones ?? []).filter { !$0.isHidden }) { z in   // hidden = not in use
                     HStack {
                         Text(z.name)
                         Spacer()
