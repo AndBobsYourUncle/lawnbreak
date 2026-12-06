@@ -139,7 +139,7 @@
   {
    "slug": "build__flash",
    "path": "/build/flash",
-   "sha": "3d62643c3462d355"
+   "sha": "449cfab357ebfdd6"
   },
   {
    "slug": "build",
@@ -216,7 +216,7 @@
   {
    "file": "docs/images/og-card.jpg",
    "slug": "lawnbreak/site/og-card.jpg",
-   "sha": "e0414c297470a785"
+   "sha": "dcb4a6c561fd15e8"
   },
   {
    "file": "docs/images/watch-1-watering.png",
@@ -225,28 +225,28 @@
   },
   {
    "file": "website/dist/firmware/manifest.json",
-   "slug": "lawnbreak/site/firmware/0.1.0-314610d/manifest.json",
-   "sha": "2675d3c7bbd9132c"
+   "slug": "lawnbreak/site/firmware/0.1.0-c915336/manifest.json",
+   "sha": "fe239291291c0ba6"
   },
   {
    "file": "website/firmware/bootloader.bin",
-   "slug": "lawnbreak/site/firmware/0.1.0-314610d/bootloader.bin",
+   "slug": "lawnbreak/site/firmware/0.1.0-c915336/bootloader.bin",
    "sha": "cb54704e68f7a616"
   },
   {
    "file": "website/firmware/partition-table.bin",
-   "slug": "lawnbreak/site/firmware/0.1.0-314610d/partition-table.bin",
+   "slug": "lawnbreak/site/firmware/0.1.0-c915336/partition-table.bin",
    "sha": "800cf048fe4da14d"
   },
   {
    "file": "website/firmware/ota_data_initial.bin",
-   "slug": "lawnbreak/site/firmware/0.1.0-314610d/ota-data-initial.bin",
+   "slug": "lawnbreak/site/firmware/0.1.0-c915336/ota-data-initial.bin",
    "sha": "7d2c7ac4888bfd75"
   },
   {
    "file": "website/firmware/lawnbreak.bin",
-   "slug": "lawnbreak/site/firmware/0.1.0-314610d/lawnbreak.bin",
-   "sha": "8ddc26d712ad0fc4"
+   "slug": "lawnbreak/site/firmware/0.1.0-c915336/lawnbreak.bin",
+   "sha": "42dd664f0e2d6135"
   }
  ]
 }
