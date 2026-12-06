@@ -4,132 +4,132 @@
   {
    "slug": "compatibility",
    "path": "/compatibility",
-   "sha": "1fc3d8715799394e"
+   "sha": "e8d59fa3ac574ddd"
   },
   {
    "slug": "features",
    "path": "/features",
-   "sha": "f94aa5a96dde9ec1"
+   "sha": "04ce00c370009546"
   },
   {
    "slug": "home",
    "path": "/",
-   "sha": "e87968762be4893e"
+   "sha": "40d530f0cd06cb6d"
   },
   {
    "slug": "not-found",
    "path": "/not-found",
-   "sha": "22f15450c8f397a5"
+   "sha": "11d23d199b856767"
   },
   {
    "slug": "privacy",
    "path": "/privacy",
-   "sha": "1f2fd5cc2497822b"
+   "sha": "38dc8a57cb0abc09"
   },
   {
    "slug": "support",
    "path": "/support",
-   "sha": "ddb129c439534d4e"
+   "sha": "0d7626a265976891"
   },
   {
    "slug": "docs__alerts",
    "path": "/docs/alerts",
-   "sha": "f89dc48fe432f270"
+   "sha": "fbef8a9d9adaac00"
   },
   {
    "slug": "docs__calendar",
    "path": "/docs/calendar",
-   "sha": "7990b8abe4ec0b17"
+   "sha": "42a9890c4a222103"
   },
   {
    "slug": "docs__getting-started",
    "path": "/docs/getting-started",
-   "sha": "beec626bec63d659"
+   "sha": "b7fd2051fcec6dc2"
   },
   {
    "slug": "docs__history",
    "path": "/docs/history",
-   "sha": "82f4f3ea10299d2f"
+   "sha": "6934be86a5185bb1"
   },
   {
    "slug": "docs__home-assistant",
    "path": "/docs/home-assistant",
-   "sha": "694b1adcaa055611"
+   "sha": "83d630b3aca7924f"
   },
   {
    "slug": "docs__how-it-works",
    "path": "/docs/how-it-works",
-   "sha": "377abbf52ffd13e2"
+   "sha": "d86a88ff5f841583"
   },
   {
    "slug": "docs",
    "path": "/docs",
-   "sha": "61a16e7de31b078f"
+   "sha": "746cf71e224ba2d9"
   },
   {
    "slug": "docs__integrations",
    "path": "/docs/integrations",
-   "sha": "57f20be1410040f6"
+   "sha": "e4022a27bacf3627"
   },
   {
    "slug": "docs__lock-screen-and-watch",
    "path": "/docs/lock-screen-and-watch",
-   "sha": "ae106fe91c1f2857"
+   "sha": "ad7452d469302593"
   },
   {
    "slug": "docs__programs",
    "path": "/docs/programs",
-   "sha": "cea3f159376f55b7"
+   "sha": "51798f0c359b484e"
   },
   {
    "slug": "docs__remote-access",
    "path": "/docs/remote-access",
-   "sha": "f09400024e035d95"
+   "sha": "b4c65f5783444ff8"
   },
   {
    "slug": "docs__several-controllers",
    "path": "/docs/several-controllers",
-   "sha": "478dc420fb7c6422"
+   "sha": "e14285acdc7e89f0"
   },
   {
    "slug": "docs__sharing",
    "path": "/docs/sharing",
-   "sha": "1aa65d3d839a1f9e"
+   "sha": "7f30e09fcd4d28fa"
   },
   {
    "slug": "docs__the-module",
    "path": "/docs/the-module",
-   "sha": "5524abb932afb7a7"
+   "sha": "1296ae432d9b9083"
   },
   {
    "slug": "docs__troubleshooting",
    "path": "/docs/troubleshooting",
-   "sha": "bc7637ca472279e3"
+   "sha": "5a8fdcfc290d9283"
   },
   {
    "slug": "docs__walk-test",
    "path": "/docs/walk-test",
-   "sha": "9bfbaca3527b7de6"
+   "sha": "7f67ebeb1115824b"
   },
   {
    "slug": "docs__watering",
    "path": "/docs/watering",
-   "sha": "a91ea9869fda068f"
+   "sha": "65c66c5be577cc9a"
   },
   {
    "slug": "docs__weather",
    "path": "/docs/weather",
-   "sha": "5aebf405eb387619"
+   "sha": "b2976f04723f2113"
   },
   {
    "slug": "docs__web-page",
    "path": "/docs/web-page",
-   "sha": "ea6f0a0d23be4853"
+   "sha": "606043df8e622e68"
   },
   {
    "slug": "build__app",
    "path": "/build/app",
-   "sha": "535a2891208aef5a"
+   "sha": "bb1cb9fdebcb0150"
   },
   {
    "slug": "build__breadboard",
@@ -139,17 +139,17 @@
   {
    "slug": "build__flash",
    "path": "/build/flash",
-   "sha": "244c91736bb92ddb"
+   "sha": "e04bcdc502d756b2"
   },
   {
    "slug": "build",
    "path": "/build",
-   "sha": "5bc0b4a9cbc1fa17"
+   "sha": "1b54be699b545e0c"
   },
   {
    "slug": "css",
-   "path": "/css/site-6342aef183.css",
-   "sha": "060734012406abac"
+   "path": "/css/site-f4bd1e2514.css",
+   "sha": "c8170dca7f930716"
   }
  ],
  "images": [
@@ -162,6 +162,11 @@
    "file": "docs/images/app/home-assistant.png",
    "slug": "lawnbreak/site/app/home-assistant.png",
    "sha": "3d657e9a21122fb9"
+  },
+  {
+   "file": "docs/images/app/invite.png",
+   "slug": "lawnbreak/site/app/invite.png",
+   "sha": "91c264723387a86d"
   },
   {
    "file": "docs/images/app/keep-dry.png",
@@ -184,6 +189,11 @@
    "sha": "49b5c02e57cf5a1a"
   },
   {
+   "file": "docs/images/app/relay.png",
+   "slug": "lawnbreak/site/app/relay.png",
+   "sha": "5cf513c65d8c8b4b"
+  },
+  {
    "file": "docs/images/app/today-watering.png",
    "slug": "lawnbreak/site/app/today-watering.png",
    "sha": "0368308f92b7ceae"
@@ -197,6 +207,11 @@
    "file": "docs/images/app/welcome.png",
    "slug": "lawnbreak/site/app/welcome.png",
    "sha": "e021009e880d7657"
+  },
+  {
+   "file": "docs/images/breadboard-wiring.png",
+   "slug": "lawnbreak/site/breadboard-wiring.png",
+   "sha": "a282c1095cbdd9e3"
   },
   {
    "file": "docs/images/watch-1-watering.png",

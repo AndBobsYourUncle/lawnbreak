@@ -76,6 +76,8 @@ lede: Lawnbreak does what Rain Bird's LNK2 does, then keeps going. Here's all of
 
 ## Sharing, properly {#sharing}
 
+![The Invite screen: Maria (gardener) as an Operator, limited to Flower beds and Veggie patch](app/invite.png)
+
 - **Invite people with a link**, as an owner, manager, operator or viewer. [Sharing](/docs/sharing)
 - **Limit someone to some zones**, like a gardener who only needs the front beds, and **set how long their access
   lasts**.
@@ -84,6 +86,8 @@ lede: Lawnbreak does what Rain Bird's LNK2 does, then keeps going. Here's all of
 - **iCloud sharing** to family, and an optional password for the module's web page.
 
 ## Remote access you own {#remote}
+
+![Remote access: Reach Demo garden from anywhere, with your own private relay on a free Cloudflare account](app/relay.png)
 
 - **End-to-end encrypted, away from home**, through a relay you choose. The app can set one up on your own free
   Cloudflare account in a few taps, or you can use Tailscale. The relay only ever passes along scrambled data, and
@@ -102,6 +106,8 @@ lede: Lawnbreak does what Rain Bird's LNK2 does, then keeps going. Here's all of
   a few harmless questions, and writes a report that helps add support for it. [Compatibility](/compatibility)
 
 ## Hardware anyone can build {#hardware}
+
+![The breadboard wiring: the XIAO, two optocouplers and three resistors, and three wires to the controller's 5-pin plug](breadboard-wiring.png)
 
 - **The breadboard build:** no soldering, parts from Amazon, powered by a USB charger, about 30 minutes.
   [The build guide](/build/breadboard)
