@@ -3,181 +3,230 @@
  "pages": [
   {
    "slug": "compatibility",
-   "path": "/compatibility"
+   "path": "/compatibility",
+   "sha": "95ed871d5b37cfe1"
   },
   {
    "slug": "features",
-   "path": "/features"
+   "path": "/features",
+   "sha": "184ac546a30ef74a"
   },
   {
    "slug": "home",
-   "path": "/"
+   "path": "/",
+   "sha": "4fc8c947c9bcc2ff"
   },
   {
    "slug": "not-found",
-   "path": "/not-found"
+   "path": "/not-found",
+   "sha": "4bfd138ab2d06fa8"
   },
   {
    "slug": "privacy",
-   "path": "/privacy"
+   "path": "/privacy",
+   "sha": "133b4bf42d49feba"
   },
   {
    "slug": "support",
-   "path": "/support"
+   "path": "/support",
+   "sha": "3fb41a48205f3643"
   },
   {
    "slug": "docs__alerts",
-   "path": "/docs/alerts"
+   "path": "/docs/alerts",
+   "sha": "e3943cc6df6e71bf"
   },
   {
    "slug": "docs__calendar",
-   "path": "/docs/calendar"
+   "path": "/docs/calendar",
+   "sha": "9032a01dfcbed0b8"
   },
   {
    "slug": "docs__getting-started",
-   "path": "/docs/getting-started"
+   "path": "/docs/getting-started",
+   "sha": "20afb65b69bb889f"
   },
   {
    "slug": "docs__history",
-   "path": "/docs/history"
+   "path": "/docs/history",
+   "sha": "9a709db24f37c7ee"
   },
   {
    "slug": "docs__home-assistant",
-   "path": "/docs/home-assistant"
+   "path": "/docs/home-assistant",
+   "sha": "d2f7d93f90c8fa46"
   },
   {
    "slug": "docs__how-it-works",
-   "path": "/docs/how-it-works"
+   "path": "/docs/how-it-works",
+   "sha": "4922d0595d9edfd9"
   },
   {
    "slug": "docs",
-   "path": "/docs"
+   "path": "/docs",
+   "sha": "bdb88dd40102ffa5"
   },
   {
    "slug": "docs__integrations",
-   "path": "/docs/integrations"
+   "path": "/docs/integrations",
+   "sha": "fbb3dfc67e333dc7"
   },
   {
    "slug": "docs__lock-screen-and-watch",
-   "path": "/docs/lock-screen-and-watch"
+   "path": "/docs/lock-screen-and-watch",
+   "sha": "7363036e79ff7a9b"
   },
   {
    "slug": "docs__programs",
-   "path": "/docs/programs"
+   "path": "/docs/programs",
+   "sha": "b49009be00dcd8a9"
   },
   {
    "slug": "docs__remote-access",
-   "path": "/docs/remote-access"
+   "path": "/docs/remote-access",
+   "sha": "72610acf153fd537"
   },
   {
    "slug": "docs__several-controllers",
-   "path": "/docs/several-controllers"
+   "path": "/docs/several-controllers",
+   "sha": "b7e67a498a7befaa"
   },
   {
    "slug": "docs__sharing",
-   "path": "/docs/sharing"
+   "path": "/docs/sharing",
+   "sha": "5fb318fb44951ade"
   },
   {
    "slug": "docs__the-module",
-   "path": "/docs/the-module"
+   "path": "/docs/the-module",
+   "sha": "169eb46dbe38a76c"
   },
   {
    "slug": "docs__troubleshooting",
-   "path": "/docs/troubleshooting"
+   "path": "/docs/troubleshooting",
+   "sha": "39249702dc9db433"
   },
   {
    "slug": "docs__walk-test",
-   "path": "/docs/walk-test"
+   "path": "/docs/walk-test",
+   "sha": "09ab17f755d2a7e8"
   },
   {
    "slug": "docs__watering",
-   "path": "/docs/watering"
+   "path": "/docs/watering",
+   "sha": "e52a5a565f92e6c6"
   },
   {
    "slug": "docs__weather",
-   "path": "/docs/weather"
+   "path": "/docs/weather",
+   "sha": "0cca0e50b198d801"
   },
   {
    "slug": "docs__web-page",
-   "path": "/docs/web-page"
+   "path": "/docs/web-page",
+   "sha": "200d7442c0480a3d"
   },
   {
    "slug": "build__app",
-   "path": "/build/app"
+   "path": "/build/app",
+   "sha": "2757dc75b91769b3"
   },
   {
    "slug": "build__breadboard",
-   "path": "/build/breadboard"
+   "path": "/build/breadboard",
+   "sha": "d3f57398ce186e48"
   },
   {
    "slug": "build__flash",
-   "path": "/build/flash"
+   "path": "/build/flash",
+   "sha": "9acbcb03d3e6429d"
   },
   {
    "slug": "build",
-   "path": "/build"
+   "path": "/build",
+   "sha": "5768211b3233a9ea"
   }
  ],
  "images": [
   {
+   "file": "website/dist/css/site-821c2edc30.css",
+   "slug": "lawnbreak/site/css/site-821c2edc30.css",
+   "sha": "821c2edc30d0ea37"
+  },
+  {
    "file": "docs/images/app/history.png",
-   "slug": "lawnbreak/site/app/history.png"
+   "slug": "lawnbreak/site/app/history.png",
+   "sha": "ff5fb420b3de4856"
   },
   {
    "file": "docs/images/app/home-assistant.png",
-   "slug": "lawnbreak/site/app/home-assistant.png"
+   "slug": "lawnbreak/site/app/home-assistant.png",
+   "sha": "3d657e9a21122fb9"
   },
   {
    "file": "docs/images/app/keep-dry.png",
-   "slug": "lawnbreak/site/app/keep-dry.png"
+   "slug": "lawnbreak/site/app/keep-dry.png",
+   "sha": "53fa8c2d0f187df0"
   },
   {
    "file": "docs/images/app/lock-screen.png",
-   "slug": "lawnbreak/site/app/lock-screen.png"
+   "slug": "lawnbreak/site/app/lock-screen.png",
+   "sha": "e2b804567e8b81b8"
   },
   {
    "file": "docs/images/app/program-editor.png",
-   "slug": "lawnbreak/site/app/program-editor.png"
+   "slug": "lawnbreak/site/app/program-editor.png",
+   "sha": "0359e6f38dbd8889"
   },
   {
    "file": "docs/images/app/programs.png",
-   "slug": "lawnbreak/site/app/programs.png"
+   "slug": "lawnbreak/site/app/programs.png",
+   "sha": "49b5c02e57cf5a1a"
   },
   {
    "file": "docs/images/app/today-watering.png",
-   "slug": "lawnbreak/site/app/today-watering.png"
+   "slug": "lawnbreak/site/app/today-watering.png",
+   "sha": "0368308f92b7ceae"
   },
   {
    "file": "docs/images/app/weather.png",
-   "slug": "lawnbreak/site/app/weather.png"
+   "slug": "lawnbreak/site/app/weather.png",
+   "sha": "a096e55c9381a8ef"
   },
   {
    "file": "docs/images/app/welcome.png",
-   "slug": "lawnbreak/site/app/welcome.png"
+   "slug": "lawnbreak/site/app/welcome.png",
+   "sha": "e021009e880d7657"
   },
   {
    "file": "docs/images/watch-1-watering.png",
-   "slug": "lawnbreak/site/watch-1-watering.png"
+   "slug": "lawnbreak/site/watch-1-watering.png",
+   "sha": "aeb1c5e18d33a22c"
   },
   {
    "file": "website/dist/firmware/manifest.json",
-   "slug": "lawnbreak/site/firmware/0.1.0-314610d/manifest.json"
+   "slug": "lawnbreak/site/firmware/0.1.0-314610d/manifest.json",
+   "sha": "aef4e7f9d8eec405"
   },
   {
    "file": "website/firmware/bootloader.bin",
-   "slug": "lawnbreak/site/firmware/0.1.0-314610d/bootloader.bin"
+   "slug": "lawnbreak/site/firmware/0.1.0-314610d/bootloader.bin",
+   "sha": "cb54704e68f7a616"
   },
   {
    "file": "website/firmware/partition-table.bin",
-   "slug": "lawnbreak/site/firmware/0.1.0-314610d/partition-table.bin"
+   "slug": "lawnbreak/site/firmware/0.1.0-314610d/partition-table.bin",
+   "sha": "800cf048fe4da14d"
   },
   {
    "file": "website/firmware/ota_data_initial.bin",
-   "slug": "lawnbreak/site/firmware/0.1.0-314610d/ota_data_initial.bin"
+   "slug": "lawnbreak/site/firmware/0.1.0-314610d/ota_data_initial.bin",
+   "sha": "7d2c7ac4888bfd75"
   },
   {
    "file": "website/firmware/lawnbreak.bin",
-   "slug": "lawnbreak/site/firmware/0.1.0-314610d/lawnbreak.bin"
+   "slug": "lawnbreak/site/firmware/0.1.0-314610d/lawnbreak.bin",
+   "sha": "8ddc26d712ad0fc4"
   }
  ]
 }

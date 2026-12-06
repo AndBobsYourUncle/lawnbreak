@@ -20,7 +20,7 @@ Output:
   dist/pages/<slug>.json   one per page: {path, title, description, section, layout, lede, body, toc, updated}
   dist/manifest.json       {pages: [{slug, path}], images: [{file, slug}], nav: [...]}: what the sync reads
 """
-import datetime, html, json, os, re, shutil, sys
+import datetime, hashlib, html, json, os, re, shutil, sys
 import markdown
 import templates
 
@@ -235,6 +235,10 @@ def main():
         out = {k: page[k] for k in ("path", "title", "description", "section", "layout", "html")}
         json.dump(out, open(os.path.join(DIST, "pages", name + ".json"), "w", encoding="utf-8"), ensure_ascii=False)
     images = []
+    # the site's stylesheet, one file for every page, under a name that changes with it
+    os.makedirs(os.path.join(DIST, "css"))
+    open(os.path.join(DIST, "css", templates.CSS_NAME), "w", encoding="utf-8").write(templates.CSS)
+    images.append({"file": "website/dist/css/" + templates.CSS_NAME, "slug": "lawnbreak/site/css/" + templates.CSS_NAME})
     for src in sorted(used_images):
         if os.path.exists(os.path.join(IMAGES, src)):
             images.append({"file": "docs/images/" + src, "slug": "lawnbreak/site/" + src})
@@ -245,8 +249,14 @@ def main():
               open(os.path.join(DIST, "firmware", "manifest.json"), "w"), indent=1)
     images.append({"file": "website/dist/firmware/manifest.json", "slug": "lawnbreak/site/" + FIRMWARE_DIR + "/manifest.json"})
     images += [{"file": "website/firmware/" + f, "slug": "lawnbreak/site/" + FIRMWARE_DIR + "/" + f} for f, _ in FIRMWARE_PARTS]
-    manifest = {"built": today, "pages": [{"slug": s.replace("/", "__"), "path": p["path"]} for s, p, _ in pages],
-                "images": images}
+    # fingerprints, so the sync copies only what changed since it last ran
+    def sha(path):
+        return hashlib.sha256(open(os.path.join(REPO, path), "rb").read()).hexdigest()[:16]
+    for i in images:
+        i["sha"] = sha(i["file"])
+    page_list = [{"slug": s.replace("/", "__"), "path": p["path"],
+                  "sha": sha(f"website/dist/pages/{s.replace('/', '__')}.json")} for s, p, _ in pages]
+    manifest = {"built": today, "pages": page_list, "images": images}
     json.dump(manifest, open(os.path.join(DIST, "manifest.json"), "w"), indent=1)
     print(f"{len(pages)} pages, {len(images)} images -> website/dist/")
     for w in warnings:
