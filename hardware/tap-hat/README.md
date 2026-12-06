@@ -13,10 +13,10 @@ The whole board is generated from code.
 | `check_isolation.py` | Fails if any trace strays across the isolation barrier |
 | `crt_check.py` | Lists courtyard overlaps after placement (`KPY crt_check.py [board]`); v1 had two hairline ones, R4/C4 and U3/K1 |
 | `drc_summary.py`, `make_bom.py` | DRC report summary; `bom.csv` |
-| `tap-hat.kicad_pcb` | The board. Open it in KiCad (`~/Applications/KiCad`) to inspect |
+| `tap-hat.kicad_pcb` | The board. Open it in KiCad to inspect |
 | `fab/tap-hat-gerbers.zip` | **Upload this to JLCPCB** (Gerbers + drill files) |
 | `renders/top.png`, `renders/bottom.png` | 3D renders |
-| `guide/` | The interactive build guide for v2. See `guide/README.md` |
+| `guide/` | The interactive build guide for v2: **[open it](https://andbobsyouruncle.github.io/lawnbreak/hardware/tap-hat/guide/v2/build-guide.html)**. How it's made: `guide/README.md` |
 
 ## Versions
 

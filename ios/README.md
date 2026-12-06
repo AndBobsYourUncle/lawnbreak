@@ -31,7 +31,7 @@ Screens read shared observable stores (`FleetStore`, one `ControllerStore` per c
 
 ## Build, run, test
 
-- **Run:** open `Lawnbreak.xcodeproj`, pick your iPhone, Run. Signing is automatic with team XDES7CNTVL. The app name is **Lawnbreak** and the bundle id is `com.lawnbreak.app`.
+- **Run:** open `Lawnbreak.xcodeproj`, pick your iPhone, Run. Set your own team under Signing & Capabilities for each target, and change the bundle ids if Xcode asks (they must be unique to your team). The app name is **Lawnbreak** and the bundle id is `com.lawnbreak.app`.
 - **Command-line build (simulator, no signing):** `xcodebuild -project Lawnbreak.xcodeproj -scheme Lawnbreak -destination 'generic/platform=iOS Simulator' build`
 - **Tests:** `cd LawnbreakKit && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test`. It runs on the Mac, using Swift Testing, and needs Xcode's toolchain (this Mac's default is the bare command-line tools).
 - **Simulated controllers:** `tools/sim-fleet.sh` starts five. Run the app with `-debugSimOnly YES` so it only ever talks to them. The other `-debug…` launch arguments, which open a given screen for screenshots, are sim-only too.

@@ -4,7 +4,8 @@ The no-solder module: a XIAO ESP32S3, two PC817 optocouplers and three resistors
 charger. It joins the controller's accessory port through a 5-pin JST-XH plug with wires in the middle three slots
 only, so the controller's 24 V AC (pins 1 and 5) never leaves the controller. Every part is on Amazon.
 
-**Step-by-step guide, with the breadboard drawn hole by hole: [`guide.html`](guide.html).** Open it in a browser.
+**[Open the step-by-step guide](https://andbobsyouruncle.github.io/lawnbreak/hardware/breadboard/guide.html)**, with the breadboard drawn hole by hole.
+(The source is [`guide.html`](guide.html); GitHub shows it as code.)
 
 It's the same circuit as the [module kit](../../docs/module-kit.md) and runs the same firmware. The kit adds a
 power supply from the controller and a soldered board, for controllers with no outlet nearby.

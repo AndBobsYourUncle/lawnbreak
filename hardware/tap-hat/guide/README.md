@@ -1,5 +1,7 @@
 # Tap HAT build guides
 
+**[Open the v2 guide](https://andbobsyouruncle.github.io/lawnbreak/hardware/tap-hat/guide/v2/build-guide.html).**
+
 One interactive HTML guide per board revision. Each step's board diagram is drawn to scale from the
 real board file, via `board.json`.
 

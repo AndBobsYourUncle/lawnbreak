@@ -7,6 +7,14 @@ account and no Rain Bird app.
 The controller still drives the valves and keeps its schedules and front panel. Unplug the module and the
 controller carries on as before.
 
+## Build one
+
+Start with the **breadboard build**: no soldering, every part on Amazon, about 30 minutes.
+**[Open the breadboard guide](https://andbobsyouruncle.github.io/lawnbreak/hardware/breadboard/guide.html)**. The other boards, and which to pick, are in
+[`hardware/`](hardware/).
+
+Then build the iPhone app (below) and set the module up from it.
+
 ## What's here
 
 | Path | What |
@@ -21,15 +29,21 @@ controller carries on as before.
 | [`docs/`](docs/) | The API, Home Assistant, the relay, alerts, and how the module kit works |
 | [`tools/`](tools/) | `lb.py` (a command-line client), a simulated fleet for testing, and the tap HAT's capture tools |
 
+Each folder has a README that introduces it.
+
 ## Building
 
-- **Firmware tests and the Linux build:** `cd firmware && make test`, or `make` for the Pi binary.
+- **Firmware tests:** `cd firmware && make test`. More in [`firmware/`](firmware/).
 - **ESP32 module:** in `firmware/platform/esp32`, with ESP-IDF 6.1, run `idf.py build`, then
   `idf.py -p /dev/cu.usbmodem* flash`. The same build runs on every module board, because it detects how the
   board delivers the controller's signal.
 - **iPhone app:** open `ios/Lawnbreak.xcodeproj` in Xcode, set your own signing team, and run.
 - **Boards:** in each `hardware/<board>/`, run `./build.sh`. It needs KiCad 9 and Freerouting, and regenerates
   the board, runs DRC and the board's own checks, and writes the Gerbers.
+
+## Contributing
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md). Please open an issue before a large pull request.
 
 ## Credits
 
