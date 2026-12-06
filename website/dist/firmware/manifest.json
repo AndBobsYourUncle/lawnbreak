@@ -1,6 +1,6 @@
 {
  "name": "Lawnbreak module",
- "version": "0.1.0+c915336",
+ "version": "0.1.0+2c089bf",
  "new_install_prompt_erase": true,
  "builds": [
   {
