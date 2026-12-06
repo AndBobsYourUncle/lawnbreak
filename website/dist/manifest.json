@@ -1,5 +1,5 @@
 {
- "built": "2026-12-05",
+ "built": "2026-12-06",
  "pages": [
   {
    "slug": "compatibility",
@@ -206,7 +206,7 @@
   {
    "file": "docs/images/app/welcome.png",
    "slug": "lawnbreak/site/app/welcome.png",
-   "sha": "e021009e880d7657"
+   "sha": "4a477e254bb679f9"
   },
   {
    "file": "docs/images/breadboard-wiring.png",
