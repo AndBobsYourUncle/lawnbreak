@@ -68,7 +68,8 @@ It runs on [Tessryx](https://tessryx.com), workspace `nicks-org`, where the site
 2. **Compare.** The sync reads `dist/manifest.json` at that commit. Every page, image and firmware file is listed
    with a fingerprint (a short hash of its contents). The sync compares these with the fingerprints from the last
    sync, kept in the record `lawnbreak/site/sync-state`, and copies only what changed.
-3. **Copy.**
+3. **Copy, files first.** Images and firmware go up before any page, so a page never goes live pointing at a
+   file that isn't there yet.
    - Pages go to records under `lawnbreak/site/pages/…`.
    - Images and firmware go to media under `lawnbreak/site/…`, straight from `raw.githubusercontent.com`.
    - Text files (`.json`) are uploaded as bytes, because Tessryx can't fetch GitHub's raw text files by URL.
