@@ -1,6 +1,6 @@
 # Compatibility
 
-Lawnbreak replaces the LNK2, so it can only work on controllers that take an LNK2. Rain Bird lists six. They share
+Lawnbreak replaces the LNK2, so it can only work on controllers that take an LNK2. Rain Bird lists seven. They share
 the same 5-pin accessory port, but not the same way of talking over it, so each one needs testing.
 
 ## The list
@@ -8,7 +8,8 @@ the same 5-pin accessory port, but not the same way of talking over it, so each 
 | Controller | Status | Model ID | Notes |
 |---|---|---|---|
 | **ESP-Me3** | ✅ **Works** | 9 | Tested on one controller (firmware 3.11.1): status, zones, programs, runs, rain delay, the clock |
-| ESP-TM2 | 🛠 Needs firmware work | 5, 10, 266, 20, 21 (reported) | Speaks only the slower 2400-bit Manchester link, with a different checksum and schedule format. The wiring is the same, so the breadboard build and kit should fit. [sjwright/rainbird-esphome](https://github.com/sjwright/rainbird-esphome) talks to it |
+| ESP-TM2 | 🛠 Needs firmware work | 5, 10, 266, 20 (reported) | Speaks only the slower 2400-bit Manchester link, with a different checksum and schedule format. The wiring is the same, so the breadboard build and kit should fit. [sjwright/rainbird-esphome](https://github.com/sjwright/rainbird-esphome) talks to it |
+| TRU series | 🛠 Likely as the TM2 | 21 (reported) | Rain Bird's current budget controller. Same housing and accessory slot as the TM2, and sjwright's project lists its model ID among the TM2's, so it probably speaks the same way |
 | ESP-Me (built after Nov 2016) | ❓ Untested | | Probably close to the Me3. Older units need Rain Bird's "WiFi Enabled" front panel |
 | ESP-RZXe | ❓ Untested | | |
 | ESP-LXME2 | ❓ Untested | | |
