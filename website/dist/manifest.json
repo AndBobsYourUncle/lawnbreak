@@ -49,7 +49,7 @@
   {
    "slug": "docs__history",
    "path": "/docs/history",
-   "sha": "8ab60f53d7b87b5a"
+   "sha": "d79b7191c10b5263"
   },
   {
    "slug": "docs__home-assistant",
@@ -84,7 +84,7 @@
   {
    "slug": "docs__remote-access",
    "path": "/docs/remote-access",
-   "sha": "68ea5a411d8186e2"
+   "sha": "240420db5c40917f"
   },
   {
    "slug": "docs__several-controllers",
@@ -99,7 +99,7 @@
   {
    "slug": "docs__the-module",
    "path": "/docs/the-module",
-   "sha": "3dedcf6998c9506a"
+   "sha": "dd7163d7318048a3"
   },
   {
    "slug": "docs__troubleshooting",

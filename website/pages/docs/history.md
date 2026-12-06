@@ -41,14 +41,14 @@ Days that weather skip skipped show **Skipped for the weather**, with the reason
 
 To see how much water you use, Lawnbreak needs to know each zone's flow rate: how much water the zone uses per minute.
 
-Until you've set any, the **Water** total shows a dash. Tap **Add flow rates to see water use** under the totals to open **Flow rates**.
+Until you've set any, the **Water** total shows a dash. Tap **Add flow rates to see water use** under the totals to open **Flow rates**. Once you have, the same link says **Flow rates →**, for changing them later.
 
 For each zone, tap **Set** and choose either:
 
 - **A preset**, if you know what kind of sprinklers the zone has: **Spray heads** (about 10 gallons a minute), **Rotors** (about 8), **Drip** (about 1.5) or **Bubblers** (about 4). These are typical figures for a whole zone of that kind.
 - **Exact**, if you've measured it.
 
-**Clear** removes a zone's flow rate.
+**Clear** removes a zone's flow rate. Zones you've hidden as not in use aren't listed.
 
 Amounts are in gallons or litres, depending on your iPhone's region settings.
 

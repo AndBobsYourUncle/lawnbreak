@@ -11,11 +11,13 @@ The module is the small board in your controller's accessory port. It talks to t
 
 Each version of the app carries the module firmware that goes with it. When your module is running something older, the app offers the update. You'll see a badge on the **Settings** tab.
 
-1. Go to **Settings** and find the **Module** section. It shows the module's current **Firmware**.
-2. Tap **Update to** and the new version number.
+1. Go to **Settings**. At the top, **Module update available** shows the firmware it's on now and the new version.
+2. Tap **Update the module**.
 3. Confirm with **Update**.
 
-The app shows **Sending the update…**, then **Restarting…**, then **Updated to** the new version. It takes about a minute.
+The app shows **Sending the update…**, then **Restarting…**, and the card turns into **Module updated**. It takes about a minute. The card goes away when you leave **Settings**. The module's current **Firmware** is always shown in the **Module** section further down.
+
+- **You can put the phone down.** The screen stays on while the update runs, and if you lock the phone or switch apps, the app still finishes sending it.
 
 - **Watering carries on.** The controller runs its own schedules while the module restarts.
 - **It's safe.** The module checks the file is Lawnbreak firmware for its chip before installing it. If the new firmware doesn't run cleanly for its first minute, the module goes back to the old one by itself.

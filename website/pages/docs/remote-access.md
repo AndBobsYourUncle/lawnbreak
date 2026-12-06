@@ -82,6 +82,8 @@ People who aren't owners see **Off. Its owner can turn it on.** until the owner 
 
 Go to **Settings** → **Remote access** and tap **Turn off remote access**. The module stops connecting to the relay. The relay itself stays on your Cloudflare account, doing nothing.
 
+To turn it back on, tap **Turn back on** in the same place. The module reconnects to the same relay, so there's no Cloudflare setup to repeat.
+
 ## Tailscale
 
 If you already use Tailscale, you may not need a relay at all. When your phone can reach your home network over your tailnet, add the controller by its address: go to **Settings** → **Add a controller** and type it under **By address**. The app then talks to the module directly, as it does at home.
