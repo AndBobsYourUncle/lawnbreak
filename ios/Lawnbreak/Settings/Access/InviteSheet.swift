@@ -47,7 +47,7 @@ struct InviteSheet: View {
                         Section {
                             Toggle("All zones", isOn: $allZones)
                             if !allZones, let zs = controller.status?.zones {
-                                ForEach(zs) { z in
+                                ForEach(zs.filter { !$0.isHidden }) { z in
                                     Button {
                                         if zones.contains(z.zone) { zones.remove(z.zone) } else { zones.insert(z.zone) }
                                     } label: {
