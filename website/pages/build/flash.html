@@ -1,9 +1,10 @@
 ---
 title: Install the firmware
 description: Put the Lawnbreak firmware on a XIAO ESP32S3 straight from your browser, over USB. No software to install.
+class: wide flashpage
 lede: Put Lawnbreak on your module straight from this page, over a USB cable. Nothing to install.
 ---
-<div class="flash">
+<div class="flash-hero">
   <div class="flash-box">
     <p class="flash-version">Lawnbreak module firmware <code>{{firmware_version}}</code></p>
     <esp-web-install-button manifest="{{firmware_manifest}}">
@@ -13,39 +14,51 @@ lede: Put Lawnbreak on your module straight from this page, over a USB cable. No
       <span slot="not-allowed" class="flash-note">This page needs a secure connection. Open it at
         <strong>https://lawnbreak.com/build/flash</strong>.</span>
     </esp-web-install-button>
+    <p class="flash-time">About a minute. The steps are below.</p>
+  </div>
+  <div class="flash-need">
+    <h2 id="need">What you need</h2>
+    <ul>
+      <li><strong>A computer with Chrome or Edge.</strong> Windows, Mac or Linux. Safari, Firefox and phones can't talk to USB devices.</li>
+      <li><strong>A USB-C cable that carries data.</strong> Some charging cables don't.</li>
+      <li><strong>Your XIAO ESP32S3.</strong> It can already be on the breadboard, but not plugged into the controller.</li>
+    </ul>
   </div>
   <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
 </div>
 
 <h2 id="steps">Step by step</h2>
-<ol>
-  <li><strong>Use Chrome or Edge on a computer.</strong> Safari and Firefox can't talk to USB devices, and phones
-    can't do this.</li>
-  <li><strong>Plug the XIAO ESP32S3 into your computer</strong> with a USB-C cable that carries data (some charging
-    cables don't). It can already be in the breadboard, but <strong>don't connect it to the controller at the same
-    time</strong>.</li>
-  <li>Press <strong>Connect and install</strong>. Your browser lists the serial ports it can see: pick the one that
-    appeared when you plugged the board in. It's usually called <em>USB JTAG/serial debug unit</em>, or on a Mac
-    something like <em>cu.usbmodem…</em>.</li>
-  <li>Choose <strong>Install Lawnbreak</strong>. On a brand-new board, say yes to <strong>erase</strong>. It takes
-    about a minute.</li>
-  <li>When it says it's done, unplug the board. Next: <a href="/docs/getting-started">set it up in the app</a>.</li>
+<ol class="steps">
+  <li><h3>Plug in the board</h3><p>Connect the XIAO to your computer with the USB-C cable. <strong>Don't connect it to
+    the controller at the same time.</strong></p></li>
+  <li><h3>Press Connect and install</h3><p>Your browser lists the serial ports it can see. Pick the one that appeared
+    when you plugged the board in: usually <em>USB JTAG/serial debug unit</em>, or on a Mac something like
+    <em>cu.usbmodem…</em></p></li>
+  <li><h3>Install Lawnbreak</h3><p>Choose <strong>Install Lawnbreak</strong>. On a brand-new board, say yes to
+    <strong>erase</strong>. It takes about a minute.</p></li>
+  <li><h3>Unplug, then set it up</h3><p>When it says it's done, unplug the board, then
+    <a href="/docs/getting-started">set it up in the app</a>.</p></li>
 </ol>
 
 <h2 id="trouble">If it doesn't connect</h2>
-<ul>
-  <li><strong>No port shows up:</strong> try another USB cable, then another USB port on your computer.</li>
-  <li><strong>It shows up but won't start installing:</strong> put the board in download mode. Unplug it, hold the
+<div class="faq">
+  <div class="q"><h3>No port shows up.</h3><p>Try another USB cable, then another USB port on your computer.</p></div>
+  <div class="q"><h3>It shows up but won't start installing.</h3><p>Put the board in download mode: unplug it, hold the
     small <strong>B</strong> (BOOT) button, plug it back in, then let go. Press <strong>Connect and install</strong>
-    again.</li>
-  <li><strong>After installing, nothing happens:</strong> press the <strong>R</strong> (reset) button once, or unplug
-    it and plug it back in.</li>
-</ul>
+    again.</p></div>
+  <div class="q"><h3>After installing, nothing happens.</h3><p>Press the <strong>R</strong> (reset) button once, or
+    unplug it and plug it back in.</p></div>
+</div>
 
-<h2 id="existing">Already set up?</h2>
-<p>You don't need this page again. The app updates the module over Wi-Fi from <strong>Settings → Module</strong>.
-  Re-installing here and choosing <strong>erase</strong> wipes the module: its Wi-Fi, who has access, history and
-  settings. The controller's schedules aren't touched.</p>
+<div class="next-band" id="existing">
+  <div>
+    <h2>Already set up?</h2>
+    <p>You don't need this page again. The app updates the module over Wi-Fi from <strong>Settings → Module</strong>.
+      Installing here and choosing <strong>erase</strong> wipes the module: its Wi-Fi, who has access, history and
+      settings. The controller's schedules aren't touched.</p>
+  </div>
+  <div class="actions"><a class="btn quiet" href="/docs/getting-started">Getting started</a></div>
+</div>
 
 <p class="small">For developers: the firmware is built from <a class="out" href="https://github.com/AndBobsYourUncle/lawnbreak/tree/main/firmware">firmware/</a>
   with ESP-IDF 6.1 (<code>idf.py build</code>, then <code>idf.py -p PORT flash</code>).</p>
