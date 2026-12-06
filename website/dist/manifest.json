@@ -14,7 +14,7 @@
   {
    "slug": "home",
    "path": "/",
-   "sha": "a2ee7c327a77b69c"
+   "sha": "cc4dbf52b77923af"
   },
   {
    "slug": "not-found",
@@ -150,6 +150,11 @@
    "slug": "css",
    "path": "/css/site-d990774e38.css",
    "sha": "01e1c945f5368b8a"
+  },
+  {
+   "slug": "sitemap",
+   "path": "/sitemap.xml",
+   "sha": "11347a79456a3dc2"
   }
  ],
  "images": [

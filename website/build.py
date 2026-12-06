@@ -257,7 +257,14 @@ def main():
     json.dump({"path": templates.CSS_PATH, "title": "Stylesheet", "description": "", "section": "", "layout": "css",
                "html": templates.CSS}, open(os.path.join(DIST, "pages", "css.json"), "w", encoding="utf-8"),
               ensure_ascii=False)
-    pages_out = [(s.replace("/", "__"), p["path"]) for s, p, _ in pages] + [("css", templates.CSS_PATH)]
+    # the sitemap travels the same way; lawnbreak/site-sitemap serves it at /sitemap.xml
+    urls = sorted(p["path"] for s, p, _ in pages if s != "not-found")
+    sitemap = ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+               + "".join(f"<url><loc>{templates.SITE}{u}</loc></url>\n" for u in urls) + "</urlset>\n")
+    json.dump({"path": "/sitemap.xml", "title": "Sitemap", "description": "", "section": "", "layout": "xml",
+               "html": sitemap}, open(os.path.join(DIST, "pages", "sitemap.json"), "w", encoding="utf-8"))
+    pages_out = ([(s.replace("/", "__"), p["path"]) for s, p, _ in pages]
+                 + [("css", templates.CSS_PATH), ("sitemap", "/sitemap.xml")])
     images = []
     for src in sorted(used_images):
         if os.path.exists(os.path.join(IMAGES, src)):

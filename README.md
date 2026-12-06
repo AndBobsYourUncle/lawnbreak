@@ -8,6 +8,9 @@ There's no Rain Bird account, no cloud in the middle, and nothing to subscribe t
 The controller still drives the valves and keeps its schedules and front panel. Unplug the module and the
 controller carries on as before.
 
+How it was built, from sniffing a real LNK2 to the App Store: [I Replaced My Sprinkler Controller's Cloud
+Dongle, With Claude](https://blog.nickpage.tech/post/2026-12-06-replaced-my-sprinkler-controllers-cloud-dongle-with-claude).
+
 <p align="center">
   <img src="docs/images/app/today-watering.png" width="230" alt="Today: Front lawn watering, with Stop and Next zone, rain delay, Keep the lawn dry, and the zones">
   <img src="docs/images/app/programs.png" width="230" alt="Programs: named programs with their start times, days and zones">

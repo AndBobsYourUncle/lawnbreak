@@ -1,5 +1,5 @@
 """lawnbreak.com's page template: header, menus, footer and the four layouts. Used by build.py."""
-import html, os, re
+import html, json, os, re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 T = os.path.join(HERE, "templates")
@@ -50,6 +50,21 @@ def footer():
             f'and LNK2 are trademarks of Rain Bird Corporation, used only to say what Lawnbreak works with.</p></div></footer>')
 
 
+# Structured data for search engines, on the home page only: the site, and the app it's about.
+HOME_LD = json.dumps([
+    {"@context": "https://schema.org", "@type": "WebSite", "name": "Lawnbreak", "url": SITE + "/"},
+    {"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Lawnbreak",
+     "description": "A local-first replacement for Rain Bird's LNK2 Wi-Fi module: control an ESP-Me3 sprinkler "
+                    "controller from iPhone, iPad, Mac, Apple Watch, a browser or Home Assistant, with no account, "
+                    "no cloud and no subscription.",
+     "applicationCategory": "UtilitiesApplication", "operatingSystem": "iOS, iPadOS, macOS, watchOS",
+     "url": SITE + "/", "isAccessibleForFree": True,
+     "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+     "author": {"@type": "Person", "name": "Nicholas Page", "url": "https://nickpage.tech"},
+     "sameAs": ["https://github.com/AndBobsYourUncle/lawnbreak"]},
+], separators=(",", ":")).replace("</", "<\\/")
+
+
 def head(page):
     title = "Lawnbreak · Your sprinklers, off the leash" if page["path"] == "/" else f'{page["title"]} · Lawnbreak'
     url = SITE + page["path"]
@@ -58,7 +73,8 @@ def head(page):
             f'<title>{esc(title)}</title><meta name="description" content="{d}"><link rel="canonical" href="{url}">'
             f'<meta property="og:url" content="{url}"><meta property="og:title" content="{esc(title)}">'
             f'<meta property="og:description" content="{d}"><meta name="twitter:title" content="{esc(title)}">'
-            f'<meta name="twitter:description" content="{d}">{HEAD}')
+            f'<meta name="twitter:description" content="{d}">{HEAD}'
+            + (f'<script type="application/ld+json">{HOME_LD}</script>' if page["path"] == "/" else ''))
 
 
 def page_head(page, crumbs=""):
