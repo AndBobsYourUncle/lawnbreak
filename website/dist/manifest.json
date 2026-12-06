@@ -9,12 +9,12 @@
   {
    "slug": "features",
    "path": "/features",
-   "sha": "356a690bbcb7608f"
+   "sha": "19c3a1c05fe14deb"
   },
   {
    "slug": "home",
    "path": "/",
-   "sha": "a2ee7c327a77b69c"
+   "sha": "7c157f166e604305"
   },
   {
    "slug": "not-found",
@@ -44,17 +44,17 @@
   {
    "slug": "docs__getting-started",
    "path": "/docs/getting-started",
-   "sha": "28fbe58a7bed07f2"
+   "sha": "ea77f8f9ffacf544"
   },
   {
    "slug": "docs__history",
    "path": "/docs/history",
-   "sha": "8ab60f53d7b87b5a"
+   "sha": "7779e6fe80bef666"
   },
   {
    "slug": "docs__home-assistant",
    "path": "/docs/home-assistant",
-   "sha": "1e7cffb6b0d13f75"
+   "sha": "c092351efc85c7ec"
   },
   {
    "slug": "docs__how-it-works",
@@ -74,12 +74,12 @@
   {
    "slug": "docs__lock-screen-and-watch",
    "path": "/docs/lock-screen-and-watch",
-   "sha": "cb14621d1fbfefef"
+   "sha": "175ca3de49212d4b"
   },
   {
    "slug": "docs__programs",
    "path": "/docs/programs",
-   "sha": "292799f67850c00f"
+   "sha": "3939de5235f40f4f"
   },
   {
    "slug": "docs__remote-access",
@@ -114,12 +114,12 @@
   {
    "slug": "docs__watering",
    "path": "/docs/watering",
-   "sha": "40ea6ac3eaebf463"
+   "sha": "252eee23e69a004b"
   },
   {
    "slug": "docs__weather",
    "path": "/docs/weather",
-   "sha": "b42c867bb16cdd2b"
+   "sha": "ac49e355b67be372"
   },
   {
    "slug": "docs__web-page",

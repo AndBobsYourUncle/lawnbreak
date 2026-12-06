@@ -75,7 +75,12 @@ def fix_images(body_html, name):
         if not os.path.exists(os.path.join(IMAGES, src)):
             warnings.append(f"{name}: missing image docs/images/{src}")
         used_images.add(src)
-        return f'{m.group(1)}{MEDIA}{src}"'
+        # the media host caches an image by its address for hours: a fingerprint in the address means a changed
+        # image gets a new one, and the pages showing it are re-copied with it
+        v = ""
+        if os.path.exists(os.path.join(IMAGES, src)):
+            v = "?v=" + hashlib.sha256(open(os.path.join(IMAGES, src), "rb").read()).hexdigest()[:8]
+        return f'{m.group(1)}{MEDIA}{src}{v}"'
     return re.sub(r'(<img[^>]*?src=")([^"]+)"', img, body_html)
 
 

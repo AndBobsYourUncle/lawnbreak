@@ -89,6 +89,8 @@ changes `dist/`.
 ### Things to know
 
 - **A change to `site.css` re-copies every page,** because every page links to the stylesheet by its new name.
+- **Image addresses carry a fingerprint** (`welcome.png?v=4a477e25`). The media host caches an image by its address
+  for hours, so a changed image needs a new address. Replacing a screenshot re-copies every page that shows it.
 - **Media file names can't contain underscores.** The build writes `ota_data_initial.bin` as `ota-data-initial.bin`.
 - **New firmware:** replace the files in `firmware/`, update `VERSION`, rebuild. Each version gets its own folder
   in media, so a page still cached elsewhere never mixes versions.
