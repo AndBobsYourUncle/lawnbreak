@@ -9,9 +9,9 @@ The controller still drives the valves and keeps its schedules and front panel. 
 controller carries on as before.
 
 <p align="center">
-  <img src="docs/images/iphone-1-today.png" width="230" alt="Today: a zone watering, with Stop and Next zone, rain delay, Keep the lawn dry, and the zones">
-  <img src="docs/images/iphone-2-programs.png" width="230" alt="Programs: named programs with their start times, days and zones">
-  <img src="docs/images/iphone-3-history.png" width="230" alt="History: every watering, and the water used">
+  <img src="docs/images/app/today-watering.png" width="230" alt="Today: Front lawn watering, with Stop and Next zone, rain delay, Keep the lawn dry, and the zones">
+  <img src="docs/images/app/programs.png" width="230" alt="Programs: named programs with their start times, days and zones">
+  <img src="docs/images/app/history.png" width="230" alt="History: every watering, and the water used">
 </p>
 <p align="center">
   <img src="docs/images/watch-1-watering.png" width="150" alt="Apple Watch: watering now">
