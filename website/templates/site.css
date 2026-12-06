@@ -213,7 +213,7 @@ p,li,td,th,blockquote{text-wrap:pretty}
 .features .prose img[src$="/relay.png"]{object-position:50% 25%}
 /* the wiring diagram is landscape: shown whole, wider */
 .features .prose img[src$="/breadboard-wiring.png"]{width:420px;height:auto;border:1px solid var(--line);border-radius:14px;-webkit-mask-image:none;mask-image:none;box-shadow:none}
-@media (max-width:900px){.features .prose>p:has(>img){float:none;margin:8px 0 28px}.features .prose>p:has(>img) img{width:min(100%,280px);height:auto;border-bottom:1px solid var(--line);border-radius:28px;-webkit-mask-image:none;mask-image:none}.features .prose img[src$="/breadboard-wiring.png"]{width:100%;border-radius:14px}}
+@media (max-width:900px){.features .prose>p:has(>img){float:none;margin:8px 0 28px}.features .prose>p:has(>img) img{display:block;margin:0 auto;width:min(100%,280px);height:auto;border-bottom:1px solid var(--line);border-radius:28px;-webkit-mask-image:none;mask-image:none}.features .prose img[src$="/breadboard-wiring.png"]{width:100%;border-radius:14px}}
 /* wide pages (Get Lawnbreak, Support, Compatibility): the page uses the full width; running text keeps a readable line */
 .wide .prose{max-width:none}
 .wide .prose>p,.wide .prose>ul,.wide .prose>ol,.wide .prose>blockquote,.wide .prose>h3{max-width:46rem}

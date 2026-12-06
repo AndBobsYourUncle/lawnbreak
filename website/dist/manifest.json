@@ -4,132 +4,132 @@
   {
    "slug": "compatibility",
    "path": "/compatibility",
-   "sha": "4832f787c39f0fdc"
+   "sha": "69fd2a207fe8ab7f"
   },
   {
    "slug": "features",
    "path": "/features",
-   "sha": "c77323a3ab7f35cc"
+   "sha": "356a690bbcb7608f"
   },
   {
    "slug": "home",
    "path": "/",
-   "sha": "f35bb6db243f93c3"
+   "sha": "a2ee7c327a77b69c"
   },
   {
    "slug": "not-found",
    "path": "/not-found",
-   "sha": "549262a7487fc7b1"
+   "sha": "7a3ff8a1186bc2f4"
   },
   {
    "slug": "privacy",
    "path": "/privacy",
-   "sha": "695ed791fd9da83a"
+   "sha": "591e2cf8660e7fcf"
   },
   {
    "slug": "support",
    "path": "/support",
-   "sha": "83861f6ae10e655d"
+   "sha": "37b7f20e6233890d"
   },
   {
    "slug": "docs__alerts",
    "path": "/docs/alerts",
-   "sha": "8d8ab043c5bcb5ec"
+   "sha": "10314ef0f81b3589"
   },
   {
    "slug": "docs__calendar",
    "path": "/docs/calendar",
-   "sha": "a141ff6295804d1a"
+   "sha": "c2ab16998fe8b411"
   },
   {
    "slug": "docs__getting-started",
    "path": "/docs/getting-started",
-   "sha": "15c3f234c400e1fc"
+   "sha": "28fbe58a7bed07f2"
   },
   {
    "slug": "docs__history",
    "path": "/docs/history",
-   "sha": "651d01bae4c5c44f"
+   "sha": "8ab60f53d7b87b5a"
   },
   {
    "slug": "docs__home-assistant",
    "path": "/docs/home-assistant",
-   "sha": "4b7d7041d09cfef6"
+   "sha": "1e7cffb6b0d13f75"
   },
   {
    "slug": "docs__how-it-works",
    "path": "/docs/how-it-works",
-   "sha": "913e2b85e6ae7829"
+   "sha": "bdaac387f0985fc6"
   },
   {
    "slug": "docs",
    "path": "/docs",
-   "sha": "cafabdcfe2541054"
+   "sha": "e1cce12cf9f52954"
   },
   {
    "slug": "docs__integrations",
    "path": "/docs/integrations",
-   "sha": "9619f6275704483b"
+   "sha": "90d2a160bb79c154"
   },
   {
    "slug": "docs__lock-screen-and-watch",
    "path": "/docs/lock-screen-and-watch",
-   "sha": "d7e8f7c94a9d0dc2"
+   "sha": "cb14621d1fbfefef"
   },
   {
    "slug": "docs__programs",
    "path": "/docs/programs",
-   "sha": "02b61f1ac5ff962f"
+   "sha": "292799f67850c00f"
   },
   {
    "slug": "docs__remote-access",
    "path": "/docs/remote-access",
-   "sha": "0f768c54c83ce581"
+   "sha": "68ea5a411d8186e2"
   },
   {
    "slug": "docs__several-controllers",
    "path": "/docs/several-controllers",
-   "sha": "4b1cf5371c10db27"
+   "sha": "0230564a4e6305a6"
   },
   {
    "slug": "docs__sharing",
    "path": "/docs/sharing",
-   "sha": "e6274141b980ac8f"
+   "sha": "8b44d0b678cd3421"
   },
   {
    "slug": "docs__the-module",
    "path": "/docs/the-module",
-   "sha": "884b8a79006bcfe4"
+   "sha": "3dedcf6998c9506a"
   },
   {
    "slug": "docs__troubleshooting",
    "path": "/docs/troubleshooting",
-   "sha": "c582e9747979a320"
+   "sha": "0372c122d2abb523"
   },
   {
    "slug": "docs__walk-test",
    "path": "/docs/walk-test",
-   "sha": "75a6f83323d2b69b"
+   "sha": "2d3a0509e91a4dd3"
   },
   {
    "slug": "docs__watering",
    "path": "/docs/watering",
-   "sha": "83f00e794c79efe3"
+   "sha": "40ea6ac3eaebf463"
   },
   {
    "slug": "docs__weather",
    "path": "/docs/weather",
-   "sha": "fa2d7d528adf6e6c"
+   "sha": "b42c867bb16cdd2b"
   },
   {
    "slug": "docs__web-page",
    "path": "/docs/web-page",
-   "sha": "770863878a207df5"
+   "sha": "71c2d9532cbff53e"
   },
   {
    "slug": "build__app",
    "path": "/build/app",
-   "sha": "400645ab43d4feb3"
+   "sha": "fde556e7344936ba"
   },
   {
    "slug": "build__breadboard",
@@ -139,17 +139,17 @@
   {
    "slug": "build__flash",
    "path": "/build/flash",
-   "sha": "449cfab357ebfdd6"
+   "sha": "4e06cf1d823da53d"
   },
   {
    "slug": "build",
    "path": "/build",
-   "sha": "256c4de71e40b7fe"
+   "sha": "657274eca3078e4d"
   },
   {
    "slug": "css",
-   "path": "/css/site-28dea29ff1.css",
-   "sha": "c4b029b3df0e185a"
+   "path": "/css/site-d990774e38.css",
+   "sha": "01e1c945f5368b8a"
   }
  ],
  "images": [
