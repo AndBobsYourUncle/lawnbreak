@@ -108,7 +108,7 @@ struct RelayHelp: View {
                     step("Run it with Docker", "On a NAS, a home server or a small cloud machine: docker run the Lawnbreak relay and put it behind HTTPS. Its address goes here.")
                 } header: { Text("Your own hardware") }
                 Section {
-                    step("No relay: Tailscale", "Install Tailscale on your phone and on the module, then add the controller by its Tailscale address in Fleet → Add. The app talks to it directly over your private network.")
+                    step("No relay: Tailscale", "If your home network is on your tailnet (say, through a Tailscale subnet router at home), add the controller by its number address, like 192.168.1.50: Settings → Add a controller → By address. The module itself can't run Tailscale.")
                 } header: { Text("Already use Tailscale?") }
                 Section {
                     step("Someone you trust", "Your landscaper or a friend may already run a relay. Theirs works just as well: it can't read anything either.")

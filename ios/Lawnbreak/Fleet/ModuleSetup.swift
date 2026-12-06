@@ -180,7 +180,7 @@ struct ModuleSetupView: View {
         if fleet.record(id) != nil {
             fleet.selectedID = id
             step = .done
-            message = "\(info?.name ?? "The module") is set up and added. Next, on Today: claim it as yours (turn the dial to OFF and back)."
+            message = "\(info?.name ?? "The module") is set up and added. Next, make it yours: Settings → Access → Claim this controller."
         } else {
             step = .done
             message = "It joined \(ssid), but this iPhone hasn't found it there yet. Make sure iPhone is on \(ssid): it'll show under \u{201C}Found on this network\u{201D}."

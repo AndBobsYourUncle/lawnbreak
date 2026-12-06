@@ -3,7 +3,7 @@ import UIKit
 import LawnbreakKit
 
 /// Settings → Calendar: the watering schedule as a calendar feed from the module, for Home Assistant's Remote
-/// Calendar, Apple Calendar or Google Calendar. Ahead: what the programs will water; before: what did, and skips.
+/// Calendar or Apple Calendar (not Google Calendar: Google fetches from its own servers, which can't reach a home network). Ahead: what the programs will water; before: what did, and skips.
 struct CalendarView: View {
     let controller: ControllerStore
     @State private var info: ModuleAPI.CalendarInfo?
@@ -48,8 +48,8 @@ struct CalendarView: View {
                         if let u = URL(string: keyURL.replacingOccurrences(of: "http://", with: "webcal://")) { UIApplication.shared.open(u) }
                     } label: { Label("Subscribe on this iPhone", systemImage: "calendar.badge.plus") }
                     copyRow("Link with its key", keyURL)
-                } header: { Text("Apple or Google Calendar") } footer: {
-                    FootText("The link carries the key, so treat it like a password. Calendars can only reach it on your home network.")
+                } header: { Text("Apple Calendar") } footer: {
+                    FootText("The link carries the key, so treat it like a password. It only works on your home network, so Google Calendar can't use it: Google fetches calendars from its own servers.")
                 }
                 Section {
                     copyRow("Calendar name", calendarName)

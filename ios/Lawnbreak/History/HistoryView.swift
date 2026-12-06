@@ -62,8 +62,8 @@ struct HistoryView: View {
             }
             .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
         } footer: {
-            if !hasFlow {
-                NavigationLink { FlowRatesView() } label: { Text("Add flow rates to see water use →").font(.lbCaption) }
+            NavigationLink { FlowRatesView() } label: {
+                Text(hasFlow ? "Flow rates →" : "Add flow rates to see water use →").font(.lbCaption)
             }
         }
     }
