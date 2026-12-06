@@ -1,12 +1,13 @@
 // What the core needs from the hardware. One implementation per platform:
 //   platform/linux/link_linux.cpp   Pi + tap HAT (GPIO12 bit-bang / UART5 TX, GPIO5 capture / UART3 RX)
 //   test/sim_link.hpp               a simulated ME3 for tests on any machine
-//   (later) platform/esp32          RMT + hardware UART
+//   platform/esp32/main/link_esp32  the module: polled GPIO for Manchester, then the hardware UART
 #pragma once
 #include <cstdint>
 #include <string>
 #include <vector>
 
+#include "manchester.hpp"
 #include "proto.hpp"
 
 namespace rb {
@@ -29,6 +30,11 @@ class Link {
 
   // Release the TX pin (module silent). Called on shutdown.
   virtual void release() = 0;
+
+  // Debugging (core/debug.cpp). The raw changes on the receive line during the last manchester_exchange(), and a
+  // way to record the line without sending. Platforms that can't leave them empty.
+  std::vector<Edge> last_edges;
+  virtual std::vector<Edge> listen(int ms) { sleep_ms(ms); return {}; }
 
   virtual uint64_t now_ms() = 0;
   virtual void sleep_ms(int ms) = 0;

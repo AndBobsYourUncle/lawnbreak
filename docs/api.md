@@ -150,3 +150,34 @@ curl -H 'Authorization: Bearer lbk_…' -X POST http://<controller>:8080/api/zon
 | POST | `/api/invites/redeem` | anyone holding the secret | `{"secret","key","name"}` → `{"you":grant,"info":…}` |
 
 The app's invite link is `lawnbreak://join?u=<module address>&id=<module id>&n=<name>&s=<secret>`.
+
+## Debugging the link
+
+For working out a controller Lawnbreak doesn't support yet ([`compatibility.md`](compatibility.md),
+[`onboarding-a-controller.md`](onboarding-a-controller.md)). Open while unclaimed; needs manager once claimed. Each
+step pauses the module's own session (`"state":"debug"` in `/api/status`) until two minutes after the last one, then
+it reconnects by itself.
+
+| Method | Path | Body | What |
+|---|---|---|---|
+| GET | `/api/debug` | | `{"paused_s","probe","backup","log"}`: seconds left in the pause, the newest probe report, whether a backup was taken, and the last 300 lines of what debugging sent and heard |
+| GET | `/api/debug/probe` | | The newest probe report. One runs by itself the first time a controller fails 10 connection attempts in a row |
+| POST | `/api/debug/probe` | | Run the read-only probe (about 6 s): listen, the handshake step by step, then `02`, `0B` and `03 00` on the slow link and on the fast link. The report: `verdict`, `model`, `idle`, `handshake`, `slow`, `switch`, `fast` |
+| POST | `/api/debug/listen` | `{"ms":2000}` | Record the receive line for up to 5000 ms without sending |
+| POST | `/api/debug/handshake` | | The module's own handshake. Ends on the fast link if it works (`{"ok","error","edges"}`) |
+| POST | `/api/debug/manchester` | `{"frames":"06 12345678, 02","listen_ms":150}` | One burst on the slow (2400-bit Manchester) link, frames separated by commas, then listen. `{"sent","replies","edges"}` |
+| POST | `/api/debug/uart` | `{"frame":"02","timeout_ms":300}` | One request on the fast (9600-baud) link. `{"sent","reply","crc_ok"}` |
+| GET | `/api/debug/backup` | | What was read from the controller before the first write: `{"taken_at","link","programs","reads"}` |
+| POST | `/api/debug/end` | | End the pause now |
+
+Frames are payloads in hex (spaces optional); the module adds the framing, escaping and checksum for each link.
+Replies come back the same way. `edges` is the raw receive line: `{"start_level","changes","us":[…]}`, the
+microseconds between changes, so a waveform can be redrawn.
+
+Two guards, whoever asks:
+- **Firmware-update messages are refused** (`0C` with object manager `0D`), with a 403. A half-finished update can't be
+  undone from the controller's panel.
+- **Before the first message that isn't a known read**, the module reads what it can and keeps it at
+  `/api/debug/backup`: on an ME3 its programs (the same shape as `GET /api/programs`), and on any controller the
+  replies to `02`, `0B`, `03 00`, `36`, `30 00`–`03` and the TM2's schedule pages (`20 00 00`, `10`–`13`, `60`–`63`,
+  `80`–`8A`). Every write also goes in the activity log.

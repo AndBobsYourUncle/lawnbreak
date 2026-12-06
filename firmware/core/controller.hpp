@@ -7,6 +7,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -63,6 +64,13 @@ struct Status {
 
 enum class CmdType { RunZone, Stop, RunProgram, Advance, RainDelay, WriteProgram, SetClock };
 
+// One step of debugging, run on the controller thread with the line to itself (core/debug.cpp).
+struct DebugOp {
+  enum Kind { Listen, Handshake, Manchester, Uart, Probe } kind = Listen;
+  std::vector<Bytes> frames;   // Manchester: sent as one burst. Uart: the first is sent
+  int ms = 0;                  // Listen: how long. Manchester: listen after. Uart: reply timeout
+};
+
 struct Command {
   CmdType type;
   int a = 0, b = 0;            // RunZone: zone, minutes. RunProgram: program (0 = A). RainDelay: days.
@@ -86,6 +94,13 @@ class Controller {
   uint64_t wait_change(uint64_t seen, int timeout_ms);
   // Ask for a fresh read of all programs (e.g. after an edit on the controller's front panel).
   void refresh_programs() { refresh_ = true; }
+  // Debugging and probing (core/debug.cpp, docs/compatibility.md). Runs `op` on the controller thread, which pauses its
+  // normal work and leaves the line alone for two minutes after the last op, then reconnects. Returns a JSON object.
+  std::string debug(const DebugOp& op, int timeout_ms, std::string& err);
+  std::string last_probe();               // the newest probe report (JSON), or ""
+  std::vector<std::string> debug_log();   // what debugging sent and heard, newest last
+  int debug_hold_s();                     // seconds left in the pause (0: running normally)
+  void debug_end();                       // end the pause now
   // Wake event streams after a module-side change (a rename) that isn't controller state.
   void touch() {
     std::lock_guard<std::mutex> g(mu_);
@@ -104,6 +119,17 @@ class Controller {
   void apply(const Bytes& reply);
   void changed();
   void set_state(const std::string& s, const std::string& err = "");
+  // debugging (core/debug.cpp)
+  struct DebugJob { DebugOp op; std::string out, err; bool done = false; };
+  int service_debug();   // on the controller thread: 0 nothing to do, 1 debugging (the session is gone)
+  std::string run_debug(const DebugOp& op, std::string& err);
+  std::string probe();
+  void dlog(const std::string& line);
+  std::deque<std::shared_ptr<DebugJob>> jobs_;
+  uint64_t hold_until_ = 0;
+  bool auto_probed_ = false;
+  std::string probe_report_;
+  std::deque<std::string> dlog_;
 
   Link& link_;
   std::mutex mu_;

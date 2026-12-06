@@ -5,34 +5,45 @@ They share the same 5-pin accessory port, but not the same way of talking over i
 
 **Does yours take an LNK2?** Rain Bird's rule: a compatible controller has the **Wi-Fi symbol on its front panel**.
 
-## The list
+## Where each one stands
+
+Support comes in stages. Each one is a box someone can tick, and most need nothing more than the
+[breadboard build](../hardware/breadboard/) and a few minutes at the controller.
+
+| Stage | What it means |
+|---|---|
+| **Probed** | Someone ran the probe on a real one and shared the report |
+| **Connects** | The module opens a session and keeps it |
+| **Runs** | Status, starting and stopping zones, rain delay |
+| **Programs** | Reading and changing the schedules |
+
+✅ confirmed on a real controller · 🧪 firmware written, needs someone to try it · 🔍 we have a good guess · — not yet
 
 ### Home controllers, sold now
 
-| Controller | Status | Model ID | Notes |
-|---|---|---|---|
-| **ESP-Me3** | ✅ **Works** | 9 | Tested on one controller (firmware 3.11.1): status, zones, programs, runs, rain delay, the clock |
-| ESP-TM2 | 🛠 Needs firmware work | 5, 10, 266, 20 (reported) | Speaks only the slower 2400-bit Manchester link, with a different checksum and schedule format. The wiring is the same, so the breadboard build and kit should fit. [sjwright/rainbird-esphome](https://github.com/sjwright/rainbird-esphome) talks to it |
-| TRU (TRU4I, TRU6I, TRU8O) | 🛠 Likely as the TM2 | 21 (reported) | Rain Bird's newest and cheapest. Same housing and accessory slot as the TM2, and sjwright's project lists its model ID among the TM2's, so it probably speaks the same way |
-| ESP-RZXe | ❓ Untested | | Sold outside the US only. Zone-based programming rather than programs |
+| Controller | Talks like | Probed | Connects | Runs | Programs | Notes |
+|---|---|---|---|---|---|---|
+| **ESP-Me3** | itself | — | ✅ | ✅ | ✅ | Model 9. Tested on one controller (firmware 3.11.1). The probe is new: nobody's run it on a real one yet |
+| ESP-TM2 | 🔍 TM2 | — | — | — | — | Model 5, 10, 266 or 20 (reported). The handshake is the Me3's, then it stays on the slow 2400-bit link, with its own schedule format. [sjwright/rainbird-esphome](https://github.com/sjwright/rainbird-esphome) talks to it. The breadboard build and kit should fit unchanged |
+| TRU (TRU4I, TRU6I, TRU8O) | 🔍 TM2 | — | — | — | — | Model 21 (reported). Rain Bird's newest and cheapest, in the TM2's housing. From $68: the cheapest way to own a test controller |
+| ESP-RZXe | ? | — | — | — | — | Sold outside the US only. Zone-based programming rather than programs |
 
 ### Home controllers, older
 
-| Controller | Status | Model ID | Notes |
-|---|---|---|---|
-| ESP-Me | ❓ Untested | | The Me3's predecessor. Only units built after Nov 2, 2016 take an LNK2; older ones need Rain Bird's "WiFi Enabled" front panel. Probably close to the Me3 |
-| ESP-2Wire | ❓ Untested | | A two-wire home controller, on Rain Bird's LNK2 list. No longer on its site |
+| Controller | Talks like | Probed | Connects | Runs | Programs | Notes |
+|---|---|---|---|---|---|---|
+| ESP-Me | 🔍 Me3? | — | — | — | — | The Me3's predecessor. Only units built after Nov 2, 2016 take an LNK2; older ones need Rain Bird's "WiFi Enabled" front panel |
+| ESP-2Wire | ? | — | — | — | — | A two-wire home controller on Rain Bird's LNK2 list, no longer on its site |
 
 ### Commercial controllers
 
-| Controller | Status | Model ID | Notes |
-|---|---|---|---|
-| ESP-LXME2, LXME2 Pro | ❓ Untested | | Modular, 12 to 48 stations. Rain Bird added LNK2 support later than for the home models |
-| ESP-LXIVM, LXIVM Pro | ❓ Untested | | Two-wire, up to 60 stations (Pro: more), with Smart Valve diagnostics |
+| Controller | Talks like | Probed | Connects | Runs | Programs | Notes |
+|---|---|---|---|---|---|---|
+| ESP-LXME2, LXME2 Pro | ? | — | — | — | — | Modular, 12 to 48 stations. Model 12 (pyrainbird) |
+| ESP-LXIVM, LXIVM Pro | ? | — | — | — | — | Two-wire, up to 60 stations, with Smart Valve diagnostics. Models 13 and 14 (pyrainbird) |
 
-The commercial controllers are expensive and have far more stations, flow sensing and features than the app shows
-today. If you run one, a read-only report (below) is still very welcome: it tells us whether the link is the Me3's,
-the TM2's or something new.
+The commercial controllers have far more stations, flow sensing and features than the app shows today. A probe
+report from one is still very welcome: it tells us whether the link is the Me3's, the TM2's or something new.
 
 ### Not compatible
 
@@ -42,42 +53,41 @@ the TM2's or something new.
 | ARC, RC2 | Wi-Fi built in, with no accessory port |
 | ST8-2.0, ESP-BAT-BT | Wi-Fi and Bluetooth timers, with no accessory port |
 
-**Tested yours?** Please [report it](https://github.com/AndBobsYourUncle/lawnbreak/issues/new?template=controller-report.yml),
-whatever happened. "It didn't connect" is useful too.
+## How to help
 
-## Test your controller
+Pick whichever fits. Each one moves a controller along the table.
 
-This first test only **reads**. A module that hasn't been set up in the app never changes anything on the controller:
-it does the LNK2's handshake, then asks the controller what it is and reads its zones and programs. Your controller
-keeps watering on its own schedule throughout.
+1. **Run the probe** (10 minutes, no code). Build the [breadboard build](../hardware/breadboard/), plug it in where
+   the LNK2 goes, open the module's page, press **Run the probe**, and paste the report into a
+   [controller report](https://github.com/AndBobsYourUncle/lawnbreak/issues/new?template=controller-report.yml).
+   It only asks questions. Even "nothing heard" is useful.
+2. **Map your controller** (an afternoon, with or without an AI agent). Follow
+   [`onboarding-a-controller.md`](onboarding-a-controller.md): the module's debug API lets you, or a Claude on your
+   laptop, ask the controller anything over Wi-Fi and write down what it says.
+3. **Write the support** (code). The same doc ends with where the code goes, and the simulator has a TM2-like mode
+   to build against. Open an issue first so we can compare notes.
+
+## Run the probe
 
 **You need** the [breadboard build](../hardware/breadboard/), flashed with the standard firmware. Use the breadboard
-build, not the kit: it never touches the controller's 24 V AC, and it's isolated, so a laptop can power it at the
-controller. Don't set it up in the app yet.
+build, not the kit: it never touches the controller's 24 V AC.
 
 1. **Not during a watering.** Unplug the LNK2 from the controller's accessory port and keep it safe.
-2. Plug in the breadboard build's 3-wire plug (see the guide, step 6). Power the XIAO from a USB charger or a laptop.
-3. **Watch it**, either way:
-   - **Phone or laptop on Wi-Fi:** join the module's own network, `Lawnbreak-` and four characters, and open
-     **http://192.168.4.1/api/status**.
-   - **Laptop on USB:** open a serial monitor on the XIAO's port (`idf.py monitor`, or any terminal at 115200).
-     Each step of the handshake and every command is logged.
-4. Give it **two minutes**, then note:
-   - `state` and `error` from `/api/status` (or the last `state:` lines from the serial log)
-   - `model`, `protocol` and `firmware`, if they're filled in
-   - whether **http://192.168.4.1/api/programs** lists your programs
-5. Unplug the module and put the LNK2 back.
+2. Plug in the breadboard build's 3-wire plug (the guide's step 6) and power the XIAO from a USB charger.
+3. On your phone or laptop, join the module's own Wi-Fi, `Lawnbreak-` and four characters. Its page opens by itself
+   (or go to **http://192.168.4.1**).
+4. If the module can't reach the controller, the page says so and offers **Run the probe**. (Otherwise it's in
+   Settings → About → **Probe the controller**.) It takes about ten seconds. If you wait a few minutes first, the
+   module runs one by itself and shows it when you open the page.
+5. Press **Copy the report** and paste it into a
+   [controller report](https://github.com/AndBobsYourUncle/lawnbreak/issues/new?template=controller-report.yml).
+6. Unplug the module and put the LNK2 back.
 
-**If it connected** (`"connected": true`), there's a second, optional step: set it up in the app, then start one zone
-for one minute from the phone and check it stops by itself. This step **writes** to the controller: setup syncs
-the controller's clock to your phone's time zone. Only do it if step 1 looked right.
-
-**If it didn't connect**, your report still tells us where it stopped. The handshake's `error` says which step
-failed. With a serial log, include the lines from `state: handshake` onwards.
+The probe sends only what an LNK2 sends when it starts, plus three questions: model, firmware and zones. It never
+changes anything on the controller, and the report holds nothing personal.
 
 ## Going further
 
-A controller that doesn't connect needs its link worked out. The [tap HAT](../hardware/tap-hat/) sits between the
-controller and a working LNK2 and records both directions, and [`tools/tap/`](../tools/tap/) has the capture tools.
-That's how the Me3 was done: see [`research/`](../research/). If you want to take on a model, open an issue first so
-we can compare notes.
+A controller whose handshake or signalling is new needs an LNK2 watched while it talks, which needs a listener that
+doesn't load the line: the [tap HAT](../hardware/tap-hat/) and [`tools/tap/`](../tools/tap/). That's how the Me3 was
+done: see [`research/`](../research/). [`onboarding-a-controller.md`](onboarding-a-controller.md), step 4, has more.

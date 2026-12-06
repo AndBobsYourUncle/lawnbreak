@@ -21,6 +21,7 @@ class Esp32Link : public Link {
   std::vector<Bytes> manchester_exchange(const std::vector<Bytes>& payloads, int listen_ms) override;
   void uart_mode() override;
   bool uart_request(const Bytes& payload, int timeout_ms, Bytes& reply, bool& ok) override;
+  std::vector<Edge> listen(int ms) override;
   void release() override;
   uint64_t now_ms() override;
   void sleep_ms(int ms) override;

@@ -102,6 +102,7 @@ std::vector<Bytes> Esp32Link::manchester_exchange(const std::vector<Bytes>& payl
   uint64_t end = tx_end + uint64_t(listen_ms) * 1000ull;
   while (mono_us() < end) poll();
   std::vector<Bytes> r = manchester_decode(edges, double(mono_us() - t0));
+  last_edges = edges;
   if (verbose) {
     std::string s = "manchester: sent";
     for (const Bytes& p : payloads) s += " [" + hex(p) + "]";
@@ -110,6 +111,22 @@ std::vector<Bytes> Esp32Link::manchester_exchange(const std::vector<Bytes>& payl
     log(s + " (" + std::to_string(edges.size()) + " edges)");
   }
   return r;
+}
+
+std::vector<Edge> Esp32Link::listen(int ms) {
+  std::vector<Edge> edges;
+  edges.reserve(4096);
+  uint64_t t0 = mono_us(), end = t0 + uint64_t(ms) * 1000ull;
+  int prev = gpio_get_level(kRx);
+  edges.push_back({0, prev});
+  while (mono_us() < end && edges.size() < 20000) {
+    int lv = gpio_get_level(kRx);
+    if (lv != prev) {
+      prev = lv;
+      edges.push_back({double(mono_us() - t0), lv});
+    }
+  }
+  return edges;
 }
 
 bool Esp32Link::uart_request(const Bytes& payload, int timeout_ms, Bytes& reply, bool& ok) {

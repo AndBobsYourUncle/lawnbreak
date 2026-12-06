@@ -85,12 +85,12 @@ void Controller::rest(int ms) {
   set_state("resting", "no answer after " + std::to_string(fail_streak_) + " tries; line quiet for " +
                            std::to_string(ms / 1000) + " s, as if unplugged");
   link_.log("controller: no answer after " + std::to_string(fail_streak_) + " tries, resting the line");
-  for (int waited = 0; waited < ms; waited += 1000) {
+  for (int waited = 0; waited < ms; waited += 100) {
     {
       std::lock_guard<std::mutex> g(mu_);
-      if (stop_) return;
+      if (stop_ || !jobs_.empty()) return;   // stopping, or someone wants to debug the line
     }
-    link_.sleep_ms(1000);
+    link_.sleep_ms(100);
   }
 }
 
@@ -419,6 +419,10 @@ void Controller::run() {
       std::lock_guard<std::mutex> g(mu_);
       if (stop_) break;
     }
+    if (service_debug()) {   // debugging has the line; reconnect from scratch afterwards
+      connected = false;
+      continue;
+    }
     if (!connected) {
       // A controller that still has a session open (e.g. after a quick restart of this program)
       // ignores Manchester, so try UART when the handshake gets no answer.
@@ -439,10 +443,22 @@ void Controller::run() {
       // After a run of unanswered attempts, stop knocking and go quiet for a while: the
       // controller's accessory port once stayed deaf until it had been left alone (2026-11-25).
       if (++fail_streak_ % kFailsBeforeRest == 0) {
+        // The first time, find out what we can about this controller before going quiet (docs/compatibility.md).
+        if (!auto_probed_) {
+          auto_probed_ = true;
+          std::string err;
+          run_debug({DebugOp::Probe, {}, 0}, err);
+        }
         rest(kRestMs);
         continue;
       }
-      link_.sleep_ms(3000);
+      for (int w = 0; w < 3000; w += 100) {   // between attempts; a debugging request cuts it short
+        {
+          std::lock_guard<std::mutex> g(mu_);
+          if (stop_ || !jobs_.empty()) break;
+        }
+        link_.sleep_ms(100);
+      }
       continue;
     }
     uint64_t t0 = link_.now_ms();

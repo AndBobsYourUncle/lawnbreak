@@ -1647,7 +1647,8 @@ Need need_for(const std::string& m, const std::vector<std::string>& p) {
   if (r == "weather" && p.size() == 3 && p[2] == "check") return n;   // a dry run: changes nothing
   if (r == "dry" && p.size() == 3 && p[2] == "preview") return n;      // changes nothing either
   if (r == "alerts") return n;   // anyone with access signs their own phone up (or off) for alerts
-  if (r == "calendar") { n.perm = Perm::Manage; return n; }   // resetting the calendar's key
+  if (r == "calendar") { n.perm = Perm::Manage; return n; }
+  if (r == "debug") { n.perm = Perm::Manage; return n; }   // talking to the controller directly (core/api_debug.cpp)   // resetting the calendar's key
   if (r == "web" && p.size() == 3 && (p[2] == "login" || p[2] == "logout" || p[2] == "setup" || p[2] == "reset" || p[2] == "unclaim")) { n.open = true; return n; }
   if (r == "web") { n.perm = Perm::Owner; return n; }   // setting or removing the web password from the app
   if (r == "zones" || r == "programs" || r == "order" || r == "weather" || r == "rules" || r == "clock" || r == "dry") { n.perm = Perm::Manage; n.zone = -1; return n; }
@@ -1753,6 +1754,7 @@ Response Api::handle(const std::string& method, const std::string& path, const s
   if (p.size() >= 2 && p[1] == "alerts") return alerts_route(method, p, body, signed_in ? who.id() : "");
   if (p.size() >= 2 && p[1] == "update") return update_route(method, p, body, signed_in ? who.name : "On its own network");
   if (p.size() >= 2 && p[1] == "wifi") return wifi_route(method, p, body, signed_in ? who.name : "On its own network");
+  if (p.size() >= 2 && p[1] == "debug") return debug_route(method, p, body, signed_in ? who.name : "On this network");
 
   std::string what = describe(method, p, body);
   // A run from here: note it before asking the controller, because the zone can start (and the history watcher

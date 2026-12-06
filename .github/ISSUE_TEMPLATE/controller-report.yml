@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks! Follow the read-only test in [docs/compatibility.md](../blob/main/docs/compatibility.md#test-your-controller) first. Please leave out your Wi-Fi details and anything else personal.
+        Thanks! Run the probe first: [docs/compatibility.md](../blob/main/docs/compatibility.md#run-the-probe). It only asks the controller questions. Please leave out your Wi-Fi details and anything else personal.
   - type: input
     id: controller
     attributes:
@@ -14,26 +14,26 @@ body:
       description: As printed on the controller, e.g. ESP-TM2, ESP-Me3, ESP-RZXe
     validations:
       required: true
+  - type: textarea
+    id: probe
+    attributes:
+      label: Probe report
+      description: Press "Copy the report" on the module's page and paste it here.
+      render: json
+    validations:
+      required: true
   - type: dropdown
     id: result
     attributes:
-      label: What happened
+      label: Did the module connect?
       options:
-        - Connected, and a zone run worked (step 2)
-        - Connected (step 1 only)
-        - Didn't connect
-    validations:
-      required: true
-  - type: textarea
-    id: status
-    attributes:
-      label: /api/status
-      description: Paste what http://192.168.4.1/api/status showed after two minutes.
-      render: json
+        - "Yes, and the app or page worked"
+        - "No"
+        - "I only ran the probe"
   - type: textarea
     id: log
     attributes:
-      label: Serial log
+      label: Serial log (optional)
       description: If you had a laptop on USB, the lines from "state: handshake" onwards.
       render: text
   - type: input

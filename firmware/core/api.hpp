@@ -239,6 +239,10 @@ class Api {
  private:
   Response dry_route(const std::string& method, const std::vector<std::string>& p, const std::string& body);
   Response wifi_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const std::string& who);
+  Response debug_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const std::string& who);
+  std::string debug_backup(bool uart);   // core/api_debug.cpp
+  std::mutex debug_mu_;
+  std::string debug_backup_;
   WifiHooks wifi_;
   std::function<bool()> captive_;
   Updater updater_;

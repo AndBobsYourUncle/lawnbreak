@@ -152,6 +152,8 @@ button.small{padding:5px 12px;font-size:14px}
 
     <div id="v-today" class="view">
       <div class="note sun" id="wifiNote" hidden></div>
+      <div class="note sun" id="probeNote" hidden><div style="flex:1"><b>Can't reach the controller.</b> If it isn't an ESP-Me3, Lawnbreak may not speak its language yet. The probe asks it a few read-only questions and writes a report: sharing it helps add support.
+        <div class="bar" style="margin-top:10px"><button class="quiet small probe-run">Run the probe</button></div><div class="probe-out" hidden></div></div></div>
       <section class="card hero" id="hero">
         <p class="eyebrow" id="heroEyebrow">Now</p>
         <div class="row">
@@ -464,6 +466,7 @@ function render(s) {
   $("dot").className = "dot" + (s.connected ? (s.dial === "off" ? " warn" : " ok") : "");
   $("conn").textContent = s.connected ? "Live" + (s.dial === "off" ? " · the dial is on OFF" : "") + " · controller clock " + s.time.slice(0, 5) : (s.error ? "Can't reach the controller" : "Reaching the controller…");
   $("conn").title = s.connected ? "" : (s.error || "");
+  $("probeNote").hidden = s.connected || !s.error;
   const c = s.current, nx = !c && nextRun();
   $("hero").classList.toggle("run", !!c);
   // Keep dry (set in the app): an event keeping the whole lawn dry right now
@@ -513,7 +516,7 @@ function render(s) {
       : qi > 0 ? "Queued · waters after " + (c ? c.name : "the current zone")
       : z.note ? "⚠ " + z.note : z.name === "Zone " + z.zone ? "Tap for details" : "Zone " + z.zone;
   }
-  for (const b of $("v-today").querySelectorAll("button")) if (b.id !== "stop") b.disabled = !s.connected || b.dataset.held === "1";
+  for (const b of $("v-today").querySelectorAll("button:not(.probe-run):not(.probe-copy)")) if (b.id !== "stop") b.disabled = !s.connected || b.dataset.held === "1";
 }
 function renderRunChips() {
   const box = $("progs"); box.innerHTML = "";
@@ -988,8 +991,37 @@ async function loadSettings() {
   try { inf = await (await fetch("/api/info")).json(); } catch (e) {}
   sec("s-about", S ? `<p class="eyebrow">About</p><div class="sub">Rain Bird model ${S.model} · firmware ${esc(S.firmware)} · protocol ${esc(S.protocol)}<br>Module ${esc(S.id)}${inf.version ? " · Lawnbreak " + esc(inf.version) : ""} · API ${S.api}</div>
     ${inf.updates && (!claimed || may("owner")) ? `<div class="bar" style="margin-top:10px"><button class="quiet" id="fwPick">Update the module…</button><input type="file" id="fwFile" accept=".bin" hidden></div><div id="fwMsg" class="sub"></div>` : ""}
+    ${!claimed || may("manager") ? `<div class="bar" style="margin-top:10px"><button class="quiet probe-run">Probe the controller…</button></div><div class="probe-out" hidden></div>` : ""}
     <p class="sub" style="margin-top:10px">Includes micro-ecc (© 2014 Kenneth MacKay, BSD 2-Clause) and, on the Raspberry Pi, OpenSSL (Apache 2.0). Thanks to adidooo, whose public work on the ESP-Me3's link made this possible.</p>` : "");
 }
+// The controller probe (docs/compatibility.md): read-only questions, and a report to share. It pauses the module's
+// own session for two minutes. One also runs by itself when a controller never answers; that one shows on load.
+function showProbe(r) {
+  const txt = JSON.stringify(r);
+  for (const el of document.querySelectorAll(".probe-out")) {
+    el.hidden = false;
+    el.innerHTML = `<p style="margin-top:10px"><b>${esc(r.verdict)}</b></p>
+      <textarea readonly rows="3" style="width:100%;font:12px var(--mono, monospace)" onclick="this.select()">${esc(txt)}</textarea>
+      <div class="bar"><button class="quiet small probe-copy">Copy the report</button></div>
+      <p class="sub">Paste it into a <a href="https://github.com/AndBobsYourUncle/lawnbreak/issues/new?template=controller-report.yml" target="_blank" rel="noopener">controller report</a> on GitHub. It holds nothing personal: just what the controller said.</p>`;
+  }
+}
+document.addEventListener("click", async e => {
+  const run = e.target.closest(".probe-run"), copy = e.target.closest(".probe-copy");
+  if (copy) {
+    const ta = copy.closest(".probe-out").querySelector("textarea");
+    ta.select();
+    try { await navigator.clipboard.writeText(ta.value); toast("Copied"); } catch (err) { document.execCommand("copy") ? toast("Copied") : toast("Select it and copy", true); }
+    return;
+  }
+  if (!run || run.disabled) return;
+  const was = run.textContent;
+  run.disabled = true; run.textContent = "Probing… about 10 seconds";
+  try { showProbe(await api("POST", "/api/debug/probe")); toast("Done. The module reconnects by itself in two minutes"); }
+  catch (err) { toast(err.message, true); }
+  finally { run.disabled = false; run.textContent = was; }
+});
+async function loadProbe() { try { const r = await fetch("/api/debug/probe", authed({})); if (r.ok) showProbe(await r.json()); } catch (e) {} }
 // Updates over Wi-Fi (ESP32 modules): the owner picks lawnbreak.bin; the module checks it, restarts into it, and goes
 // back to the old firmware by itself if the new one doesn't run cleanly for a minute.
 document.addEventListener("change", e => {
@@ -1064,6 +1096,7 @@ async function live() {
   show("open");
   $("logoutWrap").hidden = !token;
   try { render(await api("GET", "/api/status")); } catch (e) {}
+  loadProbe();
   await loadPrograms();
   try { R = await api("GET", "/api/rules"); } catch (e) {}
   await loadWifi();

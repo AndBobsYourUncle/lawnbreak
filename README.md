@@ -11,7 +11,9 @@ controller carries on as before.
 
 **Works on the Rain Bird ESP-Me3.** The other controllers that take an LNK2 (ESP-TM2, TRU, ESP-RZXe, ESP-Me,
 ESP-2Wire, and the commercial ESP-LXME2 and ESP-LXIVM) are untested or need firmware work. See [`docs/compatibility.md`](docs/compatibility.md) for the list,
-and for a read-only test you can run on your own controller and report back.
+and for the probe: a read-only test, one button on the module's page, whose report helps add support
+for your controller. With an AI agent on your laptop you can go further: see
+[`docs/onboarding-a-controller.md`](docs/onboarding-a-controller.md).
 
 ## Build one
 

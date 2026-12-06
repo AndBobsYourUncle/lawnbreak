@@ -16,6 +16,8 @@ class SimLink : public Link {
  public:
   // test knobs
   std::atomic<bool> controller_uart{false};   // controller's link layer
+  // A TM2-like controller (research/05): the same handshake, then it stays on Manchester and answers questions there.
+  std::atomic<bool> tm2{false};
   std::atomic<bool> unplugged{false};         // no answers at all
   // A stuck accessory port: ignores everything until the module has left the line quiet for
   // `stuck_quiet_ms` (the 2026-11-25 outage hypothesis). Cleared by such a quiet spell.
@@ -68,6 +70,14 @@ class SimLink : public Link {
         out.push_back({0x84, 0x04, 0x01});
       } else if (p == Bytes{0x0D}) {
         out.push_back({0x8D, 0x04, 0x04});
+      } else if (tm2 && open_ && p == Bytes{0x02}) {
+        out.push_back({0x82, 0x00, 0x05, 0x01, 0x00});
+      } else if (tm2 && open_ && p == Bytes{0x0B}) {
+        out.push_back({0x8B, 0x02, 0x05, 0x00, 0x00});
+      } else if (tm2 && open_ && p == Bytes{0x03, 0x00}) {
+        out.push_back({0x83, 0x00, 0x3F, 0x00, 0x00, 0x00});
+      } else if (tm2 && p == Bytes{0x0E, 0x02}) {
+        out.push_back({0x00, 0x0E, 0x01});   // not supported: it has no fast link
       } else if (p == Bytes{0x0E, 0x02} && open_ && !controller_uart) {   // sent twice; count once
         controller_uart = true;
         handshakes++;

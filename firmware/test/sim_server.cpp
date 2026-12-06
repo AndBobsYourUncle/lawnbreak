@@ -16,6 +16,8 @@ extern const char* kWebPage;
 int main(int argc, char** argv) {
   static rb::SimLink sim;
   sim.realtime = true;   // the app and people use this one: real minutes, not test minutes
+  // LB_SIM_TM2=1: a TM2-like controller (the handshake works, then it stays on the slow link), to try the probe
+  if (getenv("LB_SIM_TM2")) sim.tm2 = true;
   static rb::Controller ctl(sim);
   std::thread([] { ctl.run(); }).detach();
   int port = argc > 1 ? atoi(argv[1]) : 8099;

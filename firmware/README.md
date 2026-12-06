@@ -6,7 +6,7 @@ core runs on three platforms.
 
 | Folder | What |
 |---|---|
-| [`core/`](core/) | The controller protocol (both link layers, Manchester and UART), the session and polling (`Controller`), the API, access keys, schedules, history, weather skip, alerts. No OS calls |
+| [`core/`](core/) | The controller protocol (both link layers, Manchester and UART), the session and polling (`Controller`), the API, access keys, schedules, history, weather skip, alerts, and the probe and debug API (`debug.cpp`, `api_debug.cpp`). No OS calls |
 | [`net/`](net/) | A small HTTP server with Server-Sent Events, the relay client, MQTT for Home Assistant, HTTPS fetches, and TLS behind one interface |
 | [`web/`](web/) | The page the module serves, embedded at build time |
 | [`platform/esp32/`](platform/esp32/) | **The module:** a XIAO ESP32S3 on the breadboard build or the module kit. ESP-IDF 6.1. [Its README](platform/esp32/README.md) covers building, flashing and how it boots |

@@ -1254,6 +1254,65 @@ int main() {
     c3.stop();
     t3.join();
     CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::seconds(2), "stop() ends a resting session promptly");
+    CHECK(c3.last_probe().find("Nothing heard") != std::string::npos, "unplugged: the automatic probe says nothing was heard");
+  }
+
+  // ---- debugging and the probe (core/debug.cpp, core/api_debug.cpp)
+  {
+    // A TM2-like controller: the handshake works but the fast link never answers, so the module can't connect.
+    // After its run of failed attempts it probes once by itself, and the report says what it is.
+    SimLink st;
+    st.tm2 = true;
+    Controller ct(st);
+    std::thread tt([&] { ct.run(); });
+    CHECK(wait_for([&] { return !ct.last_probe().empty(); }, 20000), "TM2-like: an automatic probe after the failed attempts");
+    std::string pr = ct.last_probe();
+    CHECK(pr.find("Talks like the ESP-TM2") != std::string::npos && pr.find("\"model\":5") != std::string::npos,
+          "TM2-like: the probe says so, with its model");
+    CHECK(pr.find("\"accepted\":true") != std::string::npos && pr.find("\"ask\":\"02\",\"replies\":[\"82 00 05 01 00\"]") != std::string::npos,
+          "TM2-like: the report shows the handshake and the slow-link answer");
+    CHECK(!ct.status().connected, "TM2-like: still not connected (that needs TM2 support)");
+    ct.stop();
+    tt.join();
+  }
+  {
+    SimLink sd;
+    Controller cd(sd);
+    std::thread td([&] { cd.run(); });
+    CHECK(wait_for([&] { return cd.status().connected; }), "debug: connected first");
+    Api a(cd, [] { return std::string(); }, [](const std::string&) {}, "<html>", "lb-debug");
+    Response r = a.handle("POST", "/api/debug/probe", "");
+    CHECK(r.status == 200 && r.body.find("session still open") != std::string::npos && r.body.find("\"model\":9") != std::string::npos,
+          "probe on a connected ME3: its session is still open, so it answers on the fast link straight away");
+    sd.drop_session();
+    r = a.handle("POST", "/api/debug/probe", "");
+    CHECK(r.status == 200 && r.body.find("Talks like the ESP-Me3: handshake") != std::string::npos && r.body.find("\"model\":9") != std::string::npos,
+          "probe on a fresh ME3: handshake, then the fast link, model 9");
+    CHECK(cd.status().state == "debug" && !cd.status().connected, "debugging pauses the normal session");
+    CHECK(a.handle("GET", "/api/debug", "").body.find("\"paused_s\":1") != std::string::npos, "the pause is reported");
+    CHECK(a.handle("GET", "/api/debug/probe", "").body == r.body, "the report is kept");
+    sd.drop_session();
+    r = a.handle("POST", "/api/debug/handshake", "");
+    CHECK(r.status == 200 && r.body.find("\"ok\":true") != std::string::npos, "raw: the module's handshake");
+    r = a.handle("POST", "/api/debug/uart", "{\"frame\":\"02\"}");
+    CHECK(r.status == 200 && r.body.find("\"reply\":\"82 00 09 02 0C\"") != std::string::npos, "raw: a question on the fast link");
+    CHECK(a.handle("GET", "/api/debug/backup", "").status == 404, "no backup while only reading");
+    r = a.handle("POST", "/api/debug/uart", "{\"frame\":\"0C 20 00 01 00 0D 05 00 00 00 00 0C\"}");
+    CHECK(r.status == 403 && r.body.find("firmware-update") != std::string::npos, "firmware-update messages are refused");
+    CHECK(a.handle("POST", "/api/debug/uart", "{\"frame\":\"0G\"}").status == 400, "bad hex is refused");
+    r = a.handle("POST", "/api/debug/uart", "{\"frame\":\"11 0C 00 00\"}");   // set the clock to noon: a write
+    CHECK(r.status == 200 && r.body.find("\"reply\":\"01 11\"") != std::string::npos, "raw: a write reaches the controller");
+    r = a.handle("GET", "/api/debug/backup", "");
+    CHECK(r.status == 200 && r.body.find("\"link\":\"uart\"") != std::string::npos && r.body.find("\"ask\":\"02\"") != std::string::npos,
+          "before the first write, a backup was read on the same link");
+    CHECK(a.handle("GET", "/api/activity", "").body.find("Sent 11 0C 00 00 to the controller while debugging") != std::string::npos,
+          "writes go in the activity log");
+    r = a.handle("POST", "/api/debug/manchester", "{\"frames\":\"04 04, 0D\"}");
+    CHECK(r.status == 200 && r.body.find("\"sent\":[\"04 04\",\"0D\"]") != std::string::npos, "raw: a burst on the slow link");
+    CHECK(a.handle("POST", "/api/debug/end", "").status == 200, "end the pause");
+    CHECK(wait_for([&] { return cd.status().connected; }, 20000), "after the pause the module reconnects by itself");
+    cd.stop();
+    td.join();
   }
 
   // ---- access: keys, not accounts

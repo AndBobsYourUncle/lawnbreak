@@ -4,8 +4,9 @@ Thanks for looking. Bug reports, build reports and questions are welcome as issu
 
 ## Testing on your controller
 
-The most useful contribution needs no code: try Lawnbreak on your own controller and
-[report what happened](docs/compatibility.md#test-your-controller). The first test only reads from the controller.
+The most useful contribution needs no code: run the probe on your own controller and
+[share the report](docs/compatibility.md#how-to-help). It only asks the controller questions. To go further, by hand
+or with an AI agent, see [`docs/onboarding-a-controller.md`](docs/onboarding-a-controller.md).
 
 ## Before a pull request
 
