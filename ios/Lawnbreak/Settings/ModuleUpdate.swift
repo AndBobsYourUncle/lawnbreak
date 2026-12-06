@@ -107,7 +107,10 @@ struct ModuleUpdateSection: View {
         working = true
         result = nil
         Task {
-            defer { working = false }
+            // a locked phone pauses the app mid-send and the module throws the half-sent image away
+            // (seen 2026-12-06), so the screen stays on until the update is done
+            awake(true)
+            defer { working = false; awake(false) }
             step = "Sending the update…"
             do { _ = try await api.update(image: image) }
             catch is URLError {
@@ -131,6 +134,12 @@ struct ModuleUpdateSection: View {
                 ? (false, "The module is back, still on \(before ?? "its old firmware"): the update didn't take.")
                 : (false, "The module hasn't come back yet. Give it a minute, then check here again.")
         }
+    }
+
+    private func awake(_ on: Bool) {
+        #if os(iOS)
+        UIApplication.shared.isIdleTimerDisabled = on
+        #endif
     }
 }
 
