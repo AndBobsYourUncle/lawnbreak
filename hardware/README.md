@@ -15,6 +15,7 @@ Start with the **breadboard**: it needs no soldering, every part is on Amazon, a
 controller's 24 V AC. The **module kit** is the same circuit, soldered, and powered by the controller. The **tap HAT**
 is for protocol work, not for running your controller day to day.
 
+Tested on the ESP-Me3; other controllers are in [`docs/compatibility.md`](../docs/compatibility.md).
 All three run the same firmware ([`firmware/`](../firmware/)).
 
 ## The one rule

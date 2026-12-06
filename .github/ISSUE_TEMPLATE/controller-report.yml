@@ -1,0 +1,48 @@
+name: Controller report
+description: You tried Lawnbreak on your controller. Tell us how it went, whatever happened.
+title: "Controller report: "
+labels: ["compatibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks! Follow the read-only test in [docs/compatibility.md](../blob/main/docs/compatibility.md#test-your-controller) first. Please leave out your Wi-Fi details and anything else personal.
+  - type: input
+    id: controller
+    attributes:
+      label: Controller model
+      description: As printed on the controller, e.g. ESP-TM2, ESP-Me3, ESP-RZXe
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: What happened
+      options:
+        - Connected, and a zone run worked (step 2)
+        - Connected (step 1 only)
+        - Didn't connect
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: /api/status
+      description: Paste what http://192.168.4.1/api/status showed after two minutes.
+      render: json
+  - type: textarea
+    id: log
+    attributes:
+      label: Serial log
+      description: If you had a laptop on USB, the lines from "state: handshake" onwards.
+      render: text
+  - type: input
+    id: build
+    attributes:
+      label: Your build
+      description: Breadboard or kit, and the module firmware version if you know it
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Programs listed? Anything odd on the controller's display?

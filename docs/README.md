@@ -2,6 +2,7 @@
 
 | Doc | What |
 |---|---|
+| [`compatibility.md`](compatibility.md) | Which controllers work, and how to test and report yours |
 | [`api.md`](api.md) | The module's HTTP API: status, zones, programs, history, access keys and invites |
 | [`home-assistant.md`](home-assistant.md) | Connecting a module to Home Assistant over MQTT |
 | [`relay.md`](relay.md) | Remote access: the relay's protocol and its end-to-end encryption. Run one with [`relay/`](../relay/) |

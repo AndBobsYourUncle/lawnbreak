@@ -2,6 +2,11 @@
 
 Thanks for looking. Bug reports, build reports and questions are welcome as issues.
 
+## Testing on your controller
+
+The most useful contribution needs no code: try Lawnbreak on your own controller and
+[report what happened](docs/compatibility.md#test-your-controller). The first test only reads from the controller.
+
 ## Before a pull request
 
 Outside contributions can only be merged with an agreement that lets them be included under this project's licences
