@@ -76,8 +76,6 @@ lede: Lawnbreak does what Rain Bird's LNK2 does, then keeps going. Here's all of
 
 ## Sharing, properly {#sharing}
 
-![Settings: the controller's name, watering rules, and the module's features, People and invites among them](app/settings.png)
-
 - **Invite people with a link**, as an owner, manager, operator or viewer. [Sharing](/docs/sharing)
 - **Limit someone to some zones**, like a gardener who only needs the front beds, and **set how long their access
   lasts**.

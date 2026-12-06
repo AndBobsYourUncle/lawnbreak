@@ -4,132 +4,132 @@
   {
    "slug": "compatibility",
    "path": "/compatibility",
-   "sha": "da03f1169377c0ee"
+   "sha": "1fc3d8715799394e"
   },
   {
    "slug": "features",
    "path": "/features",
-   "sha": "61d054499a39dc87"
+   "sha": "f94aa5a96dde9ec1"
   },
   {
    "slug": "home",
    "path": "/",
-   "sha": "595aa130950a422e"
+   "sha": "e87968762be4893e"
   },
   {
    "slug": "not-found",
    "path": "/not-found",
-   "sha": "7aed7b28e1d1cd02"
+   "sha": "22f15450c8f397a5"
   },
   {
    "slug": "privacy",
    "path": "/privacy",
-   "sha": "dbf4187c6ed487dd"
+   "sha": "1f2fd5cc2497822b"
   },
   {
    "slug": "support",
    "path": "/support",
-   "sha": "98736eb0c8f43d79"
+   "sha": "ddb129c439534d4e"
   },
   {
    "slug": "docs__alerts",
    "path": "/docs/alerts",
-   "sha": "9cebf9d3257e2674"
+   "sha": "f89dc48fe432f270"
   },
   {
    "slug": "docs__calendar",
    "path": "/docs/calendar",
-   "sha": "9a733c8eed2c75a4"
+   "sha": "7990b8abe4ec0b17"
   },
   {
    "slug": "docs__getting-started",
    "path": "/docs/getting-started",
-   "sha": "dc0bb345f11b7e1a"
+   "sha": "beec626bec63d659"
   },
   {
    "slug": "docs__history",
    "path": "/docs/history",
-   "sha": "44827d3475cae71f"
+   "sha": "82f4f3ea10299d2f"
   },
   {
    "slug": "docs__home-assistant",
    "path": "/docs/home-assistant",
-   "sha": "5d967aba5d67bb2e"
+   "sha": "694b1adcaa055611"
   },
   {
    "slug": "docs__how-it-works",
    "path": "/docs/how-it-works",
-   "sha": "a8c8cda27d8918dd"
+   "sha": "377abbf52ffd13e2"
   },
   {
    "slug": "docs",
    "path": "/docs",
-   "sha": "92d506acec40f5cc"
+   "sha": "61a16e7de31b078f"
   },
   {
    "slug": "docs__integrations",
    "path": "/docs/integrations",
-   "sha": "b96b803c45b8af8f"
+   "sha": "57f20be1410040f6"
   },
   {
    "slug": "docs__lock-screen-and-watch",
    "path": "/docs/lock-screen-and-watch",
-   "sha": "ebc1afd3274bf5f1"
+   "sha": "ae106fe91c1f2857"
   },
   {
    "slug": "docs__programs",
    "path": "/docs/programs",
-   "sha": "662924e6aacf209e"
+   "sha": "cea3f159376f55b7"
   },
   {
    "slug": "docs__remote-access",
    "path": "/docs/remote-access",
-   "sha": "9b98669dd0032914"
+   "sha": "f09400024e035d95"
   },
   {
    "slug": "docs__several-controllers",
    "path": "/docs/several-controllers",
-   "sha": "76dc0a9dac77c47a"
+   "sha": "478dc420fb7c6422"
   },
   {
    "slug": "docs__sharing",
    "path": "/docs/sharing",
-   "sha": "4dab9c24c284a965"
+   "sha": "1aa65d3d839a1f9e"
   },
   {
    "slug": "docs__the-module",
    "path": "/docs/the-module",
-   "sha": "28bc4db60ead3f6a"
+   "sha": "5524abb932afb7a7"
   },
   {
    "slug": "docs__troubleshooting",
    "path": "/docs/troubleshooting",
-   "sha": "199b3deb64e494eb"
+   "sha": "bc7637ca472279e3"
   },
   {
    "slug": "docs__walk-test",
    "path": "/docs/walk-test",
-   "sha": "7442c9dec99ff143"
+   "sha": "9bfbaca3527b7de6"
   },
   {
    "slug": "docs__watering",
    "path": "/docs/watering",
-   "sha": "b7e4732d160677f1"
+   "sha": "a91ea9869fda068f"
   },
   {
    "slug": "docs__weather",
    "path": "/docs/weather",
-   "sha": "b2f708b199505932"
+   "sha": "5aebf405eb387619"
   },
   {
    "slug": "docs__web-page",
    "path": "/docs/web-page",
-   "sha": "fb1e9bbb7f500768"
+   "sha": "ea6f0a0d23be4853"
   },
   {
    "slug": "build__app",
    "path": "/build/app",
-   "sha": "124d1cdbfc206e5e"
+   "sha": "535a2891208aef5a"
   },
   {
    "slug": "build__breadboard",
@@ -139,17 +139,17 @@
   {
    "slug": "build__flash",
    "path": "/build/flash",
-   "sha": "59b96a8508f18a6b"
+   "sha": "244c91736bb92ddb"
   },
   {
    "slug": "build",
    "path": "/build",
-   "sha": "eb534a3a8a09cd13"
+   "sha": "5bc0b4a9cbc1fa17"
   },
   {
    "slug": "css",
-   "path": "/css/site-5e85594ee9.css",
-   "sha": "78458222a1fe2ace"
+   "path": "/css/site-6342aef183.css",
+   "sha": "060734012406abac"
   }
  ],
  "images": [
@@ -182,11 +182,6 @@
    "file": "docs/images/app/programs.png",
    "slug": "lawnbreak/site/app/programs.png",
    "sha": "49b5c02e57cf5a1a"
-  },
-  {
-   "file": "docs/images/app/settings.png",
-   "slug": "lawnbreak/site/app/settings.png",
-   "sha": "ad0190b2e120a9a9"
   },
   {
    "file": "docs/images/app/today-watering.png",

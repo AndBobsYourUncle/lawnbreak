@@ -206,5 +206,5 @@ p,li,td,th,blockquote{text-wrap:pretty}
 .features .prose h2{clear:both}
 .features .prose h2+ul{max-width:46rem}
 .features .prose>p:has(>img){float:right;margin:4px 0 40px 56px}
-.features .prose>p:has(>img) img{margin:0;width:280px}
-@media (max-width:900px){.features .prose>p:has(>img){float:none;margin:8px 0 28px}.features .prose>p:has(>img) img{width:min(100%,280px)}}
+.features .prose>p:has(>img) img{margin:0;width:280px;height:380px;object-fit:cover;object-position:top;border-bottom:0;border-radius:28px 28px 0 0;-webkit-mask-image:linear-gradient(#000 62%,transparent);mask-image:linear-gradient(#000 62%,transparent)}
+@media (max-width:900px){.features .prose>p:has(>img){float:none;margin:8px 0 28px}.features .prose>p:has(>img) img{width:min(100%,280px);height:auto;border-bottom:1px solid var(--line);border-radius:28px;-webkit-mask-image:none;mask-image:none}}
