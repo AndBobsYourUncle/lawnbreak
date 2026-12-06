@@ -108,18 +108,22 @@ struct ModuleUpdateSection: View {
         result = nil
         Task {
             // a locked phone pauses the app mid-send and the module throws the half-sent image away
-            // (seen 2026-12-06), so the screen stays on until the update is done
+            // (seen 2026-12-06): the screen stays on until the update is done, and if the phone is locked
+            // or the app left anyway, iOS is asked for the time to finish sending (the waiting after can pause)
             awake(true)
             defer { working = false; awake(false) }
             step = "Sending the update…"
+            let time = BackgroundTime("Module update")
             do { _ = try await api.update(image: image) }
             catch is URLError {
                 // the reply can be lost as the module restarts (seen 2026-12-04: it updated, the app said "timed out"):
                 // whether it took is told by the version it comes back with, below
             } catch {
+                time.end()
                 result = (false, error.localizedDescription)
                 return
             }
+            time.end()
             // it restarts; a new build that doesn't make it through its first minute rolls back on the next start
             step = "Restarting…"
             for _ in 0..<40 {
@@ -158,4 +162,23 @@ private struct UpdateActions: ViewModifier {
             }
             .task(id: controller.id) { await controller.refreshInfo() }
     }
+}
+
+/// Time iOS grants to finish work after the app leaves the screen (typically around 30 seconds), ended as soon
+/// as the work is done, or when iOS says the time is up.
+@MainActor private final class BackgroundTime {
+    #if os(iOS)
+    private var id = UIBackgroundTaskIdentifier.invalid
+    init(_ name: String) {
+        id = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in self?.end() }
+    }
+    func end() {
+        guard id != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(id)
+        id = .invalid
+    }
+    #else
+    init(_ name: String) {}
+    func end() {}
+    #endif
 }
