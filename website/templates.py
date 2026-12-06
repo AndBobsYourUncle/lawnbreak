@@ -117,15 +117,28 @@ def document(page):
             f'<a class="skip" href="#main">Skip to content</a>{header(page["section"])}{main}{footer()}</body></html>')
 
 
-RAW_BAR = ('<style>#lbbar{position:sticky;top:0;z-index:1000;background:#07120c;border-bottom:1px solid #23402f;'
-           'font-family:"Instrument Sans",ui-sans-serif,system-ui,sans-serif}#lbbar .in{max-width:72rem;margin:0 auto;'
-           'display:flex;align-items:center;gap:16px;height:56px;padding:0 20px}#lbbar a{color:#cfe9da;text-decoration:none;'
-           'font-weight:600;font-size:15px}#lbbar a.b{display:inline-flex;align-items:center;gap:8px;color:#eaf3ec;'
-           'font:800 19px/1 "Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;letter-spacing:-.02em;margin-right:auto}'
-           '#lbbar svg{width:30px;height:30px;overflow:visible}#lbbar a.c{background:#4cc38a;color:#04140b;padding:9px 14px;'
-           'border-radius:999px}h1,h2,h3,h4{text-wrap:balance}p,li,td{text-wrap:pretty}@media print{#lbbar{display:none}}@media (max-width:560px){#lbbar a.h{display:none}}</style>'
-           '<div id="lbbar"><div class="in"><a class="b" href="/">@@MARK@@Lawnbreak</a><a class="h" href="/docs">Docs</a>'
-           '<a class="h" href="/build/flash">Install the firmware</a><a class="c" href="/build">Get Lawnbreak</a></div></div>')
+RAW_BAR = ('<style>'   # the site's header, its styles scoped to #lbbar so the guide's CSS and the site's can't clash
+    '#lbbar{position:sticky;top:0;z-index:1000;font-family:"Instrument Sans",ui-sans-serif,system-ui,sans-serif;line-height:1.6}'
+    '#lbbar .top{background:rgb(7 18 12 / .9);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid #1a3123}'
+    '#lbbar .wrap{width:100%;max-width:72rem;margin:0 auto;padding:0 20px;box-sizing:border-box;display:flex;align-items:center;gap:20px;height:64px}'
+    '#lbbar a{border:0}'
+    '#lbbar .brand{display:inline-flex;align-items:center;gap:9px;color:#eaf3ec;text-decoration:none;font:800 21px/1 "Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;letter-spacing:-.02em;margin-right:auto}'
+    '#lbbar .brand svg{width:34px;height:34px;overflow:visible}'
+    '#lbbar .nav{display:flex;align-items:center;gap:4px}'
+    '#lbbar .nav a{color:#9fb8a9;text-decoration:none;font:600 15px/1 "Instrument Sans",ui-sans-serif,system-ui,sans-serif;padding:9px 12px;border-radius:999px}'
+    '#lbbar .nav a:hover,#lbbar .nav a.on{color:#eaf3ec;background:#15291e}'
+    '#lbbar .nav a.cta{margin-left:8px;background:#4cc38a;color:#04140b}#lbbar .nav a.cta:hover{background:#5fd39a}'
+    '#lbbar .menu{display:none}'
+    '@media (max-width:760px){#lbbar .nav{display:none}#lbbar .menu{display:block;position:relative}'
+    '#lbbar .menu summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;font:600 15px/1 "Instrument Sans",ui-sans-serif,system-ui,sans-serif;color:#eaf3ec;padding:10px 14px;border:1px solid #23402f;border-radius:999px}'
+    '#lbbar .menu summary::-webkit-details-marker{display:none}#lbbar .menu summary svg{width:18px;height:18px}'
+    '#lbbar .menu[open] .sheet{display:flex}'
+    '#lbbar .sheet{display:none;position:absolute;right:0;top:calc(100% + 10px);min-width:230px;flex-direction:column;padding:8px;background:#0e1d15;border:1px solid #23402f;border-radius:14px;box-shadow:0 18px 48px #000a}'
+    '#lbbar .sheet a{color:#eaf3ec;text-decoration:none;font:600 16px/1 "Instrument Sans",ui-sans-serif,system-ui,sans-serif;padding:13px 12px;border-radius:10px}'
+    '#lbbar .sheet a.on,#lbbar .sheet a:hover{background:#15291e}'
+    '#lbbar .sheet a.cta{background:#4cc38a;color:#04140b;text-align:center;margin-top:6px}}'
+    'body{margin:0}h1,h2,h3,h4{text-wrap:balance}p,li,td{text-wrap:pretty}@media print{#lbbar{display:none}}</style>'
+    '<div id="lbbar">@@HEADER@@</div>')
 
 
 RAW_FOOT_CSS = ('<style>#lbfoot{margin-top:64px;font-family:"Instrument Sans",ui-sans-serif,system-ui,sans-serif;line-height:1.6}'
@@ -146,7 +159,7 @@ RAW_FOOT_CSS = ('<style>#lbfoot{margin-top:64px;font-family:"Instrument Sans",ui
 def raw(page):
     doc = page["body"]
     mark = MARK.replace("var(--sprout)", "#4cc38a").replace("var(--mist)", "#eaf3ec")
-    bar = RAW_BAR.replace("@@MARK@@", mark)
+    bar = RAW_BAR.replace("@@HEADER@@", header(page["section"]).replace(MARK, mark))
     fonts = "".join(re.findall(r'<link rel="(?:preconnect|stylesheet)" href="https://fonts\.[^>]*>', HEAD))   # the bar and footer's fonts
     extra = (f'<link rel="canonical" href="{SITE}{page["path"]}"><meta name="description" content="{esc(page["description"])}">'
              + fonts)
