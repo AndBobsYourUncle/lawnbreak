@@ -96,10 +96,14 @@ private struct ControllerSettings: View {
     @State private var groups = ""
     @State private var error: String?
     @State private var confirmRemove = false
+    @State private var updateOnTop = false   // an update was waiting: its section sits at the top
     private enum Field { case name, site, groups }
     @FocusState private var field: Field?
 
     var body: some View {
+        if updateOnTop && controller.id != Demo.id && controller.takesUpdates {
+            ModuleUpdateSection(controller: controller, prominent: true)
+        }
         Section {   // no Save button here: Done, or tapping away, saves the field
             TextField("Name", text: $name).focused($field, equals: .name).submitLabel(.done)
             TextField("Site, e.g. Smith residence", text: $site).focused($field, equals: .site).submitLabel(.done)
@@ -116,6 +120,8 @@ private struct ControllerSettings: View {
         }
         .onChange(of: controller.name) { old, new in if name.isEmpty || name == old { name = new } }
         .onChange(of: field) { old, _ in if let old { commit(old) } }   // Done or tapping away both end up here
+        // once an update is waiting it stays on top until this screen goes, so "Updated to …" shows where it was tapped
+        .onChange(of: controller.updateOffered, initial: true) { _, offered in if offered { updateOnTop = true } }
         let demo = controller.id == Demo.id
         Section {
             if !demo { NavigationLink { WeatherView(controller: controller) } label: { Label("Weather skip", systemImage: "cloud.sun.rain") } }
@@ -139,7 +145,7 @@ private struct ControllerSettings: View {
             AlertsSection(controller: controller)
             AccessSection(controller: controller)
             RemoteAccessSection(controller: controller)
-            if controller.takesUpdates { ModuleUpdateSection(controller: controller) }
+            if controller.takesUpdates && !updateOnTop { ModuleUpdateSection(controller: controller) }
         }
         Section("Connection") {
             LabeledContent("Status") {

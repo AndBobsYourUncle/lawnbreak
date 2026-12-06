@@ -33,12 +33,51 @@ enum ModuleFirmware {
 /// Settings → this controller → Module: its firmware, and the update this app carries.
 struct ModuleUpdateSection: View {
     let controller: ControllerStore
+    /// At the top of Settings while an update is waiting: it explains the badge on the Settings tab.
+    var prominent = false
     @State private var working = false
     @State private var step = ""
     @State private var result: (ok: Bool, text: String)?
     @State private var confirm = false
 
     var body: some View {
+        if prominent { callout } else { plain }
+    }
+
+    /// The update as a call to action: what it is, how long, and one big button.
+    private var callout: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Module update available", systemImage: "arrow.down.circle.fill")
+                    .font(.headline).foregroundStyle(Theme.sproutText)
+                Text("This version of the app brings new firmware for \(controller.name)'s module: \(controller.moduleVersion ?? "…") → \(ModuleFirmware.version ?? "").")
+                    .font(.callout)
+                Text("It takes about a minute. The module restarts; the controller keeps watering on its own schedules meanwhile.")
+                    .font(.lbCaption).foregroundStyle(.secondary)
+                if let r = result {
+                    Label(r.text, systemImage: r.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .font(.lbCaption).foregroundStyle(r.ok ? Theme.sproutText : Theme.sun)
+                }
+                if controller.updateOffered || working {
+                    Button { confirm = true } label: {
+                        HStack(spacing: 8) {
+                            if working { ProgressView().controlSize(.small) }
+                            Text(working ? step : "Update the module").fontWeight(.semibold)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout).controlSize(.large)
+                    .disabled(working)
+                    .padding(.top, 4)
+                }
+            }
+            .padding(.vertical, 6)
+        }
+        .listRowBackground(Theme.sproutText.opacity(0.12))
+        .modifier(UpdateActions(confirm: $confirm, controller: controller, update: update))
+    }
+
+    private var plain: some View {
         Section {
             LabeledContent("Firmware", value: controller.moduleVersion ?? "…")
             if controller.updateOffered || working {
@@ -59,12 +98,7 @@ struct ModuleUpdateSection: View {
                 FootText("An update for the module comes with this version of the app. It takes about a minute: the module restarts, and the controller keeps watering meanwhile.")
             }
         }
-        .confirmationDialog("Update the module?", isPresented: $confirm, titleVisibility: .visible) {
-            Button("Update") { update() }
-        } message: {
-            Text("It restarts on the new firmware, about a minute. Watering carries on: the controller runs its own schedules.")
-        }
-        .task(id: controller.id) { await controller.refreshInfo() }
+        .modifier(UpdateActions(confirm: $confirm, controller: controller, update: update))
     }
 
     private func update() {
@@ -97,5 +131,22 @@ struct ModuleUpdateSection: View {
                 ? (false, "The module is back, still on \(before ?? "its old firmware"): the update didn't take.")
                 : (false, "The module hasn't come back yet. Give it a minute, then check here again.")
         }
+    }
+}
+
+/// The confirmation and the version check both forms of the update section share.
+private struct UpdateActions: ViewModifier {
+    @Binding var confirm: Bool
+    let controller: ControllerStore
+    let update: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog("Update the module?", isPresented: $confirm, titleVisibility: .visible) {
+                Button("Update") { update() }
+            } message: {
+                Text("It restarts on the new firmware, about a minute. Watering carries on: the controller runs its own schedules.")
+            }
+            .task(id: controller.id) { await controller.refreshInfo() }
     }
 }
