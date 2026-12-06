@@ -112,7 +112,7 @@ def document(page):
     elif layout == "docs":
         main = docs_layout(page)
     else:
-        main = f'<main id="main" class="wrap">{page_head(page, crumbs_for(page))}<div class="prose">{page["body"]}</div></main>'
+        main = f'<main id="main" class="wrap {page.get("class", "")}">{page_head(page, crumbs_for(page))}<div class="prose">{page["body"]}</div></main>'
     return (f'<!DOCTYPE html><html lang="en"><head>{head(page)}<link rel="stylesheet" href="{CSS_PATH}"></head><body>'
             f'<a class="skip" href="#main">Skip to content</a>{header(page["section"])}{main}{footer()}</body></html>')
 

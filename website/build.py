@@ -203,7 +203,8 @@ def main():
                     warnings.append(f"{rel}: contains {word}")
             page = {"path": path_for(slug), "title": meta.get("title", ""), "description": meta.get("description", ""),
                     "section": section, "layout": layout, "lede": meta.get("lede", ""), "body": body,
-                    "toc": toc if layout == "docs" else [], "updated": meta.get("updated", "")}
+                    "toc": toc if layout == "docs" else [], "updated": meta.get("updated", ""),
+                    "class": meta.get("class", "")}
             pages.append((slug, page, meta))
             if section == "docs" and slug != "docs":
                 docs.append({"path": page["path"], "title": page["title"], "description": page["description"],

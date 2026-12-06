@@ -1,10 +1,13 @@
 ---
 title: Features
 description: Everything Lawnbreak does: watering from your phone, watch and Lock Screen, smarter schedules, weather skips, history and water use, sharing, remote access, Home Assistant and an open API.
+class: features
 lede: Lawnbreak does what Rain Bird's LNK2 does, then keeps going. Here's all of it.
 ---
 
 ## Local first {#local}
+
+![The first screen: Looking for your Lawnbreak module, with a Try the demo button](app/welcome.png)
 
 - **No account, no cloud.** The app finds the module on your Wi-Fi and talks to it directly. Your history and
   settings live on the module, and your schedules in the controller, not on anyone's server.
@@ -45,6 +48,8 @@ lede: Lawnbreak does what Rain Bird's LNK2 does, then keeps going. Here's all of
 
 ## Weather and the unexpected {#weather}
 
+![The Weather screen: the skip switch, where you are, and the rain, freeze and wind rules](app/weather.png)
+
 - **Weather skips**, decided by the module itself before the day's first watering: after rain, before forecast rain, in a freeze or
   in high wind. Forecasts come from Open-Meteo, with no key or account. It works with every phone switched off.
   [Weather](/docs/weather)
@@ -71,6 +76,8 @@ lede: Lawnbreak does what Rain Bird's LNK2 does, then keeps going. Here's all of
 
 ## Sharing, properly {#sharing}
 
+![Settings: the controller's name, watering rules, and the module's features, People and invites among them](app/settings.png)
+
 - **Invite people with a link**, as an owner, manager, operator or viewer. [Sharing](/docs/sharing)
 - **Limit someone to some zones**, like a gardener who only needs the front beds, and **set how long their access
   lasts**.
@@ -85,6 +92,8 @@ lede: Lawnbreak does what Rain Bird's LNK2 does, then keeps going. Here's all of
   nothing at home is opened to the internet. [Remote access](/docs/remote-access)
 
 ## Open to everything else {#open}
+
+![The Home Assistant screen in the app: the MQTT broker's address, port, TLS and login](app/home-assistant.png)
 
 - **Home Assistant, automatically.** Over MQTT with discovery, the controller appears by itself: a valve for each
   zone, program buttons, rain delay, what's watering, the next watering, events for automations, and water use in
