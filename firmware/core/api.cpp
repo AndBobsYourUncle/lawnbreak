@@ -74,6 +74,7 @@ Api::Api(Controller& c, std::function<std::string()> load, std::function<void(co
   // stored as lines of "<zone>\t<name>", plus "name\t<module name>"
   std::istringstream in(load());
   std::string line;
+  bool saw_relayoff = false;
   while (std::getline(in, line)) {
     size_t tab = line.find('\t');
     if (tab == std::string::npos) continue;
@@ -91,6 +92,7 @@ Api::Api(Controller& c, std::function<std::string()> load, std::function<void(co
         relay_token_url_ = t3 == std::string::npos ? relay_url_ : line.substr(t3 + 1);
       }
     }
+    else if (line.compare(0, tab, "relayoff") == 0) { relay_last_ = line.substr(tab + 1); saw_relayoff = true; }
     else if (line.compare(0, tab, "clocksync") == 0) clock_sync_ = line.substr(tab + 1) != "0";
     else if (line.compare(0, tab, "tz") == 0) tz_ = line.substr(tab + 1);
     else if ((line.compare(0, tab, "ptag") == 0 || line.compare(0, tab, "papplied") == 0) && line.size() > tab + 3 &&
@@ -199,6 +201,8 @@ Api::Api(Controller& c, std::function<std::string()> load, std::function<void(co
     else if (auth_.load_line(line)) continue;
     else if (to_int(line.substr(0, tab), z)) names_[z] = line.substr(tab + 1);
   }
+  // saved by 0.1.0+c915336, which kept the token while off but not the relay to offer: offer the token's relay
+  if (!saw_relayoff && relay_url_.empty() && !relay_token_.empty()) relay_last_ = relay_token_url_;
   apply_tz();
   if (box_priv_.size() != 32 || box_pub_.size() != 64) {   // first boot: this module's tunnel key
     p256_keypair(box_priv_, box_pub_);
@@ -221,7 +225,7 @@ Response Api::relay_route(const std::string& m, const std::string& body) {
   if (m == "GET") {
     std::lock_guard<std::mutex> g(mu_);
     return {200, "application/json", "{\"url\":" + json::str(relay_url_) + ",\"connected\":" + (relay_connected_ ? "true" : "false") +
-                                         ",\"error\":" + json::str(relay_error_) + "}"};
+                                         ",\"error\":" + json::str(relay_error_) + ",\"last\":" + json::str(relay_last_) + "}"};
   }
   std::string url;
   if (!json::get_string(body, "url", url)) return error(400, "body needs {\"url\": \"wss://relay.example.com\"} (\"\" turns remote access off)");
@@ -231,6 +235,7 @@ Response Api::relay_route(const std::string& m, const std::string& body) {
     if (!auth_.claimed()) return error(409, "claim this controller first: remote access needs to know who may use it");
     // a new token only for a different relay: the same relay remembers this module's first token and refuses others
     if (!url.empty() && (relay_token_.empty() || url != relay_token_url_)) { relay_token_ = to_hex(random_bytes(16)); relay_token_url_ = url; }
+    relay_last_ = url.empty() ? (relay_url_.empty() ? relay_last_ : relay_url_) : "";
     relay_url_ = url;
     relay_connected_ = false;
     relay_error_ = url.empty() ? "" : "connecting";
@@ -252,6 +257,7 @@ void Api::save_state() {
     if (!name_.empty()) blob += "name\t" + name_ + "\n";
     if (!box_priv_.empty()) blob += "box\t" + to_hex(box_priv_) + "\t" + to_hex(box_pub_) + "\n";
     if (!relay_token_.empty()) blob += "relay\t" + relay_url_ + "\t" + relay_token_ + "\t" + relay_token_url_ + "\n";
+    if (!relay_token_.empty()) blob += "relayoff\t" + relay_last_ + "\n";   // written even when "", so a load can tell
     for (auto& kv : names_) blob += std::to_string(kv.first) + "\t" + kv.second + "\n";
     if (!cal_token_.empty()) blob += "caltoken\t" + cal_token_ + "\n";
     if (!clock_sync_) blob += "clocksync\t0\n";
@@ -2025,7 +2031,7 @@ void Api::watch_claim() {
         cal_token_ = to_hex(random_bytes(16));   // the old calendar link stops working
         dests_.clear();                          // the iPhones that got alerts
         mqtt_ = MqttConfig{};                    // the Home Assistant broker and its password
-        relay_url_.clear(); relay_connected_ = false; relay_error_.clear();   // remote access off; the relay token stays, so the same relay still accepts it
+        relay_url_.clear(); relay_last_.clear(); relay_connected_ = false; relay_error_.clear();   // remote access off; the relay token stays, so the same relay still accepts it
         who = "At the controller";
         what = "Reset access at the controller: everyone removed, unclaimed";
       } else if (claim_.web == 2 || (claim_.web == 1 && !auth_.claimed())) {

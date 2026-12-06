@@ -174,6 +174,12 @@ static void test_controller_and_api() {
     CHECK(off.relay_url().empty() && off.relay_token() == "T2", "remote access off, its token kept");
     off.handle("PUT", "/api/zones/4", "{\"name\":\"Front\"}");   // anything that saves
     CHECK(kept.find("relay\t\tT2\twss://b.example\n") != std::string::npos, "and saved again as it was");
+    Api offered(ctl, [] { return std::string("relay\t\tT3\twss://c.example\nrelayoff\twss://c.example\n"); }, [](const std::string&) {}, "<html>", "lb-test01");
+    CHECK(offered.handle("GET", "/api/relay", "").body.find("\"last\":\"wss://c.example\"") != std::string::npos, "the relay to turn back on survives a restart");
+    Api older(ctl, [] { return std::string("relay\t\tT4\twss://d.example\n"); }, [](const std::string&) {}, "<html>", "lb-test01");
+    CHECK(older.handle("GET", "/api/relay", "").body.find("\"last\":\"wss://d.example\"") != std::string::npos, "turned off on 0.1.0+c915336: its relay is offered");
+    Api reset(ctl, [] { return std::string("relay\t\tT5\twss://e.example\nrelayoff\t\n"); }, [](const std::string&) {}, "<html>", "lb-test01");
+    CHECK(reset.handle("GET", "/api/relay", "").body.find("\"last\":\"\"") != std::string::npos, "after an ownership reset: nothing offered, though the token is kept");
   }
   r = api.handle("PUT", "/api/zones/4", "{\"kind\":\"beds\"}");
   CHECK(r.status == 200 && r.body.find("\"zone\":4,\"name\":\"Front beds\",\"active\":false,\"kind\":\"beds\"") != std::string::npos &&
@@ -1595,7 +1601,9 @@ int main() {
       auto put = [&](const std::string& u) { std::string b = "{\"url\":\"" + u + "\"}"; return a6.handle("PUT", "/api/relay", b, owner5.sign("PUT", "/api/relay", b, now5)).status; };
       std::string first = a6.relay_token();
       CHECK(put("") == 200 && a6.relay_url().empty(), "the owner turns remote access off");
+      CHECK(a6.handle("GET", "/api/relay", "", owner5.sign("GET", "/api/relay", "", now5)).body.find("\"last\":\"wss://relay.example\"") != std::string::npos, "off: the module remembers the last relay, so the app can offer it");
       CHECK(put("wss://relay.example") == 200 && a6.relay_token() == first, "back on with the same relay: the same token");
+      CHECK(a6.handle("GET", "/api/relay", "", owner5.sign("GET", "/api/relay", "", now5)).body.find("\"last\":\"\"") != std::string::npos, "on: nothing to offer");
       CHECK(put("wss://other.example") == 200 && a6.relay_token() != first && a6.relay_token().size() == 32, "a different relay: a new token");
       CHECK(put("wss://other.example") == 200 && put("") == 200, "off again");
     }

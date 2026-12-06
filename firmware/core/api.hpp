@@ -183,6 +183,9 @@ class Api {
   // the relay address relay_token_ was made for. The token outlives turning remote access off (relay_url_ ""), so
   // turning it back on with the same relay reuses it: a relay accepts only the first token a module id shows it.
   std::string relay_token_url_;
+  // the relay remote access was on before it was turned off, so the app can offer to turn it back on ("" after an
+  // ownership reset: a new owner shouldn't be offered the last owner's relay)
+  std::string relay_last_;
   bool relay_connected_ = false;
   std::function<void()> relay_changed_;
   Response relay_route(const std::string& method, const std::string& body);

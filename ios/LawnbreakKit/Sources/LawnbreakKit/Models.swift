@@ -110,7 +110,11 @@ public struct WifiNetwork: Codable, Hashable, Identifiable { public let ssid: St
 public struct WifiScan: Codable { public let networks: [WifiNetwork] }
 public struct WifiJoining: Codable { public let ok: Bool; public let joining: String; public let local: String? }
 
-public struct RelayState: Codable, Equatable { public let url: String; public let connected: Bool; public let error: String }
+public struct RelayState: Codable, Equatable {
+    public let url: String; public let connected: Bool; public let error: String
+    /// The relay it was on before it was turned off, to offer turning it back on (firmware from 0.1.0+c915336 on).
+    public let last: String?
+}
 
 // MARK: access
 

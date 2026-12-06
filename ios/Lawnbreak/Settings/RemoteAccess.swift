@@ -32,6 +32,16 @@ struct RemoteAccessSection: View {
                     Button("Turn off remote access", role: .destructive) { Task { await set("") } }.disabled(working)
                 }
             } else if isOwner {
+                if let last = state?.last, !last.isEmpty {
+                    Button { Task { await set(last) } } label: {
+                        LabeledContent {
+                            Text(URL(string: last)?.host() ?? last).font(.lbData).lineLimit(1).truncationMode(.middle)
+                        } label: {
+                            Label("Turn back on", systemImage: "power").fontWeight(.semibold)
+                        }
+                    }
+                    .disabled(working)
+                }
                 Button { openSheet(.relaySetup(controller)) } label: {
                     Label("Set up remote access", systemImage: "antenna.radiowaves.left.and.right").fontWeight(.semibold)
                 }
