@@ -235,20 +235,16 @@ def main():
         out = {k: page[k] for k in ("path", "title", "description", "section", "layout", "html")}
         json.dump(out, open(os.path.join(DIST, "pages", name + ".json"), "w", encoding="utf-8"), ensure_ascii=False)
     images = []
-    # the site's stylesheet, one file for every page, under a name that changes with it
-    os.makedirs(os.path.join(DIST, "css"))
-    open(os.path.join(DIST, "css", templates.CSS_NAME), "w", encoding="utf-8").write(templates.CSS)
-    images.append({"file": "website/dist/css/" + templates.CSS_NAME, "slug": "lawnbreak/site/css/" + templates.CSS_NAME})
     for src in sorted(used_images):
         if os.path.exists(os.path.join(IMAGES, src)):
             images.append({"file": "docs/images/" + src, "slug": "lawnbreak/site/" + src})
     # the browser installer (ESP Web Tools) reads this manifest; the parts sit beside it on the media host
     os.makedirs(os.path.join(DIST, "firmware"))
     json.dump({"name": "Lawnbreak module", "version": FIRMWARE_VERSION, "new_install_prompt_erase": True,
-               "builds": [{"chipFamily": "ESP32-S3", "parts": [{"path": f, "offset": o} for f, o in FIRMWARE_PARTS]}]},
+               "builds": [{"chipFamily": "ESP32-S3", "parts": [{"path": f.replace("_", "-"), "offset": o} for f, o in FIRMWARE_PARTS]}]},
               open(os.path.join(DIST, "firmware", "manifest.json"), "w"), indent=1)
     images.append({"file": "website/dist/firmware/manifest.json", "slug": "lawnbreak/site/" + FIRMWARE_DIR + "/manifest.json"})
-    images += [{"file": "website/firmware/" + f, "slug": "lawnbreak/site/" + FIRMWARE_DIR + "/" + f} for f, _ in FIRMWARE_PARTS]
+    images += [{"file": "website/firmware/" + f, "slug": "lawnbreak/site/" + FIRMWARE_DIR + "/" + f.replace("_", "-")} for f, _ in FIRMWARE_PARTS]   # media names allow no underscores
     # fingerprints, so the sync copies only what changed since it last ran
     def sha(path):
         return hashlib.sha256(open(os.path.join(REPO, path), "rb").read()).hexdigest()[:16]

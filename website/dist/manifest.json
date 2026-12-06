@@ -4,132 +4,132 @@
   {
    "slug": "compatibility",
    "path": "/compatibility",
-   "sha": "95ed871d5b37cfe1"
+   "sha": "7fcf68b98faaf0dc"
   },
   {
    "slug": "features",
    "path": "/features",
-   "sha": "184ac546a30ef74a"
+   "sha": "d965aa4a1f8e353e"
   },
   {
    "slug": "home",
    "path": "/",
-   "sha": "4fc8c947c9bcc2ff"
+   "sha": "0b044dd6b33a7b32"
   },
   {
    "slug": "not-found",
    "path": "/not-found",
-   "sha": "4bfd138ab2d06fa8"
+   "sha": "1d5e7071e7c683d9"
   },
   {
    "slug": "privacy",
    "path": "/privacy",
-   "sha": "133b4bf42d49feba"
+   "sha": "dfe45e72dc16be10"
   },
   {
    "slug": "support",
    "path": "/support",
-   "sha": "3fb41a48205f3643"
+   "sha": "9e858442ec971b3b"
   },
   {
    "slug": "docs__alerts",
    "path": "/docs/alerts",
-   "sha": "e3943cc6df6e71bf"
+   "sha": "7a7b309f8bf7f105"
   },
   {
    "slug": "docs__calendar",
    "path": "/docs/calendar",
-   "sha": "9032a01dfcbed0b8"
+   "sha": "5577d9dfce809ebe"
   },
   {
    "slug": "docs__getting-started",
    "path": "/docs/getting-started",
-   "sha": "20afb65b69bb889f"
+   "sha": "93a4217329af244b"
   },
   {
    "slug": "docs__history",
    "path": "/docs/history",
-   "sha": "9a709db24f37c7ee"
+   "sha": "db6d282e68a2afbc"
   },
   {
    "slug": "docs__home-assistant",
    "path": "/docs/home-assistant",
-   "sha": "d2f7d93f90c8fa46"
+   "sha": "1a58053234dae2e3"
   },
   {
    "slug": "docs__how-it-works",
    "path": "/docs/how-it-works",
-   "sha": "4922d0595d9edfd9"
+   "sha": "16bdc12bb5b06a8a"
   },
   {
    "slug": "docs",
    "path": "/docs",
-   "sha": "bdb88dd40102ffa5"
+   "sha": "55763a342ed18984"
   },
   {
    "slug": "docs__integrations",
    "path": "/docs/integrations",
-   "sha": "fbb3dfc67e333dc7"
+   "sha": "04343f265212b8d5"
   },
   {
    "slug": "docs__lock-screen-and-watch",
    "path": "/docs/lock-screen-and-watch",
-   "sha": "7363036e79ff7a9b"
+   "sha": "65d208d51ffd8053"
   },
   {
    "slug": "docs__programs",
    "path": "/docs/programs",
-   "sha": "b49009be00dcd8a9"
+   "sha": "242c9405c6f6de04"
   },
   {
    "slug": "docs__remote-access",
    "path": "/docs/remote-access",
-   "sha": "72610acf153fd537"
+   "sha": "c14f6c2338487b69"
   },
   {
    "slug": "docs__several-controllers",
    "path": "/docs/several-controllers",
-   "sha": "b7e67a498a7befaa"
+   "sha": "8817191e0d0eb48c"
   },
   {
    "slug": "docs__sharing",
    "path": "/docs/sharing",
-   "sha": "5fb318fb44951ade"
+   "sha": "282a6f3106e6af70"
   },
   {
    "slug": "docs__the-module",
    "path": "/docs/the-module",
-   "sha": "169eb46dbe38a76c"
+   "sha": "acf8342250dd985c"
   },
   {
    "slug": "docs__troubleshooting",
    "path": "/docs/troubleshooting",
-   "sha": "39249702dc9db433"
+   "sha": "716ce45cb495aa99"
   },
   {
    "slug": "docs__walk-test",
    "path": "/docs/walk-test",
-   "sha": "09ab17f755d2a7e8"
+   "sha": "7116ac92fc96cbdf"
   },
   {
    "slug": "docs__watering",
    "path": "/docs/watering",
-   "sha": "e52a5a565f92e6c6"
+   "sha": "f3813834573090d4"
   },
   {
    "slug": "docs__weather",
    "path": "/docs/weather",
-   "sha": "0cca0e50b198d801"
+   "sha": "f33531579468d1df"
   },
   {
    "slug": "docs__web-page",
    "path": "/docs/web-page",
-   "sha": "200d7442c0480a3d"
+   "sha": "2dde80cc41225fcf"
   },
   {
    "slug": "build__app",
    "path": "/build/app",
-   "sha": "2757dc75b91769b3"
+   "sha": "b6eaef46665ce144"
   },
   {
    "slug": "build__breadboard",
@@ -139,20 +139,15 @@
   {
    "slug": "build__flash",
    "path": "/build/flash",
-   "sha": "9acbcb03d3e6429d"
+   "sha": "7cfd13d4e1104919"
   },
   {
    "slug": "build",
    "path": "/build",
-   "sha": "5768211b3233a9ea"
+   "sha": "a8232fcf71e5863d"
   }
  ],
  "images": [
-  {
-   "file": "website/dist/css/site-821c2edc30.css",
-   "slug": "lawnbreak/site/css/site-821c2edc30.css",
-   "sha": "821c2edc30d0ea37"
-  },
   {
    "file": "docs/images/app/history.png",
    "slug": "lawnbreak/site/app/history.png",
@@ -206,7 +201,7 @@
   {
    "file": "website/dist/firmware/manifest.json",
    "slug": "lawnbreak/site/firmware/0.1.0-314610d/manifest.json",
-   "sha": "aef4e7f9d8eec405"
+   "sha": "2675d3c7bbd9132c"
   },
   {
    "file": "website/firmware/bootloader.bin",
@@ -220,7 +215,7 @@
   },
   {
    "file": "website/firmware/ota_data_initial.bin",
-   "slug": "lawnbreak/site/firmware/0.1.0-314610d/ota_data_initial.bin",
+   "slug": "lawnbreak/site/firmware/0.1.0-314610d/ota-data-initial.bin",
    "sha": "7d2c7ac4888bfd75"
   },
   {

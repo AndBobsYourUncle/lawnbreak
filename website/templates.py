@@ -5,8 +5,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 T = os.path.join(HERE, "templates")
 SITE = "https://lawnbreak.com"
 CSS = open(os.path.join(T, "site.css"), encoding="utf-8").read()
-CSS_NAME = "site-" + __import__("hashlib").sha256(CSS.encode()).hexdigest()[:10] + ".css"   # a new name per change
-CSS_URL = "https://nicks-org.tessryxusermedia.com/lawnbreak/site/css/" + CSS_NAME
 HEAD = open(os.path.join(T, "head.html"), encoding="utf-8").read()
 MARK = open(os.path.join(T, "mark.html"), encoding="utf-8").read()
 
@@ -112,7 +110,7 @@ def document(page):
         main = docs_layout(page)
     else:
         main = f'<main id="main" class="wrap">{page_head(page, crumbs_for(page))}<div class="prose">{page["body"]}</div></main>'
-    return (f'<!DOCTYPE html><html lang="en"><head>{head(page)}<link rel="stylesheet" href="{CSS_URL}"></head><body>'
+    return (f'<!DOCTYPE html><html lang="en"><head>{head(page)}<style>{CSS}</style></head><body>'
             f'<a class="skip" href="#main">Skip to content</a>{header(page["section"])}{main}{footer()}</body></html>')
 
 

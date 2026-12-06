@@ -15,7 +15,7 @@
      "offset": 32768
     },
     {
-     "path": "ota_data_initial.bin",
+     "path": "ota-data-initial.bin",
      "offset": 61440
     },
     {
