@@ -48,15 +48,23 @@ struct ModuleUpdateSection: View {
     private var callout: some View {
         Section {
             VStack(alignment: .leading, spacing: 10) {
-                Label("Module update available", systemImage: "arrow.down.circle.fill")
-                    .font(.headline).foregroundStyle(Theme.sproutText)
-                Text("This version of the app brings new firmware for \(controller.name)'s module: \(controller.moduleVersion ?? "…") → \(ModuleFirmware.version ?? "").")
-                    .font(.callout)
-                Text("It takes about a minute. The module restarts; the controller keeps watering on its own schedules meanwhile.")
-                    .font(.lbCaption).foregroundStyle(.secondary)
-                if let r = result {
-                    Label(r.text, systemImage: r.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                        .font(.lbCaption).foregroundStyle(r.ok ? Theme.sproutText : Theme.sun)
+                if result?.ok == true {
+                    // done: say so where it was tapped; the card goes when Settings is left
+                    Label("Module updated", systemImage: "checkmark.circle.fill")
+                        .font(.headline).foregroundStyle(Theme.sproutText)
+                    Text("\(controller.name)'s module is now on:").font(.callout)
+                    Text(controller.moduleVersion ?? "").font(.lbData)
+                } else {
+                    Label("Module update available", systemImage: "arrow.down.circle.fill")
+                        .font(.headline).foregroundStyle(Theme.sproutText)
+                    Text("This version of the app brings new firmware for \(controller.name)'s module:").font(.callout)
+                    Text("\(controller.moduleVersion ?? "…") → \(ModuleFirmware.version ?? "")").font(.lbData)
+                    Text("It takes about a minute. The module restarts; the controller keeps watering on its own schedules meanwhile.")
+                        .font(.lbCaption).foregroundStyle(.secondary)
+                    if let r = result {
+                        Label(r.text, systemImage: "exclamationmark.triangle.fill")
+                            .font(.lbCaption).foregroundStyle(Theme.sun)
+                    }
                 }
                 if controller.updateOffered || working {
                     Button { confirm = true } label: {

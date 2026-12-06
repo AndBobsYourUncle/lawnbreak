@@ -11,12 +11,13 @@ struct SettingsView: View {
     @State private var showLockScreen = UserDefaults.standard.bool(forKey: "debugLockScreen")   // -debugLockScreen YES (screenshots)
     @State private var showWeather = UserDefaults.standard.bool(forKey: "debugWeather")         // -debugWeather YES (screenshots)
     @State private var showHA = UserDefaults.standard.bool(forKey: "debugHomeAssistant")        // -debugHomeAssistant YES (screenshots)
+    var visit = 0   // goes up each time the Settings tab is left
 
     var body: some View {
         NavigationStack {
             Form {
                 if let c = fleet.selected, let r = fleet.record(c.id) {
-                    ControllerSettings(controller: c, record: r).id(c.id)
+                    ControllerSettings(controller: c, record: r).id("\(c.id)/\(visit)")   // new on each visit: a finished update card goes
                 } else {
                     Section { Text("No controller yet. Lawnbreak looks for them on this network.").foregroundStyle(.secondary) }
                 }

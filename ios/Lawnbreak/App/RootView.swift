@@ -7,6 +7,7 @@ struct RootView: View {
     // Starts on Today: selecting the Fleet tab while it's hidden is a crash, so Fleet is chosen in onAppear once
     // we know it's shown.
     @State private var tab = 1
+    @State private var settingsVisit = 0   // counts leaving Settings: a finished module update card goes then
     private let debugTab = UserDefaults.standard.object(forKey: "debugTab") != nil ? UserDefaults.standard.integer(forKey: "debugTab") : nil
     @State private var invitation: Invitation?
     private var showsFleet: Bool { fleet.records.count > 1 || !fleet.found.isEmpty }
@@ -38,6 +39,7 @@ struct RootView: View {
             #endif
         }
         .onChange(of: showsFleet) { _, shown in if !shown && tab == 0 { tab = 1 } }
+        .onChange(of: tab) { old, _ in if old == 3 { settingsVisit += 1 } }
         #if DEBUG
         // -debugDemo YES: press "Try the demo" (checks the demo controller end to end)
         .task {
@@ -180,7 +182,7 @@ struct RootView: View {
             .hidden(!showsFleet)
             Tab("Today", systemImage: "drop.fill", value: 1) { controller { TodayView() } }
             Tab("Programs", systemImage: "calendar", value: 2) { controller { ProgramsView() } }
-            Tab("Settings", systemImage: "gearshape", value: 3) { SettingsView() }
+            Tab("Settings", systemImage: "gearshape", value: 3) { SettingsView(visit: settingsVisit) }
                 .badge(fleet.controllers.filter(\.updateOffered).count)   // a module update this app carries
         }
         .tabViewStyle(.sidebarAdaptable)   // tabs on a phone; a sidebar (or tabs, the person's choice) on an iPad
@@ -195,7 +197,7 @@ struct RootView: View {
             switch tab {
             case 0: FleetView(open: { id in fleet.selectedID = id; tab = 1 })
             case 2: controller { ProgramsView() }
-            case 3: SettingsView()
+            case 3: SettingsView(visit: settingsVisit)
             case MacSidebar.history: controller { NavigationStack { HistoryView() } }
             case MacSidebar.weather: controller { NavigationStack { if let c = fleet.selected { if c.id == Demo.id { Demo.needsModule } else { WeatherView(controller: c) } } } }
             case MacSidebar.people: controller { NavigationStack { if let c = fleet.selected { if c.id == Demo.id { Demo.needsModule } else { PeopleView(controller: c) } } } }
@@ -240,9 +242,9 @@ struct DemoButton: View {
                 working = true
                 Task { error = await Demo.add(to: fleet); working = false }
             } label: {
-                if working { ProgressView() } else { Text("Try the demo") }
+                if working { ProgressView().tint(Theme.onSprout) } else { Text("Try the demo") }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout)
             .disabled(working)
             Text(error ?? "No module yet? A pretend garden with six zones and two programs, run inside the app. Remove it in Settings any time.")
                 .font(.footnote).foregroundStyle(error == nil ? .secondary : Theme.alert).multilineTextAlignment(.center)
