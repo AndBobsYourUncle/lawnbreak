@@ -44,7 +44,7 @@ It takes about six seconds and answers with a `verdict`. Then:
 | Something came back, but not in a form we decode | Unfamiliar signalling | Step 4 |
 | Nothing heard | Wiring, or the controller is off | Check slots 2, 3 and 4, then probe again |
 
-Share the report either way: [open a controller report](https://github.com/AndBobsYourUncle/lawnbreak/issues/new?template=controller-report.yml).
+For comparison, [an ESP-Me3's report](../research/probe-reports/esp-me3.json). Share yours either way: [open a controller report](https://github.com/AndBobsYourUncle/lawnbreak/issues/new?template=controller-report.yml).
 
 ## Step 2: map what it answers (slow link)
 

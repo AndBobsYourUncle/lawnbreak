@@ -23,7 +23,7 @@ Support comes in stages. Each one is a box someone can tick, and most need nothi
 
 | Controller | Talks like | Probed | Connects | Runs | Programs | Notes |
 |---|---|---|---|---|---|---|
-| **ESP-Me3** | itself | — | ✅ | ✅ | ✅ | Model 9. Tested on one controller (firmware 3.11.1). The probe is new: nobody's run it on a real one yet |
+| **ESP-Me3** | itself | ✅ | ✅ | ✅ | ✅ | Model 9. Tested on one controller (firmware 3.11.1). [Its probe report](../research/probe-reports/esp-me3.json): it answers on the slow link too, before the switch |
 | ESP-TM2 | 🔍 TM2 | — | — | — | — | Model 5, 10, 266 or 20 (reported). The handshake is the Me3's, then it stays on the slow 2400-bit link, with its own schedule format. [sjwright/rainbird-esphome](https://github.com/sjwright/rainbird-esphome) talks to it. The breadboard build and kit should fit unchanged |
 | TRU (TRU4I, TRU6I, TRU8O) | 🔍 TM2 | — | — | — | — | Model 21 (reported). Rain Bird's newest and cheapest, in the TM2's housing. From $68: the cheapest way to own a test controller |
 | ESP-RZXe | ? | — | — | — | — | Sold outside the US only. Zone-based programming rather than programs |
