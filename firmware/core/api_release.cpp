@@ -124,7 +124,9 @@ bool Api::install_release(const std::string& who, std::string& err) {
   std::string version;
   if (!updater_(image, version, err)) return done(false);
   log(who, "Updated the firmware to " + version + " (restarting)");
-  return true;   // the module restarts in a moment; busy until then
+  if (version_ == r.version) update_busy_ = false;   // the simulator "installs" without restarting
+  c_.touch();
+  return true;   // a module restarts in a moment; busy until then
 }
 
 void Api::start_release_checks() {

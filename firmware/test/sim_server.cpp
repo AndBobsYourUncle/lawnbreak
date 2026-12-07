@@ -87,7 +87,8 @@ int main(int argc, char** argv) {
   api.start_history();
   // The Mac sim has no OpenSSL build: fetch the weather with curl instead.
   api.set_weather_fetch([](const std::string& host, const std::string& path, std::string& body, std::string& err) {
-    std::string cmd = "curl -sf --max-time 15 -A 'lawnbreak-module/0.1 (+https://lawnbreak.com)' 'https://" + host + path + "'";
+    std::string cmd = "curl -sf --max-time 15 -A 'lawnbreak-module/0.1 (+https://lawnbreak.com)' '" +
+                      std::string(host.rfind("127.0.0.1", 0) == 0 ? "http://" : "https://") + host + path + "'";
     FILE* f = popen(cmd.c_str(), "r");
     if (!f) { err = "can't run curl"; return false; }
     char buf[4096];
@@ -100,7 +101,8 @@ int main(int argc, char** argv) {
   api.start_weather();
   if (getenv("LB_SIM_UPDATE")) {   // and fetch published releases with curl too (core/api_release.cpp)
     api.set_download([](const std::string& host, const std::string& path, std::string& body, std::string& err) {
-      std::string cmd = "curl -sf --max-time 120 'https://" + host + path + "'";
+      // a local release server (127.0.0.1:port) for testing is plain http
+      std::string cmd = "curl -sf --max-time 120 '" + std::string(host.rfind("127.0.0.1", 0) == 0 ? "http://" : "https://") + host + path + "'";
       FILE* f = popen(cmd.c_str(), "r");
       if (!f) { err = "can't run curl"; return false; }
       char buf[65536];
