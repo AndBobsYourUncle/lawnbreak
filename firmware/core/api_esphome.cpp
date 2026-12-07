@@ -2,6 +2,8 @@
 // what Home Assistant sees. The entities are the MQTT discovery's (core/api_mqtt.cpp), read back into ESPHome's
 // messages, so the two always offer the same things under the same access; commands go through the same
 // Api::mqtt_command, so they're checked and logged the same way ("Home Assistant" in the activity log).
+#include <thread>
+
 #include "api.hpp"
 #include "crypto.hpp"
 #include "esphome.hpp"
@@ -10,6 +12,7 @@
 
 namespace rb {
 namespace {
+int level(const std::string& role) { return role == "manager" ? 2 : role == "operator" ? 1 : 0; }
 Response err(int code, const std::string& msg) { return {code, "application/json", "{\"ok\":false,\"error\":" + json::str(msg) + "}"}; }
 
 struct Ent {
@@ -163,6 +166,15 @@ std::vector<std::pair<uint16_t, std::string>> Api::esphome_list() {
       out.push_back({ListEntitiesEventResponse, m.out});
     }
   }
+  if (updater_ && download_ && level(mqtt_config().role) >= 1) {   // updates from published releases (core/api_release.cpp)
+    Pb m;
+    m.str(1, "firmware");
+    m.fixed32(2, key_for("update/firmware"));
+    m.str(3, "Firmware");
+    m.varint(7, 1);   // config
+    m.str(8, "firmware");
+    out.push_back({ListEntitiesUpdateResponse, m.out});
+  }
   return out;
 }
 
@@ -214,6 +226,18 @@ std::map<uint32_t, std::pair<uint16_t, std::string>> Api::esphome_states() {
       out[key] = {SwitchStateResponse, m.out};
     }
   }
+  if (updater_ && download_ && level(mqtt_config().role) >= 1) {
+    Release r = latest_release();
+    Pb m;
+    m.fixed32(1, key_for("update/firmware"));
+    m.boolean(3, update_busy_);
+    m.str(6, version_);
+    m.str(7, r.version.empty() ? version_ : r.version);
+    m.str(8, "Lawnbreak module");
+    m.str(9, r.notes.substr(0, 250));
+    m.str(10, r.page);
+    out[key_for("update/firmware")] = {UpdateStateResponse, m.out};
+  }
   return out;
 }
 
@@ -223,6 +247,17 @@ void Api::esphome_command(uint16_t type, const std::string& pb, const std::funct
   if (!pb_parse(pb, f)) return;
   const PbField* k = pb_get(f, 1);
   if (!k) return;
+  if (type == UpdateCommandRequest && k->v == key_for("update/firmware")) {
+    const PbField* cmd = pb_get(f, 2);
+    if (!updater_ || !download_ || level(mqtt_config().role) < 1 || !cmd) return;
+    bool install = cmd->v == 1;
+    std::thread([this, install] {   // a download takes a while: not on Home Assistant's connection
+      std::string err;
+      if (install) install_release("Home Assistant", err);
+      else check_release(err);
+    }).detach();
+    return;
+  }
   std::string object;
   for (auto& e : entities(mqtt_discovery()))
     if (key_for(e.component + "/" + e.object) == uint32_t(k->v)) object = e.object;

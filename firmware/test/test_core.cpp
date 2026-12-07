@@ -885,6 +885,53 @@ static void test_controller_and_api() {
     CHECK(eh.handle("PUT", "/api/esphome", "{\"new_key\":true}").status == 200 && eh.esphome_config().key != key, "a new key");
   }
 
+  // updates from published releases: only an image matching a release file signed with the release key installs
+  {
+    Phone releaser;   // stands in for the release key
+    auto sign = [&](const std::string& m) {
+      std::string h = sha256(m);
+      uint8_t sig[64];
+      uECC_sign(releaser.priv, reinterpret_cast<const uint8_t*>(h.data()), 32, sig, uECC_secp256r1());
+      return to_hex(std::string(reinterpret_cast<const char*>(sig), 64));
+    };
+    std::string image(5000, 'x'), served_image = image, release;
+    auto make_release = [&](const std::string& version, const std::string& signed_version) {
+      std::string sh = to_hex(sha256(image)), n = std::to_string(image.size());
+      release = "{\"version\":\"" + version + "\",\"url\":\"https://media.example/fw/lawnbreak.bin\",\"size\":" + n +
+                ",\"sha256\":\"" + sh + "\",\"sig\":\"" + sign("lawnbreak firmware\n" + signed_version + "\n" + n + "\n" + sh) +
+                "\",\"notes\":\"Faster\",\"page\":\"https://example/notes\"}";
+    };
+    Api up(ctl, [] { return std::string(); }, [](const std::string&) {}, "<html>", "lb-test03");
+    up.set_version("1.0.0+aaa");
+    up.set_release_source("rel.example", "/release.json", releaser.key());
+    std::string asked;
+    up.set_weather_fetch([&](const std::string& host, const std::string& path, std::string& body, std::string&) { asked = host + path; body = release; return true; });
+    up.set_download([&](const std::string& host, const std::string& path, std::string& body, std::string&) { asked = host + path; body = served_image; return true; });
+    int installs = 0;
+    up.set_updater([&](const std::string& img, std::string& v, std::string&) { installs++; v = "1.1.0+bbb"; return img == image; });
+    std::string err;
+    make_release("1.1.0+bbb", "1.1.0+bbb");
+    CHECK(up.check_release(err) && asked == "rel.example/release.json" && up.latest_release().version == "1.1.0+bbb" &&
+              up.handle("GET", "/api/update", "").body.find("\"available\":true") != std::string::npos, "a signed release is offered");
+    make_release("1.1.0+evil", "1.1.0+bbb");
+    CHECK(!up.check_release(err) && err.find("signed") != std::string::npos, "a release file changed after signing is refused");
+    make_release("1.1.0+bbb", "1.1.0+bbb");
+    served_image[100] = 'y';
+    CHECK(!up.install_release("Owner", err) && installs == 0 && err.find("doesn't match") != std::string::npos, "a damaged download isn't installed");
+    served_image = image;
+    CHECK(up.install_release("Owner", err) && asked == "media.example/fw/lawnbreak.bin" && installs == 1, "a good one downloads and installs");
+    Api same(ctl, [] { return std::string(); }, [](const std::string&) {}, "<html>", "lb-test04");
+    same.set_version("1.1.0+bbb");
+    same.set_release_source("rel.example", "/release.json", releaser.key());
+    same.set_weather_fetch([&](const std::string&, const std::string&, std::string& body, std::string&) { body = release; return true; });
+    same.set_download([&](const std::string&, const std::string&, std::string& body, std::string&) { body = image; return true; });
+    same.set_updater([&](const std::string&, std::string&, std::string&) { installs++; return true; });
+    CHECK(!same.install_release("Owner", err) && err == "already up to date" && installs == 1, "nothing to install when it's current");
+    bool listed = false;
+    for (auto& m : same.esphome_list()) listed |= m.first == esphome::ListEntitiesUpdateResponse;
+    CHECK(listed, "Home Assistant gets a firmware update entity");
+  }
+
   // the schedule as a calendar, and the Home Assistant extras built on it
   {
     struct tm mon{};

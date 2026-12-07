@@ -198,6 +198,11 @@ extern "C" void app_main() {
     on_flash_task([&] { ok = lbota::apply(image, version, err); });
     return ok;
   });
+  // updates from published releases, checked a minute after starting and every 6 hours (core/api_release.cpp)
+  api.set_download([](const std::string& host, const std::string& path, std::string& body, std::string& err) {
+    return rb::https_download(host, path, body, err, 3 * 1024 * 1024);
+  });
+  api.start_release_checks();
   std::thread([] {   // a clean minute on new firmware keeps it; otherwise the next restart rolls back
     std::this_thread::sleep_for(std::chrono::seconds(60));
     on_flash_task(lbota::confirm);   // writes the OTA records: not from a PSRAM stack

@@ -63,6 +63,21 @@ class Api {
   using Updater = std::function<bool(const std::string& image, std::string& version, std::string& err)>;
   void set_updater(Updater u) { updater_ = std::move(u); }
   void set_version(const std::string& v) { version_ = v; }
+  // Updates from published releases (core/api_release.cpp, docs/releases.md): a small signed release file says the
+  // latest version and where its image is; the module downloads it, checks the signature, and installs it like an
+  // uploaded one. `download` is a GET for big bodies (net/https_get's https_download).
+  void set_download(Fetch download) { download_ = std::move(download); }
+  struct Release {
+    std::string version, host, path, sha256, sig, notes, page;   // sha256 and sig in hex; sig is P-256 r||s
+    size_t size = 0;
+  };
+  // Where the release file is, and the key releases are signed with (tests use their own).
+  void set_release_source(const std::string& host, const std::string& path, const std::string& pubkey_hex);
+  bool check_release(std::string& err);                     // fetches the release file
+  bool install_release(const std::string& who, std::string& err);   // downloads, checks, installs (then restarts)
+  void start_release_checks();                              // a minute after starting, then every 6 hours
+  Release latest_release();
+  bool update_busy() const { return update_busy_; }
   void weather_tick();
   /// The module's name on the home network ("pi-tap.local:8080"): what the app and page share instead of an IP
   /// address that the router may change.
@@ -274,6 +289,11 @@ class Api {
   std::function<bool()> captive_;
   Updater updater_;
   std::string version_;
+  Fetch download_;
+  Release latest_;
+  int64_t release_checked_ = 0;
+  std::string release_error_, release_host_, release_path_, release_key_;
+  std::atomic<bool> update_busy_{false};
   Response update_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const std::string& who);
   std::string wifi_note_;   // how the last change went: "Joined Home", "Couldn't join Home: wrong password?"
   std::string dry_json(const DryEvent& e, int64_t now);

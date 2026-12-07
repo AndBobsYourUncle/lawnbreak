@@ -227,6 +227,7 @@ void EsphomeServer::serve(int fd) {
         case NumberCommandRequest:
         case ButtonCommandRequest:
         case ValveCommandRequest:
+        case UpdateCommandRequest:
           api_.esphome_command(type, pb, [&] { if (subscribed) push_states(false); });
           if (subscribed && !push_states(false)) return;
           break;

@@ -23,6 +23,7 @@ enum Msg : uint16_t {
   SwitchCommandRequest = 33, ListEntitiesNumberResponse = 49, NumberStateResponse = 50, NumberCommandRequest = 51,
   ListEntitiesButtonResponse = 61, ButtonCommandRequest = 62, ListEntitiesEventResponse = 107, EventResponse = 108,
   ListEntitiesValveResponse = 109, ValveStateResponse = 110, ValveCommandRequest = 111,
+  ListEntitiesUpdateResponse = 116, UpdateStateResponse = 117, UpdateCommandRequest = 118,
 };
 
 // Protobuf, just the wire types these messages use.

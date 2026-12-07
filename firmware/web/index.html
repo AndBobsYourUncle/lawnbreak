@@ -1004,9 +1004,10 @@ async function loadSettings() {
   let inf = {};
   try { inf = await (await fetch("/api/info")).json(); } catch (e) {}
   sec("s-about", S ? `<p class="eyebrow">About</p><div class="sub">Rain Bird model ${S.model} · firmware ${esc(S.firmware)} · protocol ${esc(S.protocol)}<br>Module ${esc(S.id)}${inf.version ? " · Lawnbreak " + esc(inf.version) : ""} · API ${S.api}</div>
-    ${inf.updates && (!claimed || may("owner")) ? `<div class="bar" style="margin-top:10px"><button class="quiet" id="fwPick">Update the module…</button><input type="file" id="fwFile" accept=".bin" hidden></div><div id="fwMsg" class="sub"></div>` : ""}
+    ${inf.updates && (!claimed || may("owner")) ? `<div id="fwRel" class="sub" style="margin-top:10px"></div><div class="bar" style="margin-top:10px"><button id="fwInstall" hidden>Install the update</button><button class="quiet" id="fwPick">Update from a file…</button><input type="file" id="fwFile" accept=".bin" hidden></div><div id="fwMsg" class="sub"></div>` : ""}
     ${!claimed || may("manager") ? `<div class="bar" style="margin-top:10px"><button class="quiet probe-run">Probe the controller…</button></div><div class="probe-out" hidden></div>` : ""}
     <p class="sub" style="margin-top:10px">Includes micro-ecc (© 2014 Kenneth MacKay, BSD 2-Clause) and, on the Raspberry Pi, OpenSSL (Apache 2.0). Thanks to adidooo, whose public work on the ESP-Me3's link made this possible.</p>` : "");
+  loadRelease();
 }
 // The controller probe (docs/compatibility.md): read-only questions, and a report to share. It pauses the module's
 // own session for two minutes. One also runs by itself when a controller never answers; that one shows on load.
@@ -1064,6 +1065,31 @@ document.addEventListener("change", e => {
 });
 
 document.addEventListener("click", e => { if (e.target.id === "fwPick") $("fwFile").click(); });
+// Published releases (core/api_release.cpp): the module checks every 6 hours; the owner installs with one tap. It
+// downloads, checks the release key's signature, and installs like a file would.
+async function loadRelease() {
+  if (!$("fwRel")) return;
+  try {
+    const u = await api("GET", "/api/update");
+    $("fwRel").innerHTML = u.busy ? "Updating… the module restarts when it's done."
+      : u.available ? `<b>Update available: Lawnbreak ${esc(u.latest)}</b>${u.notes ? "<br>" + esc(u.notes) : ""}`
+      : u.latest ? "Up to date." : u.error ? esc(u.error) : "";
+    $("fwInstall").hidden = !u.available || u.busy;
+    $("fwInstall").onclick = () => confirmSheet("Install Lawnbreak " + u.latest + "?", "The module downloads it, checks it's signed by Lawnbreak, and restarts with it. The controller keeps its schedules, and any watering carries on. If the new firmware doesn't run cleanly, it goes back to this one by itself.", "Install", async () => {
+      try {
+        await api("POST", "/api/update/install");
+        $("fwInstall").hidden = true;
+        $("fwRel").textContent = "Downloading and checking… about a minute.";
+        const t0 = Date.now();
+        const back = setInterval(async () => {
+          try { const i = await (await fetch("/api/info", { cache: "no-store" })).json(); if (i.version === u.latest) { clearInterval(back); toast("Updated to " + u.latest); start(); return; } } catch (err) {}
+          try { const s = await api("GET", "/api/update"); if (!s.busy && s.error) { clearInterval(back); toast(s.error, true); loadRelease(); return; } } catch (err) {}
+          if (Date.now() - t0 > 240000) { clearInterval(back); $("fwRel").textContent = "It hasn't come back yet. Give it a minute and reload."; }
+        }, 3000);
+      } catch (err) { toast(err.message, true); }
+    });
+  } catch (e) {}
+}
 
 function confirmSheet(title, text, verb, fn) {
   sheet(`<h2>${esc(title)}</h2><p class="sub">${esc(text)}</p><div class="bar"><button class="quiet" id="cfX">Cancel</button><button class="danger" id="cfGo">${esc(verb)}</button></div>`);

@@ -98,6 +98,24 @@ int main(int argc, char** argv) {
     return true;
   });
   api.start_weather();
+  if (getenv("LB_SIM_UPDATE")) {   // and fetch published releases with curl too (core/api_release.cpp)
+    api.set_download([](const std::string& host, const std::string& path, std::string& body, std::string& err) {
+      std::string cmd = "curl -sf --max-time 120 'https://" + host + path + "'";
+      FILE* f = popen(cmd.c_str(), "r");
+      if (!f) { err = "can't run curl"; return false; }
+      char buf[65536];
+      size_t n;
+      body.clear();
+      while ((n = fread(buf, 1, sizeof buf, f)) > 0) body.append(buf, n);
+      if (pclose(f) != 0 || body.empty()) { err = "curl couldn't download from " + host; return false; }
+      return true;
+    });
+    // LB_SIM_RELEASE=host/path/to/release.json: another release file (with LB_SIM_RELEASE_KEY, its signing key's public half)
+    if (const char* rel = getenv("LB_SIM_RELEASE")) {
+      std::string r = rel;
+      api.set_release_source(r.substr(0, r.find('/')), r.substr(r.find('/')), getenv("LB_SIM_RELEASE_KEY") ? getenv("LB_SIM_RELEASE_KEY") : "");
+    }
+  }
   api.start_alerts();   // no sender on the Mac sim: alerts queue and show in the app, nothing leaves
   static rb::MqttClient mqtt(api, id, [] { return ctl.status().version; });   // Home Assistant (plain MQTT here)
   api.on_mqtt_change([] { mqtt.restart(); });

@@ -30,6 +30,8 @@ Home Assistant gets its own access, like a person. On the module's web page, und
 
 Tap **Save**. Home Assistant reconnects by itself and picks up the change. Anything Home Assistant does shows as **Home Assistant** in the activity log and in the history.
 
+Firmware updates show up in Home Assistant too: the module's **Firmware** entity appears in **Settings** → **Updates** when there's a new release, and **Install** updates it. See [Updating the firmware](/docs/the-module#updating-the-firmware).
+
 **New key** makes a new key and disconnects Home Assistant until you give it the new one. Turning off **Home Assistant can find and connect to it** stops it from connecting at all. Resetting access at the controller also makes a new key.
 
 ## What appears in Home Assistant

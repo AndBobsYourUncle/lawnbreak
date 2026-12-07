@@ -25,7 +25,16 @@ The app shows **Sending the update…**, then **Restarting…**, and the card tu
 
 If the app says the module is back but still on its old firmware, the update didn't take, and it's still running the old version safely. Try again. If it says the module hasn't come back yet, give it a minute and look again.
 
-The owner can also update from the module's [web page](/docs/web-page): **Settings** → **About** → **Update the module…**, then choose a firmware file. That's mostly for people who build their own.
+### From the web page or Home Assistant
+
+Modules on firmware from December 2026 or later also check for new releases themselves, every 6 hours. Each release is signed, and the module only installs one that's signed by Lawnbreak and matches what was published.
+
+- **On the web page:** go to **Settings** → **About**. When there's a new version, it says **Update available**. Tap **Install the update**. The module downloads it, checks it and restarts with it, in about a minute.
+- **In Home Assistant:** the module's **Firmware** update shows in **Settings** → **Updates**, like any other device's, with what changed. Click **Install**. Home Assistant needs to be allowed at least **Water and stop**. See [Home Assistant](/docs/home-assistant).
+
+The same safety applies: watering carries on, and if the new firmware doesn't run cleanly it goes back to the old one by itself.
+
+The owner can also install a firmware file by hand: on the web page, **Settings** → **About** → **Update from a file…**. That's mostly for people who build their own.
 
 ## Changing its Wi-Fi
 

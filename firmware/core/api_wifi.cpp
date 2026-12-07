@@ -71,6 +71,29 @@ Response Api::wifi_route(const std::string& method, const std::vector<std::strin
 // POST /api/update (owner): the body is a firmware image (lawnbreak.bin from an ESP-IDF build).
 Response Api::update_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const std::string& who) {
   if (!updater_) return error(404, "this module is updated another way (on the Pi: deploy/install.sh)");
+  // the published release (core/api_release.cpp): what's installed, what's latest, and installing it
+  if (method == "GET" && p.size() == 2) {
+    Release r = latest_release();
+    std::lock_guard<std::mutex> g(mu_);
+    return {200, "application/json",
+            "{\"current\":" + json::str(version_) + ",\"latest\":" + json::str(r.version) + ",\"notes\":" + json::str(r.notes) +
+                ",\"page\":" + json::str(r.page) + ",\"available\":" + (!r.version.empty() && r.version != version_ ? "true" : "false") +
+                ",\"checked\":" + std::to_string(release_checked_) + ",\"error\":" + json::str(release_error_) +
+                ",\"busy\":" + (update_busy_ ? "true" : "false") + "}"};
+  }
+  if (method == "POST" && p.size() == 3 && p[2] == "check") {
+    std::string err;
+    if (!check_release(err)) return error(502, err);
+    return update_route("GET", {"api", "update"}, "", who);
+  }
+  if (method == "POST" && p.size() == 3 && p[2] == "install") {
+    if (update_busy_) return error(409, "already updating");
+    std::thread([this, who] {   // a minute or so: the reply goes now, the page follows GET /api/update
+      std::string err;
+      install_release(who, err);
+    }).detach();
+    return {202, "application/json", "{\"ok\":true,\"started\":true}"};
+  }
   if (method != "POST" || p.size() != 2) return error(405, "POST /api/update with the firmware image as the body");
   if (body.size() < 1024) return error(400, "that's not a firmware image");
   std::string version, err;

@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := all
 CXX ?= g++
 CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -pthread
-CORE := core/proto.cpp core/manchester.cpp core/objects.cpp core/controller.cpp core/api.cpp core/auth.cpp core/crypto.cpp core/tunnel.cpp core/weather.cpp core/alerts.cpp core/mqtt.cpp core/api_mqtt.cpp core/api_calendar.cpp core/api_web.cpp core/api_clock.cpp core/api_dry.cpp core/tz_table.cpp core/seal.cpp core/api_wifi.cpp core/debug.cpp core/api_debug.cpp core/esphome.cpp core/api_esphome.cpp
+CORE := core/proto.cpp core/manchester.cpp core/objects.cpp core/controller.cpp core/api.cpp core/auth.cpp core/crypto.cpp core/tunnel.cpp core/weather.cpp core/alerts.cpp core/mqtt.cpp core/api_mqtt.cpp core/api_calendar.cpp core/api_web.cpp core/api_clock.cpp core/api_dry.cpp core/tz_table.cpp core/seal.cpp core/api_wifi.cpp core/debug.cpp core/api_debug.cpp core/esphome.cpp core/api_esphome.cpp core/api_release.cpp
 CC ?= cc
 UECC := build/uECC.o
 
