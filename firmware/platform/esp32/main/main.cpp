@@ -27,6 +27,7 @@
 #include "link_esp32.hpp"
 #include "mdns.h"
 #include "mqtt_client.hpp"
+#include "esphome_server.hpp"
 #include "nvs_flash.h"
 #include "relay_client.hpp"
 #include "button.hpp"
@@ -172,6 +173,19 @@ extern "C" void app_main() {
   mqtt.start();
   relay.start();
   api.set_local_name(std::string(host) + ".local");
+  api.set_version(lbota::version());
+  // Home Assistant's ESPHome integration (docs/home-assistant.md): found by itself over mDNS, added with the key
+  {
+    char machex[13];
+    snprintf(machex, sizeof machex, "%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    static rb::EsphomeServer esph(api, host, machex, [] { return ctl.status().version; }, kPort);
+    api.on_esphome_change([] { esph.restart(); });
+    esph.start();
+    auto txt = rb::esphome_txt(api, machex);
+    std::vector<mdns_txt_item_t> items;
+    for (auto& t : txt) items.push_back({t.first.c_str(), t.second.c_str()});
+    mdns_service_add(host, "_esphomelib", "_tcp", esph.port(), items.data(), items.size());
+  }
   // Wi-Fi from the page and the app (passwords sealed to the module's key), and the setup portal
   rb::Api::WifiHooks wh;
   wh.status = lbwifi::status_json;
@@ -179,7 +193,6 @@ extern "C" void app_main() {
   wh.join = lbwifi::join;
   api.set_wifi(wh);
   api.set_captive(lbwifi::own_on);
-  api.set_version(lbota::version());
   api.set_updater([](const std::string& image, std::string& version, std::string& err) {
     bool ok = false;
     on_flash_task([&] { ok = lbota::apply(image, version, err); });

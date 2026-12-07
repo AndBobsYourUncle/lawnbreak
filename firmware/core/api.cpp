@@ -115,6 +115,12 @@ Api::Api(Controller& c, std::function<std::string()> load, std::function<void(co
         mqtt_.zones = parse_zones(f[9]); mqtt_.run_minutes = std::max(1, std::atoi(f[10].c_str()));
       }
     }
+    else if (line.compare(0, tab, "esphome") == 0) {   // esphome \t on \t key (base64)
+      size_t t2 = line.find('\t', tab + 1);
+      esphome_.enabled = line.compare(tab + 1, 1, "1") == 0;
+      std::string k;
+      if (t2 != std::string::npos && unbase64(line.substr(t2 + 1), k) && k.size() == 32) esphome_.key = k;
+    }
     else if (line.compare(0, tab, "alertdest") == 0) {   // alertdest \t id \t started \t container \t env \t api \t web \t name \t key \t by
       std::vector<std::string> f;
       size_t a = tab + 1;
@@ -204,8 +210,13 @@ Api::Api(Controller& c, std::function<std::string()> load, std::function<void(co
   // saved by 0.1.0+c915336, which kept the token while off but not the relay to offer: offer the token's relay
   if (!saw_relayoff && relay_url_.empty() && !relay_token_.empty()) relay_last_ = relay_token_url_;
   apply_tz();
+  bool fresh = false;
+  if (esphome_.key.size() != 32) { esphome_.key = random_bytes(32); fresh = true; }   // Home Assistant's key (ESPHome)
   if (box_priv_.size() != 32 || box_pub_.size() != 64) {   // first boot: this module's tunnel key
     p256_keypair(box_priv_, box_pub_);
+    fresh = true;
+  }
+  if (fresh) {
     save_state();
   }
 }
@@ -269,10 +280,11 @@ void Api::save_state() {
       snprintf(wb, sizeof wb, "wtotal\t%.1f\n", water_total_l_);
       blob += wb;
     }
-    if (!mqtt_.host.empty())
+    if (!mqtt_.host.empty() || mqtt_.role != MqttConfig{}.role || !mqtt_.zones.empty() || mqtt_.run_minutes != MqttConfig{}.run_minutes)   // also Home Assistant's access over ESPHome
       blob += "mqtt\t" + std::string(mqtt_.enabled ? "1" : "0") + "\t" + mqtt_.host + "\t" + std::to_string(mqtt_.port) + "\t" +
               (mqtt_.tls ? "1" : "0") + "\t" + mqtt_.user + "\t" + mqtt_.pass + "\t" + mqtt_.base + "\t" + mqtt_.discovery + "\t" +
               mqtt_.role + "\t" + zones_csv(mqtt_.zones) + "\t" + std::to_string(mqtt_.run_minutes) + "\n";
+    if (esphome_.key.size() == 32) blob += "esphome\t" + std::string(esphome_.enabled ? "1" : "0") + "\t" + base64(esphome_.key) + "\n";
     for (auto& d : dests_)
       blob += "alertdest\t" + d.id + "\t" + (d.started ? "1" : "0") + "\t" + d.container + "\t" + d.env + "\t" + d.api_token + "\t" +
               d.web_token + "\t" + d.name + "\t" + to_hex(d.key) + "\t" + d.by + "\n";
@@ -525,6 +537,7 @@ Response Api::serve(const std::string& method, const std::string& path, const st
   if (p.size() >= 2 && p[1] == "dry") return dry_route(method, p, body);
   if (p.size() == 2 && p[1] == "rules") return rules_route(method, body);
   if (p.size() == 2 && p[1] == "mqtt") return mqtt_route(method, body);
+  if (p.size() == 2 && p[1] == "esphome") return esphome_route(method, body);
   if (p.size() >= 2 && p[1] == "calendar") return calendar_route(method, p, path, {});
   if (p.size() == 2 && p[1] == "order" && method == "PUT") return put_order(body);
   if (p.size() >= 2 && p[1] == "programs") {
@@ -1651,6 +1664,7 @@ Need need_for(const std::string& m, const std::vector<std::string>& p) {
   if (m == "GET" && r == "info") { n.open = true; return n; }
   if (r == "claim" || (r == "invites" && p.size() == 3 && p[2] == "redeem")) { n.open = true; return n; }
   if (r == "web" && p.size() == 2 && m == "GET") { n.open = true; return n; }   // the login page asks: is there a password?
+  if (r == "esphome") { n.perm = Perm::Owner; return n; }   // even reading: it shows Home Assistant's key
   if (m == "GET") return n;   // status, programs, activity, whoami...
   if (r == "stop" || r == "advance" || r == "rain-delay") { n.perm = Perm::Operate; return n; }
   if (r == "zones" && p.size() == 4 && (p[3] == "run" || p[3] == "note")) { n.perm = Perm::Operate; n.zone = std::atoi(p[2].c_str()); return n; }
@@ -1683,6 +1697,7 @@ std::string Api::describe(const std::string& m, const std::vector<std::string>& 
   if (r == "zones" && p.size() == 4 && p[3] == "note" && json::get_string(body, "note", s))
     return s.empty() ? "Cleared the note on " + zone_name(std::atoi(p[2].c_str())) : "Flagged " + zone_name(std::atoi(p[2].c_str())) + ": " + s;
   if (r == "zones" && p.size() == 4 && p[3] == "flow") return "";
+  if (r == "esphome") return json::get_bool(body, "new_key", b) && b ? "Made a new Home Assistant key" : json::get_bool(body, "enabled", b) ? (b ? "Turned on Home Assistant discovery" : "Turned off Home Assistant discovery") : "Changed what Home Assistant may do";
   if (r == "mqtt") return json::get_bool(body, "enabled", b) && !b ? "Turned Home Assistant off" : "Changed the Home Assistant settings";
   if (r == "rules") return json::get_string(body, "days", s) && s == "any" && body.find("\"no_from\":-1") != std::string::npos ? "Cleared the watering rules" : "Changed the watering rules";
   if (r == "weather" && p.size() == 2) return json::get_bool(body, "enabled", b) && !b ? "Turned weather skip off" : "Changed the weather skip settings";
@@ -2031,6 +2046,7 @@ void Api::watch_claim() {
         cal_token_ = to_hex(random_bytes(16));   // the old calendar link stops working
         dests_.clear();                          // the iPhones that got alerts
         mqtt_ = MqttConfig{};                    // the Home Assistant broker and its password
+        esphome_.key = random_bytes(32);         // and Home Assistant's ESPHome key: it has to be added again
         relay_url_.clear(); relay_last_.clear(); relay_connected_ = false; relay_error_.clear();   // remote access off; the relay token stays, so the same relay still accepts it
         who = "At the controller";
         what = "Reset access at the controller: everyone removed, unclaimed";
@@ -2058,6 +2074,7 @@ void Api::watch_claim() {
     log(who, what);
     if (unclaim) {   // outside the lock: these reconnect (or disconnect) the broker and the relay
       if (mqtt_changed_) mqtt_changed_();
+      if (esphome_changed_) esphome_changed_();
       if (relay_changed_) relay_changed_();
     }
     return;

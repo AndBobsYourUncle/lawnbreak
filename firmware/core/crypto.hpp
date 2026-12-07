@@ -23,6 +23,10 @@ std::string chacha20poly1305_seal(const std::string& key, const std::string& non
 bool chacha20poly1305_open(const std::string& key, const std::string& nonce12, const std::string& aad,
                            const std::string& sealed, std::string& plain);
 
+// X25519 (RFC 7748), for Home Assistant's encrypted ESPHome API (core/esphome.cpp): 32-byte scalar and u-coordinate.
+std::string x25519(const std::string& scalar, const std::string& point);
+std::string x25519_base(const std::string& scalar);   // the public key for a private one
+
 std::string base64(const std::string& raw);
 bool unbase64(const std::string& b64, std::string& raw);
 

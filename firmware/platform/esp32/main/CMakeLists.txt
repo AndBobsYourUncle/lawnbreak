@@ -1,11 +1,11 @@
 # The shared module code (firmware/core, firmware/net) plus this platform layer.
 set(FW ${CMAKE_CURRENT_LIST_DIR}/../../..)
-set(CORE proto manchester objects controller api auth crypto tunnel weather alerts mqtt api_mqtt api_calendar api_web api_clock api_dry tz_table seal api_wifi debug api_debug)
+set(CORE proto manchester objects controller api auth crypto tunnel weather alerts mqtt api_mqtt api_calendar api_web api_clock api_dry tz_table seal api_wifi debug api_debug esphome api_esphome)
 set(SRCS main.cpp link_esp32.cpp tls_esp.cpp wifi.cpp captive_dns.cpp ota.cpp button.cpp web_page.cpp)
 foreach(f ${CORE})
   list(APPEND SRCS ${FW}/core/${f}.cpp)
 endforeach()
-list(APPEND SRCS ${FW}/net/http_server.cpp ${FW}/net/relay_client.cpp ${FW}/net/https_get.cpp ${FW}/net/mqtt_client.cpp
+list(APPEND SRCS ${FW}/net/http_server.cpp ${FW}/net/relay_client.cpp ${FW}/net/https_get.cpp ${FW}/net/mqtt_client.cpp ${FW}/net/esphome_server.cpp
                  ${FW}/third_party/micro-ecc/uECC.c)
 
 idf_component_register(SRCS ${SRCS}

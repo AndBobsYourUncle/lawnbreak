@@ -9,6 +9,8 @@
 #include "../net/relay_client.hpp"
 #include "../net/http_server.hpp"
 #include "../net/mqtt_client.hpp"
+#include "../net/esphome_server.hpp"
+#include "../core/auth.hpp"
 #include "sim_link.hpp"
 
 extern const char* kWebPage;
@@ -101,6 +103,15 @@ int main(int argc, char** argv) {
   api.on_mqtt_change([] { mqtt.restart(); });
   mqtt.start();
   relay.start();
+  // LB_SIM_ESPHOME=6053: Home Assistant's ESPHome integration on that port (a made-up MAC from the id)
+  if (const char* ep = getenv("LB_SIM_ESPHOME")) {
+    std::string h = rb::sha256(id), mac;
+    static const char* hx = "0123456789abcdef";
+    for (int i = 0; i < 6; i++) { uint8_t b = uint8_t(h[size_t(i)]); if (!i) b = uint8_t((b & 0xfe) | 0x02); mac += hx[b >> 4]; mac += hx[b & 15]; }
+    static rb::EsphomeServer esph(api, id, mac, [] { return ctl.status().version; }, port, atoi(ep));
+    api.on_esphome_change([] { esph.restart(); });
+    esph.start();
+  }
   rb::HttpServer::Handlers h;
   h.request = [](const std::string& m, const std::string& p, const std::string& b, const std::map<std::string, std::string>& hd) {
     // simulator only: turn the dial, for testing a claim (POST /sim/dial {"off": true})

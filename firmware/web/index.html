@@ -893,26 +893,40 @@ async function loadSettings() {
     if ($("calReset")) $("calReset").onclick = async () => { try { await api("POST", "/api/calendar/reset"); toast("New link: the old one stops working"); loadSettings(); } catch (e) { toast(e.message, true); } };
   } catch (e) { $("s-cal").hidden = true; }
 
-  // Home Assistant
+  // Home Assistant: its ESPHome integration finds the module by itself and asks for the key (no broker); MQTT for
+  // anyone who'd rather. What Home Assistant may do is the same either way.
   if (may("owner")) {
     try {
-      const m = await api("GET", "/api/mqtt");
-      const st = !m.host ? "Not set up" : !m.enabled ? "Off" : m.connected ? "Connected" : m.error ? "Not connected: " + m.error : "Connecting…";
-      sec("s-ha", `<p class="eyebrow">Home Assistant</p><p class="sub" style="margin:0">Through Home Assistant's MQTT integration: the controller appears as a device with a valve for each zone. <b>${esc(st)}</b></p>
+      const [e, m] = await Promise.all([api("GET", "/api/esphome"), api("GET", "/api/mqtt")]);
+      const est = !e.enabled ? "Off" : e.connected ? "Connected to Home Assistant" : "Not connected yet";
+      const mst = !m.host ? "" : !m.enabled ? "Off" : m.connected ? "Connected" : m.error ? "Not connected: " + m.error : "Connecting…";
+      sec("s-ha", `<p class="eyebrow">Home Assistant</p>
+        <p class="sub" style="margin:0">Home Assistant finds this controller by itself: open <b>Settings → Devices &amp; services</b>, and <b>Configure</b> it under Discovered. When it asks for the encryption key, paste this one. <b>${esc(est)}</b></p>
+        <input type="text" id="eKey" readonly value="${esc(e.key)}" style="width:100%;margin-top:10px;font-family:ui-monospace,monospace" onclick="this.select()">
+        <div class="bar"><button class="quiet" id="eNew">New key</button><button class="quiet" id="eCopy">Copy</button></div>
+        <label class="check"><input type="checkbox" id="eOn" ${e.enabled ? "checked" : ""}> Home Assistant can find and connect to it</label>
+        ${field("Home Assistant may", `<select id="mRole"><option value="viewer">Only watch</option><option value="operator">Water and stop</option><option value="manager">Water, stop and change programs</option></select>`)}
+        ${field("Valves run (minutes)", `<input type="number" id="mMin" min="1" max="120" value="${e.run_minutes}">`)}
+        <div class="bar"><button id="eSave">Save</button></div>
+        <details style="margin-top:14px"${m.host ? " open" : ""}><summary class="sub">Use MQTT instead${mst ? ": <b>" + esc(mst) + "</b>" : ""}</summary>
+        <p class="sub">Through your MQTT broker and Home Assistant's MQTT integration. Use one or the other, not both, or the controller shows up twice.</p>
         <label class="check"><input type="checkbox" id="mOn" ${m.enabled ? "checked" : ""}> Connected to the broker</label>
         <div class="chips">${field("Broker address", `<input type="text" id="mHost" value="${esc(m.host)}" placeholder="192.168.1.10">`)}${field("Port", `<input type="number" id="mPort" value="${m.port}">`)}</div>
         <label class="check"><input type="checkbox" id="mTls" ${m.tls ? "checked" : ""}> Encrypted (TLS)</label>
         <div class="chips">${field("User", `<input type="text" id="mUser" value="${esc(m.user)}" autocomplete="off">`)}${field("Password", `<input type="password" id="mPass" placeholder="${m.has_password ? "saved; type to change" : ""}" autocomplete="new-password">`)}</div>
-        ${field("Home Assistant may", `<select id="mRole"><option value="viewer">Only watch</option><option value="operator">Water and stop</option><option value="manager">Water, stop and change programs</option></select>`)}
-        ${field("Valves run (minutes)", `<input type="number" id="mMin" min="1" max="120" value="${m.run_minutes}">`)}
-        <div class="bar"><button id="mSave">Save</button></div>`);
-      $("mRole").value = m.role;
+        <div class="bar"><button id="mSave">Save MQTT</button></div></details>`);
+      $("mRole").value = e.role;
+      $("eCopy").onclick = () => { $("eKey").select(); try { navigator.clipboard ? navigator.clipboard.writeText(e.key).then(() => toast("Copied"), () => document.execCommand("copy")) : document.execCommand("copy"); toast("Copied"); } catch (x) {} };
+      $("eNew").onclick = async () => { try { await api("PUT", "/api/esphome", { new_key: true }); toast("New key: Home Assistant needs it to reconnect"); loadSettings(); } catch (x) { toast(x.message, true); } };
+      $("eSave").onclick = async () => {
+        try { await api("PUT", "/api/esphome", { enabled: $("eOn").checked, role: $("mRole").value, run_minutes: +$("mMin").value || 10 }); toast("Saved"); setTimeout(loadSettings, 3000); } catch (x) { toast(x.message, true); }
+      };
       $("mSave").onclick = async () => {
         const b = { enabled: $("mOn").checked, host: $("mHost").value.trim(), port: +$("mPort").value || 1883, tls: $("mTls").checked, user: $("mUser").value.trim(), role: $("mRole").value, run_minutes: +$("mMin").value || 10 };
         if ($("mPass").value) b.pass = $("mPass").value;
-        try { await api("PUT", "/api/mqtt", b); toast("Saved"); setTimeout(loadSettings, 3000); } catch (e) { toast(e.message, true); }
+        try { await api("PUT", "/api/mqtt", b); toast("Saved"); setTimeout(loadSettings, 3000); } catch (x) { toast(x.message, true); }
       };
-    } catch (e) { $("s-ha").hidden = true; }
+    } catch (x) { $("s-ha").hidden = true; }
   } else $("s-ha").hidden = true;
 
   // people

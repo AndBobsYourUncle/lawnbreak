@@ -1,8 +1,24 @@
 # Home Assistant
 
-The module talks to Home Assistant over **MQTT**, with Home Assistant's **MQTT discovery**: once it's connected, the controller appears in Home Assistant by itself as a device. There's no custom integration to install and nothing to configure on the Home Assistant side beyond MQTT itself. Everything stays on the local network.
+Two ways, with the same entities, the same access (role, zones, valve run length) and the same commands:
 
-## Setting it up
+- **The ESPHome API (the default).** The module speaks ESPHome's native API, so Home Assistant's built-in ESPHome integration discovers it and asks for its key. No broker, nothing to install.
+- **MQTT**, with Home Assistant's MQTT discovery, for anyone who already runs a broker.
+
+Use one, not both, or the controller appears twice. Everything stays on the local network.
+
+## The ESPHome API
+
+`core/esphome.cpp` (protocol), `core/api_esphome.cpp` (entities, commands, settings), `net/esphome_server.cpp` (connections). Tested with `make test-esphome`, which drives the simulator with Home Assistant's own client library (aioesphomeapi), and against Home Assistant 2026.12.1 in Docker.
+
+- **Port 6053**, advertised over mDNS as `_esphomelib._tcp` with ESPHome's TXT records (`mac`, `version`, `friendly_name`, `api_encryption`, `project_name`…), so Home Assistant lists it under Discovered.
+- **Encrypted only:** `Noise_NNpsk0_25519_ChaChaPoly_SHA256`, with a 32-byte key the module makes on first start (base64 in the web page's Home Assistant section; `GET /api/esphome`, owner only). A client without the key gets "Bad indicator byte" (Home Assistant asks for the key); a wrong key gets "Handshake MAC failure" (Home Assistant says it's invalid). `PUT /api/esphome {"new_key":true}` replaces it; an ownership reset at the controller does too.
+- **Who it says it is:** API 1.10, ESPHome version `2025.11.0` (what it implements), compilation time `Lawnbreak <version>`, project `Lawnbreak.Lawnbreak module` (Home Assistant shows "Lawnbreak module by Lawnbreak"), and the web page's port for Home Assistant's **Visit** link.
+- **Entities:** read back from the MQTT discovery configs (`Api::mqtt_discovery`), so both offer the same thing. Text-valued sensors (Watering, Next watering, Weather skip, *zone* last watered) are text sensors; timestamps are ISO 8601 text sensors with the `timestamp` device class. ESPHome has no attributes, so Next watering's program and zones and Zone problems' notes are MQTT only. Keys are FNV-1 of `<kind>/<object id>`.
+- **Commands** become the matching MQTT command (`Api::mqtt_command`), so they're checked against Home Assistant's access and logged as "Home Assistant". A valve says `IS_OPENING` before the controller is asked, then open once it confirms.
+- **Changes:** states go out as they change (the countdown at most every 30 s). When the entity list changes (a rename, other access) the module disconnects; Home Assistant reconnects at once and reads the new list. Up to 4 connections.
+
+## MQTT: setting it up
 
 1. **In Home Assistant:** have the MQTT integration set up (Settings → Devices & services → MQTT), usually with the Mosquitto add-on as the broker. A broker user just for Lawnbreak is best.
 2. **In the Lawnbreak app:** Settings → this controller → **Home Assistant** (owner only). Fill in:

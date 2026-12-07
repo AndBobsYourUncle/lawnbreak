@@ -96,8 +96,8 @@ Dongle, With Claude](https://blog.nickpage.tech/post/2026-12-06-replaced-my-spri
 
 ### Open to everything else
 
-- **Home Assistant, automatically:** over MQTT with discovery, the controller appears as a device with a valve per
-  zone, program buttons, rain delay, what's watering, next watering, events for automations, and water use in the
+- **Home Assistant, automatically:** Home Assistant discovers the module through its ESPHome integration and asks
+  for its key, no broker needed (or use MQTT). The controller appears as a device with a valve per zone, program buttons, rain delay, what's watering, next watering, events for automations, and water use in the
   **Energy dashboard**.
 - **A documented HTTP API** with a live event stream, and **API keys** with roles, zones and expiry, for Homebridge,
   Node-RED or your own scripts. A command-line client, [`tools/lb.py`](tools/lb.py), is included.
@@ -130,7 +130,7 @@ Then build the iPhone app (below) and set the module up from it.
 
 | Path | What |
 |---|---|
-| [`firmware/`](firmware/) | The module's firmware, in portable C++17. `core/` covers the controller protocol, the API, schedules and history. `net/` covers the relay, MQTT and HTTPS. `platform/esp32/` targets the XIAO ESP32S3 module, and `platform/linux/` targets a Raspberry Pi. `web/` is the page the module serves |
+| [`firmware/`](firmware/) | The module's firmware, in portable C++17. `core/` covers the controller protocol, the API, schedules and history. `net/` covers the relay, Home Assistant (ESPHome API and MQTT) and HTTPS. `platform/esp32/` targets the XIAO ESP32S3 module, and `platform/linux/` targets a Raspberry Pi. `web/` is the page the module serves |
 | [`ios/`](ios/) | The iPhone app (SwiftUI), with its widgets, Apple Watch app and notification extension. `LawnbreakKit/` is the shared Swift package |
 | [`relay/`](relay/) | An optional relay for remote access, as a Cloudflare Worker you run on your own account. It's end-to-end encrypted, so the relay can't read or change anything |
 | [`hardware/breadboard/`](hardware/breadboard/) | **The breadboard build:** no soldering, Amazon parts, powered by a USB charger. A step-by-step guide with the breadboard drawn hole by hole |

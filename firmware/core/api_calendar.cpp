@@ -54,6 +54,10 @@ void line(std::string& out, const std::string& l) {   // fold at 75 octets, CRLF
 
 void Api::mqtt_event(const std::string& type, const std::string& fields_json) {
   std::lock_guard<std::mutex> g(mu_);
+  if (esphome_.enabled) {
+    esphome_events_.push_back({++esphome_seq_, type});
+    while (esphome_events_.size() > 50) esphome_events_.pop_front();
+  }
   if (!mqtt_.enabled) return;
   mqtt_events_.push_back("{\"event_type\":" + json::str(type) + (fields_json.empty() ? "" : "," + fields_json) + "}");
   while (mqtt_events_.size() > 50) mqtt_events_.pop_front();

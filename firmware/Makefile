@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := all
 CXX ?= g++
 CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -pthread
-CORE := core/proto.cpp core/manchester.cpp core/objects.cpp core/controller.cpp core/api.cpp core/auth.cpp core/crypto.cpp core/tunnel.cpp core/weather.cpp core/alerts.cpp core/mqtt.cpp core/api_mqtt.cpp core/api_calendar.cpp core/api_web.cpp core/api_clock.cpp core/api_dry.cpp core/tz_table.cpp core/seal.cpp core/api_wifi.cpp core/debug.cpp core/api_debug.cpp
+CORE := core/proto.cpp core/manchester.cpp core/objects.cpp core/controller.cpp core/api.cpp core/auth.cpp core/crypto.cpp core/tunnel.cpp core/weather.cpp core/alerts.cpp core/mqtt.cpp core/api_mqtt.cpp core/api_calendar.cpp core/api_web.cpp core/api_clock.cpp core/api_dry.cpp core/tz_table.cpp core/seal.cpp core/api_wifi.cpp core/debug.cpp core/api_debug.cpp core/esphome.cpp core/api_esphome.cpp
 CC ?= cc
 UECC := build/uECC.o
 
@@ -12,7 +12,7 @@ UECC := build/uECC.o
 $(UECC): third_party/micro-ecc/uECC.c
 	@mkdir -p build
 	$(CC) -O2 -c -o $@ $<
-NET := net/http_server.cpp net/relay_client.cpp net/https_get.cpp net/mqtt_client.cpp
+NET := net/http_server.cpp net/relay_client.cpp net/https_get.cpp net/mqtt_client.cpp net/esphome_server.cpp
 LINUX := platform/linux/link_linux.cpp platform/linux/main.cpp
 
 all: build/rbmod
@@ -42,6 +42,10 @@ build/seal_check: core/seal.cpp core/crypto.cpp core/auth.cpp test/seal_check.cp
 test-seal: build/seal_check
 	node test/seal_test.mjs
 
+# the ESPHome API against Home Assistant's own client library; needs aioesphomeapi (pip install aioesphomeapi)
+test-esphome: build/rbmod-sim
+	python3 test/esphome_test.py
+
 sim: build/rbmod-sim
 
 test: build/test_core
@@ -50,4 +54,4 @@ test: build/test_core
 clean:
 	rm -rf build
 
-.PHONY: all test test-seal sim clean
+.PHONY: all test test-seal test-esphome sim clean

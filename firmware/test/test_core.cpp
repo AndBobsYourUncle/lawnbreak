@@ -11,6 +11,7 @@
 #include "../core/tunnel.hpp"
 #include "../core/json.hpp"
 #include "../core/mqtt.hpp"
+#include "../core/esphome.hpp"
 extern "C" {
 #include "../third_party/micro-ecc/uECC.h"
 }
@@ -826,6 +827,62 @@ static void test_controller_and_api() {
     ha.handle("PUT", "/api/mqtt", "{\"role\":\"operator\"}");
     disc = ha.mqtt_discovery();
     CHECK(!find("homeassistant/button/lawnbreak_lb_test01/program_A/config").empty(), "every zone: whole programs offered");
+  }
+
+  // Home Assistant through the ESPHome API: X25519, protobuf, and the entities and commands (the same as MQTT's)
+  {
+    auto unhex = [](const std::string& h) { std::string o; for (size_t i = 0; i + 1 < h.size(); i += 2) o += char(std::stoi(h.substr(i, 2), nullptr, 16)); return o; };
+    std::string alice = unhex("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a");
+    CHECK(to_hex(x25519_base(alice)) == "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a", "X25519: RFC 7748 public key");
+    CHECK(to_hex(x25519(alice, unhex("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f"))) ==
+              "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742", "X25519: RFC 7748 shared secret");
+    esphome::Pb pb;
+    pb.fixed32(1, 0xdeadbeef); pb.str(2, "zone_3"); pb.flt(3, 0.5f); pb.varint(300, 70000); pb.boolean(4, true);
+    std::vector<esphome::PbField> fs;
+    CHECK(esphome::pb_parse(pb.out, fs) && fs.size() == 5 && fs[0].v == 0xdeadbeef && fs[1].bytes == "zone_3" && fs[2].f() == 0.5f &&
+              fs[3].num == 300 && fs[3].v == 70000 && fs[4].v == 1, "protobuf round trip");
+    esphome::Noise wrong(std::string(32, 'k'));
+    CHECK(wrong.respond(std::string(48, 'x'), std::string(32, 'e')).empty() && !wrong.ready(), "a handshake that doesn't decrypt is refused");
+
+    std::string es;
+    Api eh(ctl, [] { return std::string("name\tHome\n"); }, [&](const std::string& x) { es = x; }, "<html>", "lb-test02");
+    std::string key = eh.esphome_config().key;
+    CHECK(key.size() == 32 && es.find("esphome\t1\t" + base64(key) + "\n") != std::string::npos, "a key made on first start, and saved");
+    Api eh2(ctl, [&] { return es; }, [](const std::string&) {}, "<html>", "lb-test02");
+    CHECK(eh2.esphome_config().key == key, "the key survives a restart");
+    CHECK(eh.handle("GET", "/api/esphome", "").body.find(json::str(base64(key))) != std::string::npos, "the page shows the key");
+    auto has = [&](uint16_t type, const std::string& object) {
+      for (auto& m : eh.esphome_list()) {
+        std::vector<esphome::PbField> f;
+        esphome::pb_parse(m.second, f);
+        if (m.first == type && esphome::pb_get(f, 1) && esphome::pb_get(f, 1)->bytes == object) return true;
+      }
+      return false;
+    };
+    CHECK(has(esphome::ListEntitiesValveResponse, "zone_3") && has(esphome::ListEntitiesButtonResponse, "stop") &&
+              has(esphome::ListEntitiesTextSensorResponse, "next_watering") && has(esphome::ListEntitiesEventResponse, "watering"),
+          "valves, stop, next watering and the watering event listed");
+    eh.handle("POST", "/api/stop", "");
+    wait_for([&] { return ctl.status().active.empty(); });
+    esphome::Pb open;
+    open.fixed32(1, esphome::key_for("valve/zone_3")); open.boolean(2, true); open.flt(3, 1.0f);
+    bool said_opening = false;
+    eh.esphome_command(esphome::ValveCommandRequest, open.out, [&] { said_opening = eh.mqtt_state().find("\"opening\":[3]") != std::string::npos; });
+    CHECK(said_opening, "a valve says opening before the controller is asked");
+    CHECK(wait_for([&] { auto a = ctl.status().active; return std::find(a.begin(), a.end(), 3) != a.end(); }), "a valve command waters the zone");
+    auto st = eh.esphome_states();
+    std::vector<esphome::PbField> vf;
+    esphome::pb_parse(st[esphome::key_for("valve/zone_3")].second, vf);
+    CHECK(esphome::pb_get(vf, 2) && esphome::pb_get(vf, 2)->f() == 1.0f, "its state reads open");
+    eh.handle("POST", "/api/stop", "");
+    wait_for([&] { return ctl.status().active.empty(); });
+    eh.handle("PUT", "/api/esphome", "{\"role\":\"viewer\"}");
+    CHECK(!has(esphome::ListEntitiesValveResponse, "zone_3") && has(esphome::ListEntitiesBinarySensorResponse, "zone_3") &&
+              !has(esphome::ListEntitiesButtonResponse, "stop"), "a viewer gets sensors, no valves or buttons");
+    eh.esphome_command(esphome::ValveCommandRequest, open.out);
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    CHECK(ctl.status().active.empty(), "and can't water");
+    CHECK(eh.handle("PUT", "/api/esphome", "{\"new_key\":true}").status == 200 && eh.esphome_config().key != key, "a new key");
   }
 
   // the schedule as a calendar, and the Home Assistant extras built on it

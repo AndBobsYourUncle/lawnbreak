@@ -107,6 +107,27 @@ class Api {
   std::atomic<bool> mqtt_debug_{false};
   bool controller_ready() { Status s = c_.status(); return s.connected && !s.programs.empty(); }
 
+  // Home Assistant through the ESPHome native API (docs/home-assistant.md; core/api_esphome.cpp): Home Assistant finds
+  // the module by itself and asks for its key. No broker. The same entities, access (role, zones, run length, shared
+  // with MQTT's settings) and commands as MQTT; net/esphome_server does the talking.
+  struct EsphomeConfig {
+    bool enabled = true;
+    std::string key;   // 32 random bytes, made on first start; Home Assistant asks for it (base64)
+  };
+  EsphomeConfig esphome_config();
+  void set_esphome_clients(int n);
+  void on_esphome_change(std::function<void()> f) { esphome_changed_ = std::move(f); }
+  // ListEntities*Response messages (type, protobuf), then the current state of each (keyed by entity, for sending
+  // only what changed), from what Home Assistant may see.
+  std::vector<std::pair<uint16_t, std::string>> esphome_list();
+  std::map<uint32_t, std::pair<uint16_t, std::string>> esphome_states();
+  // A *CommandRequest from Home Assistant. For a valve, `pending` runs once it reads "opening", before the controller is asked.
+  void esphome_command(uint16_t type, const std::string& pb, const std::function<void()>& pending = {});
+  // Watering events (started, finished, skipped) after `seq`; moves `seq` on. Each connection keeps its own.
+  std::vector<std::string> esphome_events(uint64_t& seq);
+  std::string friendly_name();                // the owner's name for the controller, or "Lawnbreak"
+  const std::string& version() const { return version_; }
+
   // The schedule, worked out from the programs (core/api_calendar.cpp): what will water in the next `days` days.
   struct Planned {
     int64_t start = 0, end = 0;   // unix seconds
@@ -263,6 +284,12 @@ class Api {
   const Grant* api_key(const std::string& path, const std::map<std::string, std::string>& headers, int64_t now);       // mu_ held
   void set_web_password(const std::string& stretched, int64_t now);   // mu_ held: password + the Web page member, sessions cleared
   std::deque<std::string> mqtt_events_;
+  EsphomeConfig esphome_;
+  int esphome_clients_ = 0;
+  std::function<void()> esphome_changed_;
+  std::deque<std::pair<uint64_t, std::string>> esphome_events_;   // (sequence, event type)
+  uint64_t esphome_seq_ = 0;
+  Response esphome_route(const std::string& method, const std::string& body);
   std::map<int, std::pair<bool, int64_t>> valve_pending_;   // zone -> (opening?, since)
   void mqtt_event(const std::string& type, const std::string& fields_json);   // fields: "\"zone\":3,..." (no braces)
   std::string cal_token_;
