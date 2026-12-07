@@ -164,9 +164,9 @@ from. See [`docs/references.md`](docs/references.md) for who found what.
 
 ## Licence
 
-Lawnbreak is source-available: it's free to read, build and change for your own home or other noncommercial use.
-Selling kits, modules or devices, or running a paid service, needs a commercial licence. See
-[`LICENSE.md`](LICENSE.md).
+Lawnbreak is open source: software under Apache 2.0, hardware designs under CERN-OHL-W 2.0, and documentation under
+CC BY 4.0. Anyone may build, change and sell it. The Lawnbreak name and logo aren't licensed, so only the project's
+own boards and kits are sold as Lawnbreak. See [`LICENSE.md`](LICENSE.md).
 
 Lawnbreak isn't affiliated with or endorsed by Rain Bird. "Rain Bird" and "ESP-Me3" are Rain Bird Corporation's
 trademarks, used only to say what this works with.

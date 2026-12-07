@@ -1,5 +1,5 @@
 {
- "built": "2026-12-06",
+ "built": "2026-12-07",
  "pages": [
   {
    "slug": "compatibility",
@@ -14,7 +14,7 @@
   {
    "slug": "home",
    "path": "/",
-   "sha": "960aeb473d2a6594"
+   "sha": "23a02b4443e4d041"
   },
   {
    "slug": "not-found",
@@ -59,7 +59,7 @@
   {
    "slug": "docs__how-it-works",
    "path": "/docs/how-it-works",
-   "sha": "8ef530d98d7b5845"
+   "sha": "791b8c2271a758e0"
   },
   {
    "slug": "docs",

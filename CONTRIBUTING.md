@@ -14,10 +14,9 @@ Code, docs and board changes are welcome too. Two things to know:
 
 - **For anything big, open an issue first.** A quick chat about the approach saves you writing something that
   doesn't fit. Small fixes can go straight to a pull request.
-- **First-timers sign a short agreement, once.** Lawnbreak is free for homes and licensed commercially for kits and
-  products, which helps pay for it. So that your work can be part of both, a bot will ask you to read the
-  [contributor licence agreement](CLA.md) and reply with a one-line comment. You keep the copyright on your work.
-  Reports, probe results and findings in issues don't need it.
+- **Your work stays yours, under the project's licences.** There's no agreement to sign. A contribution is accepted
+  under the licence of the part it changes: Apache 2.0 for software, CERN-OHL-W 2.0 for hardware, CC BY 4.0 for
+  docs (see [`LICENSE.md`](LICENSE.md)). You keep the copyright on your work.
 
 ## Working on it
 

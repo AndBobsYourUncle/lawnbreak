@@ -74,11 +74,12 @@ The few things that go to the internet, all optional except the clock: the forec
 
 All of Lawnbreak is public: the module's firmware, the app, the relay, the board designs and the build guides, on [GitHub](https://github.com/AndBobsYourUncle/lawnbreak).
 
-Lawnbreak is **source-available**. It's free to read, build and change for your own home, or for other noncommercial use. Selling kits, modules or devices built from it, or running a paid service with it, needs a commercial licence.
+Lawnbreak is **open source**. Anyone may use, build, change and sell it, including commercially.
 
-- **Software** (firmware, app, relay, tools) is under the PolyForm Noncommercial 1.0.0 licence.
-- **Hardware designs and documentation** are under CC BY-NC-SA 4.0.
-- **The Lawnbreak name and logo** aren't licensed for others' builds or products. Saying yours is "based on Lawnbreak" is fine.
+- **Software** (firmware, app, relay, tools) is under the Apache License 2.0.
+- **Hardware designs** (board files, schematics, BOMs) are under the CERN Open Hardware Licence v2, Weakly Reciprocal (CERN-OHL-W 2.0). If you sell or share a board made from a changed design, share your changes to the design.
+- **Documentation** is under CC BY 4.0.
+- **The Lawnbreak name and logo** aren't licensed, so only the project's own boards and kits are sold as Lawnbreak. You're welcome to sell your own builds under your own name, and saying yours is "based on Lawnbreak" is fine.
 
 The details are in [LICENSE.md](https://github.com/AndBobsYourUncle/lawnbreak/blob/main/LICENSE.md).
 

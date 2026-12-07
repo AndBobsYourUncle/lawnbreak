@@ -20,6 +20,6 @@ Outside work this project draws on.
 Attribution check (2026-11-25), comparing every source file of ours against both repos:
 - **Product code is our own:** the firmware and the iOS app share only generic lines with them (a `for` loop, reading a file line by line, reading the clock). The handshake is the same 13-step formula, written independently; the formula itself was first posted by biggestchungus (post #18).
 - **Our capture tools borrowed from adidooo's `outils/`:** `tools/tap/rbproto.py` (the command-name table), `sniff.py`, `tap_edges.c` and `mtx.c` (the GPIO setup). Their MIT licence is now in `tools/tap/LICENSE-adidoo-rainbird-esp-me3.txt`, with a note at the top of each of those files. Those portions stay MIT, whatever licence the rest of the project takes.
-- **Licence:** the project is source-available (see `LICENSE.md`); adidooo's MIT portions keep their MIT terms inside it.
+- **Licence:** the project is open source (see `LICENSE.md`); adidooo's MIT portions keep their MIT terms inside it.
 
 Our own findings from captures of the LNK2 and the ESP-Me3 are in `tools/tap/` and `research/02-protocol.md`.
