@@ -41,13 +41,18 @@ def header(section):
             f'<a href="/">Home</a>{links}{cta}</div></details></div></header>')
 
 
+# The site is hosted on Tessryx; the logo is in the workspace's media.
+SERVED = ('<a class="served" href="https://tessryx.com" target="_blank" rel="noopener">'
+          '<img src="https://nicks-org.tessryxusermedia.com/tessryx.svg" alt="" width="14" height="16">Served by Tessryx</a>')
+
+
 def footer():
     cols = "".join(
         f'<div><h4>{t}</h4>' + "".join(f'<a href="{u}">{n}</a>' for n, u in links) + "</div>" for t, links in FOOT)
     return (f'<footer class="foot"><div class="wrap"><div class="about"><a class="brand" href="/">{MARK}Lawnbreak</a>'
             f'<p>Your sprinkler controller, on your own Wi-Fi. No account, no cloud, no subscription.</p></div>{cols}'
-            f'<p class="legal">© 2026 Nicholas Page. Lawnbreak isn\'t made by or affiliated with Rain Bird. Rain Bird, ESP-Me3 '
-            f'and LNK2 are trademarks of Rain Bird Corporation, used only to say what Lawnbreak works with.</p></div></footer>')
+            f'<div class="legal"><p>© 2026 Nicholas Page. Lawnbreak isn\'t made by or affiliated with Rain Bird. Rain Bird, ESP-Me3 '
+            f'and LNK2 are trademarks of Rain Bird Corporation, used only to say what Lawnbreak works with.</p>{SERVED}</div></div></footer>')
 
 
 # Structured data for search engines, on the home page only: the site, and the app it's about.
@@ -166,7 +171,11 @@ RAW_FOOT_CSS = ('<style>#lbfoot{margin-top:64px;font-family:"Instrument Sans",ui
     '#lbfoot .brand{display:inline-flex;align-items:center;gap:9px;color:#eaf3ec;font:800 21px/1 "Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;letter-spacing:-.02em}'
     '#lbfoot .brand svg{width:34px;height:34px;overflow:visible}'
     '#lbfoot p{margin:12px 0 0;color:#7d988a;font-size:14.4px;max-width:288px;text-wrap:balance}'
-    '#lbfoot .legal{text-wrap:pretty;grid-column:1/-1;margin-top:20px;padding-top:20px;border-top:1px solid #1a3123;font-size:12.8px;max-width:none}'
+    '#lbfoot .legal{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;margin-top:20px;padding-top:20px;border-top:1px solid #1a3123}'
+    '#lbfoot .legal p{margin:0;flex:1 1 30rem;font-size:12.8px;max-width:none;text-wrap:pretty}'
+    '#lbfoot a.served{display:inline-flex;align-items:center;gap:8px;padding:0;font-size:12.8px;color:#7d988a;white-space:nowrap}'
+    '#lbfoot a.served:hover{color:#eaf3ec}'
+    '#lbfoot a.served img{width:14px;height:auto}'
     '#lbfoot .nw{white-space:nowrap}'
     '@media (max-width:860px){#lbfoot .wrap{grid-template-columns:1fr 1fr}#lbfoot .about{grid-column:1/-1}}'
     '@media print{#lbfoot{display:none}}</style>')
