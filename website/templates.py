@@ -51,7 +51,7 @@ def footer():
         f'<div><h4>{t}</h4>' + "".join(f'<a href="{u}">{n}</a>' for n, u in links) + "</div>" for t, links in FOOT)
     return (f'<footer class="foot"><div class="wrap"><div class="about"><a class="brand" href="/">{MARK}Lawnbreak</a>'
             f'<p>Your sprinkler controller, on your own Wi-Fi. No account, no cloud, no subscription.</p></div>{cols}'
-            f'<div class="legal"><p>© 2026 Nicholas Page. Lawnbreak isn\'t made by or affiliated with Rain Bird. Rain Bird, ESP-Me3 '
+            f'<div class="legal"><p>© 2026 Nicholas Page. Lawnbreak isn\'t made by or affiliated with Rain Bird. Rain Bird, <span class="nw">ESP-Me3</span> '
             f'and LNK2 are trademarks of Rain Bird Corporation, used only to say what Lawnbreak works with.</p>{SERVED}</div></div></footer>')
 
 
