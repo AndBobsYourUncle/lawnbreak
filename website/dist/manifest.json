@@ -1,5 +1,5 @@
 {
- "built": "2026-12-07",
+ "built": "2026-12-08",
  "pages": [
   {
    "slug": "compatibility",
@@ -54,7 +54,7 @@
   {
    "slug": "docs__home-assistant",
    "path": "/docs/home-assistant",
-   "sha": "1b36be7a99effdc4"
+   "sha": "c150f3e47144252e"
   },
   {
    "slug": "docs__how-it-works",
@@ -64,7 +64,7 @@
   {
    "slug": "docs",
    "path": "/docs",
-   "sha": "192909c4459bf271"
+   "sha": "9c77075baa1a964b"
   },
   {
    "slug": "docs__integrations",
@@ -99,7 +99,7 @@
   {
    "slug": "docs__the-module",
    "path": "/docs/the-module",
-   "sha": "76231f3abb0153c1"
+   "sha": "6dce6bce4e843da7"
   },
   {
    "slug": "docs__troubleshooting",
@@ -139,7 +139,7 @@
   {
    "slug": "build__flash",
    "path": "/build/flash",
-   "sha": "8a1af75758bf8ffb"
+   "sha": "c2db16129d05079f"
   },
   {
    "slug": "build",
@@ -230,28 +230,28 @@
   },
   {
    "file": "website/dist/firmware/manifest.json",
-   "slug": "lawnbreak/site/firmware/0.1.0-2c089bf/manifest.json",
-   "sha": "4215af26b00478f2"
+   "slug": "lawnbreak/site/firmware/0.1.0-5ebe2e6/manifest.json",
+   "sha": "0d85ad8717ead3ae"
   },
   {
    "file": "website/firmware/bootloader.bin",
-   "slug": "lawnbreak/site/firmware/0.1.0-2c089bf/bootloader.bin",
+   "slug": "lawnbreak/site/firmware/0.1.0-5ebe2e6/bootloader.bin",
    "sha": "cb54704e68f7a616"
   },
   {
    "file": "website/firmware/partition-table.bin",
-   "slug": "lawnbreak/site/firmware/0.1.0-2c089bf/partition-table.bin",
+   "slug": "lawnbreak/site/firmware/0.1.0-5ebe2e6/partition-table.bin",
    "sha": "800cf048fe4da14d"
   },
   {
    "file": "website/firmware/ota_data_initial.bin",
-   "slug": "lawnbreak/site/firmware/0.1.0-2c089bf/ota-data-initial.bin",
+   "slug": "lawnbreak/site/firmware/0.1.0-5ebe2e6/ota-data-initial.bin",
    "sha": "7d2c7ac4888bfd75"
   },
   {
    "file": "website/firmware/lawnbreak.bin",
-   "slug": "lawnbreak/site/firmware/0.1.0-2c089bf/lawnbreak.bin",
-   "sha": "4409c2d673b44ca8"
+   "slug": "lawnbreak/site/firmware/0.1.0-5ebe2e6/lawnbreak.bin",
+   "sha": "d131b9a2836ff7f2"
   }
  ]
 }

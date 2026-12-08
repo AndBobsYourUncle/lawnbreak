@@ -35,7 +35,8 @@ def main():
                "page": "https://github.com/AndBobsYourUncle/lawnbreak/commits/main/firmware"}
     json.dump(release, open(os.path.join(OUT, "release.json"), "w"), indent=1)
     open(os.path.join(OUT, "release.json"), "a").write("\n")
-    subprocess.run([sys.executable, os.path.join(REPO, "website", "build.py")], check=True)
+    venv = os.path.join(REPO, "website", ".venv", "bin", "python")   # the site's own (website/README.md)
+    subprocess.run([venv if os.path.exists(venv) else sys.executable, os.path.join(REPO, "website", "build.py")], check=True)
     print(f"{version}: {len(image)} bytes. Commit and push website/ to publish it.")
 
 
