@@ -1066,7 +1066,7 @@ document.addEventListener("change", e => {
 
 document.addEventListener("click", e => { if (e.target.id === "fwPick") $("fwFile").click(); });
 // Published releases (core/api_release.cpp): the module checks every 6 hours; the owner installs with one tap. It
-// downloads, checks the release key's signature, and installs like a file would.
+// downloads it, checks it matches the release, and installs like a file would.
 async function loadRelease() {
   if (!$("fwRel")) return;
   try {
@@ -1075,7 +1075,7 @@ async function loadRelease() {
       : u.available ? `<b>Update available: Lawnbreak ${esc(u.latest)}</b>${u.notes ? "<br>" + esc(u.notes) : ""}`
       : u.latest ? "Up to date." : u.error ? esc(u.error) : "";
     $("fwInstall").hidden = !u.available || u.busy;
-    $("fwInstall").onclick = () => confirmSheet("Install Lawnbreak " + u.latest + "?", "The module downloads it, checks it's signed by Lawnbreak, and restarts with it. The controller keeps its schedules, and any watering carries on. If the new firmware doesn't run cleanly, it goes back to this one by itself.", "Install", async () => {
+    $("fwInstall").onclick = () => confirmSheet("Install Lawnbreak " + u.latest + "?", "The module downloads it, checks it, and restarts with it. The controller keeps its schedules, and any watering carries on. If the new firmware doesn't run cleanly, it goes back to this one by itself.", "Install", async () => {
       try {
         await api("POST", "/api/update/install");
         $("fwInstall").hidden = true;

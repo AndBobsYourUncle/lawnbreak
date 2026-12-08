@@ -112,10 +112,10 @@ int main(int argc, char** argv) {
       if (pclose(f) != 0 || body.empty()) { err = "curl couldn't download from " + host; return false; }
       return true;
     });
-    // LB_SIM_RELEASE=host/path/to/release.json: another release file (with LB_SIM_RELEASE_KEY, its signing key's public half)
+    // LB_SIM_RELEASE=host/path/to/release.json: another release file
     if (const char* rel = getenv("LB_SIM_RELEASE")) {
       std::string r = rel;
-      api.set_release_source(r.substr(0, r.find('/')), r.substr(r.find('/')), getenv("LB_SIM_RELEASE_KEY") ? getenv("LB_SIM_RELEASE_KEY") : "");
+      api.set_release_source(r.substr(0, r.find('/')), r.substr(r.find('/')));
     }
   }
   api.start_alerts();   // no sender on the Mac sim: alerts queue and show in the app, nothing leaves

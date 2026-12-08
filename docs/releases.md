@@ -8,14 +8,15 @@ Modules update themselves from published releases: the web page's **Install the 
 
    ```json
    {"version": "0.1.0+57f91f8", "url": "https://nicks-org.tessryxusermedia.com/lawnbreak/site/firmware/0.1.0-57f91f8/lawnbreak.bin",
-    "size": 1885392, "sha256": "<hex>", "sig": "<hex r||s>", "notes": "What changed", "page": "https://github.com/…"}
+    "size": 1885392, "sha256": "<hex>", "notes": "What changed", "page": "https://github.com/…"}
    ```
 
-2. **Believes it** only if `sig` is a P-256 signature of `lawnbreak firmware\n<version>\n<size>\n<sha256>` by the release key. The public half is built into the firmware (`kReleaseKey`).
-3. **Offers it** when `version` differs from what it runs.
-4. **Installs it** on request: downloads `url` (HTTPS, up to 3 MB), checks the size and SHA-256 against the signed values, then installs it like an uploaded image. The image is checked again as Lawnbreak firmware for this chip, it restarts into the spare slot, and it rolls back if the new firmware doesn't run cleanly for a minute.
+2. **Offers it** when `version` differs from what it runs.
+3. **Installs it** on request: downloads `url` (HTTPS, up to 3 MB), checks the size and SHA-256 against the release file, then installs it like an uploaded image. The image is checked again as Lawnbreak firmware for this chip, it restarts into the spare slot, and it rolls back if the new firmware doesn't run cleanly for a minute.
 
-So a changed release file, a hijacked download or a stand-in server can't install anything. Uploading an image by hand (`POST /api/update`) stays the owner's own choice, unsigned.
+Both downloads are HTTPS with the certificate checked, so nobody on the network can swap them. Trust is whoever can change this repo, the same model as ESPHome's ready-made project devices. Handing the project over means handing over the repo.
+
+Uploading an image by hand (`POST /api/update`) stays the owner's own choice.
 
 ## Publishing one
 
@@ -25,6 +26,8 @@ tools/release-firmware.py "What changed, in a sentence or two"
 git add website && git commit -m "Firmware 0.1.0+abc1234" && git push
 ```
 
-`release-firmware.py` copies the build into `website/firmware/` (the browser installer's files too), signs it with the release key, writes `release.json`, and rebuilds the website. The push syncs the images to the media host, each version in its own folder, and modules see the release within 6 hours.
+`release-firmware.py` copies the build into `website/firmware/` (the browser installer's files too), writes `release.json`, and rebuilds the website. The push syncs the images to the media host, each version in its own folder, and modules see the release within 6 hours.
 
-The release key is `~/.lawnbreak/firmware-signing-key.pem` on the publisher's machine (or `$LAWNBREAK_RELEASE_KEY`). It is never in the repo. **Back it up.** Without it, new releases can't be signed, and modules would need one update by hand (web page or USB) to a firmware with a new key.
+## Signing, later
+
+Releases aren't signed yet. Signing would mean a GitHub account takeover alone couldn't ship firmware. It can be added at any time without stranding anyone: publish a firmware that requires signed releases from then on, and modules install it this way like any other update.
