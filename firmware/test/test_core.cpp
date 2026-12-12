@@ -924,6 +924,16 @@ static void test_controller_and_api() {
     CHECK(listed, "Home Assistant gets a firmware update entity");
   }
 
+  // the web page password's PBKDF2 (the fast version gives the same answers: RFC 7914's vectors, and a long key)
+  {
+    std::string salt16;
+    for (int i = 0; i < 16; i++) salt16.push_back(char(i));
+    CHECK(to_hex(pbkdf2_sha256("passwd", "salt", 1)) == "55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc" &&
+              to_hex(pbkdf2_sha256("Password", "NaCl", 80000)) == "4ddcd8f60b98be21830cee5ef22701f9641a4418d04c0414aeff08876b34ab56" &&
+              to_hex(pbkdf2_sha256(std::string(70, 'x'), salt16, 20000)) == "95f1ef78035eb602712836c21580aa86f302a054bfd2f375bb6e36f4bcba9232",
+          "PBKDF2-HMAC-SHA256 matches the published vectors");
+  }
+
   // the schedule as a calendar, and the Home Assistant extras built on it
   {
     struct tm mon{};

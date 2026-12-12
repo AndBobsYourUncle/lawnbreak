@@ -14,6 +14,7 @@ bool p256_keypair(std::string& priv, std::string& pub);
 bool p256_shared(const std::string& priv, const std::string& peer_pub, std::string& secret);
 
 std::string hmac_sha256(const std::string& key, const std::string& msg);
+std::string pbkdf2_sha256(const std::string& pw, const std::string& salt, int iters);   // one 32-byte block (core/api_web.cpp)
 // RFC 5869 extract-and-expand.
 std::string hkdf_sha256(const std::string& ikm, const std::string& salt, const std::string& info, size_t len);
 

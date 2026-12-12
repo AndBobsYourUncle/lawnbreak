@@ -1154,7 +1154,15 @@ async function login(pw) {
   return null;
 }
 async function logout(e) { if (e) e.preventDefault(); try { await fetch("/api/web/logout", authed({ method: "POST" })); } catch (x) {} token = null; try { localStorage.removeItem("lb.session"); } catch (x) {} start(); }
-$("loginBtn").onclick = async () => { $("loginErr").textContent = await login($("pw").value) || ""; if (token) start(); };
+$("loginBtn").onclick = async () => {
+  const b = $("loginBtn");
+  if (b.disabled) return;
+  b.disabled = true; b.textContent = "Checking…"; $("loginErr").textContent = "";
+  try { $("loginErr").textContent = await login($("pw").value) || ""; }
+  catch (e) { $("loginErr").textContent = "Can't reach the module"; }
+  finally { b.disabled = false; b.textContent = "Log in"; }
+  if (token) start();
+};
 $("pw").onkeydown = e => { if (e.key === "Enter") $("loginBtn").click(); };
 $("stop").onclick = () => act("POST", "/api/stop");
 $("skip").onclick = () => act("POST", "/api/advance");

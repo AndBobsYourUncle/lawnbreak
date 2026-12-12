@@ -18,6 +18,7 @@ namespace rb {
 
 // SHA-256, used for request signatures and for storing invite secrets.
 std::string sha256(const std::string& data);   // 32 raw bytes
+void sha256_compress(uint32_t h[8], const unsigned char block[64]);   // one 64-byte block into the state h
 std::string to_hex(const std::string& raw);
 bool from_hex(const std::string& hex, std::string& raw);
 
