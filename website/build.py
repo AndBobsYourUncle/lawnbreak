@@ -89,6 +89,7 @@ def shots(md, name):
 # Links in repo docs that have a page on the site; anything else relative goes to GitHub.
 SITE_LINKS = {
     "hardware/breadboard": "/build/breadboard",
+    "hardware/module-kit": "/build/kit",
     "docs/compatibility.md": "/compatibility",
 }
 
@@ -161,6 +162,20 @@ def no_orphans(body):
     return BLOCK.sub(glue, body)
 
 
+def bom_table(md, name):
+    """{{bom: path/to/bom.csv}} -> a Markdown table of the parts, so the page can't drift from the repo's list."""
+    import csv
+    def table(m):
+        rows = list(csv.reader(open(os.path.join(REPO, m.group(1).strip()), encoding="utf-8")))
+        cell = lambda s: s.replace("|", "\\|")
+        out = ["| Part | Qty | Where | Part number | Notes |", "|---|---|---|---|---|"]
+        for r in rows[1:]:
+            qty, refs, part, mpn, _src, notes = (r + [""] * 6)[:6]
+            out.append("| " + " | ".join(cell(x) for x in (part, qty, refs, mpn, notes)) + " |")
+        return "\n".join(out)
+    return re.sub(r"^\{\{bom:(.*?)\}\}\s*$", table, md, flags=re.M)
+
+
 def render(md):
     conv = markdown.Markdown(extensions=["tables", "attr_list", "md_in_html", "toc", "fenced_code", "sane_lists"],
                              extension_configs={"toc": {"permalink": False, "toc_depth": "2"}})
@@ -210,7 +225,7 @@ def main():
             section = slug.split("/")[0] if slug != "home" else "home"
             layout = meta.get("layout") or ("docs" if section == "docs" and slug != "docs" else "page")
             if f.endswith(".md"):
-                body, toc = render(shots(text, rel))
+                body, toc = render(bom_table(shots(text, rel), rel))
             else:
                 body, toc = text, []
             if layout != "raw":
