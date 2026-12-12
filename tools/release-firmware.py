@@ -25,6 +25,14 @@ def main():
     version = json.load(open(os.path.join(BUILD, "project_description.json")))["project_version"]
     if "dirty" in version or "+" not in version:
         sys.exit(f"{version}: build from a clean commit")
+    def nums(v): return [int(x) for x in v.split("+")[0].split(".")]
+    try:
+        old = json.load(open(os.path.join(OUT, "release.json")))["version"]
+    except (OSError, ValueError, KeyError):
+        old = None
+    # modules only offer a release with a higher number than they run (firmware/core/api_release.cpp)
+    if old and nums(version) <= nums(old):
+        sys.exit(f"{version} isn't higher than the published {old}: bump MODULE_VERSION in firmware/platform/esp32/CMakeLists.txt")
     for name, src in PARTS.items():
         shutil.copyfile(os.path.join(BUILD, src), os.path.join(OUT, name))
     open(os.path.join(OUT, "VERSION"), "w").write(version + "\n")

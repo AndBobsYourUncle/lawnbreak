@@ -232,7 +232,7 @@ std::map<uint32_t, std::pair<uint16_t, std::string>> Api::esphome_states() {
     m.fixed32(1, key_for("update/firmware"));
     m.boolean(3, update_busy_);
     m.str(6, version_);
-    m.str(7, r.version.empty() ? version_ : r.version);
+    m.str(7, update_available() ? r.version : version_);   // an older or equal release isn't an update
     m.str(8, "Lawnbreak module");
     m.str(9, r.notes.substr(0, 250));
     m.str(10, r.page);

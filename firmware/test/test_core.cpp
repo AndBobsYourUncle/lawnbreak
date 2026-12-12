@@ -922,6 +922,14 @@ static void test_controller_and_api() {
     bool listed = false;
     for (auto& m : same.esphome_list()) listed |= m.first == esphome::ListEntitiesUpdateResponse;
     CHECK(listed, "Home Assistant gets a firmware update entity");
+    // an older release (a stale check) is never offered or installed
+    same.set_version("1.2.0+ccc");
+    CHECK(same.check_release(err) && same.handle("GET", "/api/update", "").body.find("\"available\":false") != std::string::npos,
+          "an older release isn't offered");
+    CHECK(!same.install_release("Owner", err) && err == "already up to date" && installs == 1, "an older release isn't installed");
+    CHECK(Api::newer_version("0.1.1+aaa", "0.1.0+zzz") && Api::newer_version("0.10.0", "0.9.9") && !Api::newer_version("0.1.0+bbb", "0.1.0+aaa") &&
+              !Api::newer_version("0.1.0", "0.1.1+x") && Api::newer_version("1.0", "0.9.9+x"),
+          "versions compare by their numbers, not the commit");
   }
 
   // the web page password's PBKDF2 (the fast version gives the same answers: RFC 7914's vectors, and a long key)

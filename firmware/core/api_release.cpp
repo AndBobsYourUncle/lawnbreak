@@ -10,6 +10,7 @@
 #include <chrono>
 #include <ctime>
 #include <thread>
+#include <vector>
 
 #include "api.hpp"
 #include "json.hpp"
@@ -32,6 +33,32 @@ void Api::set_release_source(const std::string& host, const std::string& path) {
   std::lock_guard<std::mutex> g(mu_);
   release_host_ = host;
   release_path_ = path;
+}
+
+bool Api::newer_version(const std::string& a, const std::string& b) {
+  auto nums = [](const std::string& v) {
+    std::vector<long> n;
+    std::string s = v.substr(0, v.find('+'));
+    size_t i = 0;
+    while (i < s.size()) {
+      size_t j = s.find('.', i);
+      n.push_back(std::strtol(s.substr(i, j == std::string::npos ? std::string::npos : j - i).c_str(), nullptr, 10));
+      if (j == std::string::npos) break;
+      i = j + 1;
+    }
+    return n;
+  };
+  std::vector<long> x = nums(a), y = nums(b);
+  size_t n = std::max(x.size(), y.size());
+  x.resize(n, 0);
+  y.resize(n, 0);
+  return x > y;
+}
+
+bool Api::update_available() {
+  Release r = latest_release();
+  std::lock_guard<std::mutex> g(mu_);
+  return !r.version.empty() && newer_version(r.version, version_);
 }
 
 Api::Release Api::latest_release() {
@@ -99,7 +126,7 @@ bool Api::install_release(const std::string& who, std::string& err) {
   };
   if (!check_release(err)) return done(false);
   Release r = latest_release();
-  if (r.version == version_) { err = "already up to date"; return done(false); }
+  if (!newer_version(r.version, version_)) { err = "already up to date"; return done(false); }
   std::string image;
   if (!download_(r.host, r.path, image, err)) { err = "couldn't download the update: " + err; return done(false); }
   if (image.size() != r.size || to_hex(sha256(image)) != r.sha256) { err = "the download doesn't match the release (damaged?)"; return done(false); }

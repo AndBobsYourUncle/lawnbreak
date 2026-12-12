@@ -74,10 +74,11 @@ Response Api::update_route(const std::string& method, const std::vector<std::str
   // the published release (core/api_release.cpp): what's installed, what's latest, and installing it
   if (method == "GET" && p.size() == 2) {
     Release r = latest_release();
+    bool avail = update_available();
     std::lock_guard<std::mutex> g(mu_);
     return {200, "application/json",
             "{\"current\":" + json::str(version_) + ",\"latest\":" + json::str(r.version) + ",\"notes\":" + json::str(r.notes) +
-                ",\"page\":" + json::str(r.page) + ",\"available\":" + (!r.version.empty() && r.version != version_ ? "true" : "false") +
+                ",\"page\":" + json::str(r.page) + ",\"available\":" + (avail ? "true" : "false") +
                 ",\"checked\":" + std::to_string(release_checked_) + ",\"error\":" + json::str(release_error_) +
                 ",\"busy\":" + (update_busy_ ? "true" : "false") + "}"};
   }

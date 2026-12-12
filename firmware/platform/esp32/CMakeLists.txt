@@ -4,8 +4,8 @@
 #   idf.py -p /dev/cu.usbmodem* flash monitor     ON THE BENCH ONLY: never with the board plugged into the controller
 cmake_minimum_required(VERSION 3.16)
 # The module's firmware version: shown on the page and in the app, and checked by updates over Wi-Fi.
-# Bump MODULE_VERSION for a release; the commit is added so every build can be told apart.
-set(MODULE_VERSION "0.1.0")
+# Bump MODULE_VERSION for every release (modules only offer a higher number); the commit is added so every build can be told apart.
+set(MODULE_VERSION "0.1.1")
 execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}
                 OUTPUT_VARIABLE GIT_SHA OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
 set(PROJECT_VER "${MODULE_VERSION}+${GIT_SHA}")

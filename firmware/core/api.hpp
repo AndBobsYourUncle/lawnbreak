@@ -77,6 +77,10 @@ class Api {
   bool install_release(const std::string& who, std::string& err);   // downloads, checks, installs (then restarts)
   void start_release_checks();                              // a minute after starting, then every 6 hours
   Release latest_release();
+  // Is release version a newer than b? Compares the dotted numbers before any "+commit" ("0.1.2+abc" > "0.1.1+def");
+  // the same numbers are not newer, so a build from another commit is never offered as an update.
+  static bool newer_version(const std::string& a, const std::string& b);
+  bool update_available();
   bool update_busy() const { return update_busy_; }
   void weather_tick();
   /// The module's name on the home network ("pi-tap.local:8080"): what the app and page share instead of an IP
