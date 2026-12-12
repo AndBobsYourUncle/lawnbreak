@@ -1153,7 +1153,14 @@ async function login(pw) {
   token = j.token; try { localStorage.setItem("lb.session", token); } catch (e) {}
   return null;
 }
-async function logout(e) { if (e) e.preventDefault(); try { await fetch("/api/web/logout", authed({ method: "POST" })); } catch (x) {} token = null; try { localStorage.removeItem("lb.session"); } catch (x) {} start(); }
+// Log out at once on this page; the module forgets the session in the background (it saves to flash, which can take a moment)
+function logout(e) {
+  if (e) e.preventDefault();
+  const was = authed({ method: "POST" });
+  token = null; try { localStorage.removeItem("lb.session"); } catch (x) {}
+  fetch("/api/web/logout", was).catch(() => {});
+  start();
+}
 $("loginBtn").onclick = async () => {
   const b = $("loginBtn");
   if (b.disabled) return;
