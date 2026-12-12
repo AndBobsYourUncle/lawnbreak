@@ -1,8 +1,8 @@
 {
- "version": "0.1.0+097d53f",
- "url": "https://nicks-org.tessryxusermedia.com/lawnbreak/site/firmware/0.1.0-097d53f/lawnbreak.bin",
- "size": 1901184,
- "sha256": "d2482582dcb3fd98f9f90a7459edd756da7794c7640f935f59ac851f3f1b8fdd",
- "notes": "Faster web page login and instant logout. Includes Home Assistant through ESPHome and self-updates.",
+ "version": "0.1.1+cf7ef72",
+ "url": "https://nicks-org.tessryxusermedia.com/lawnbreak/site/firmware/0.1.1-cf7ef72/lawnbreak.bin",
+ "size": 1903376,
+ "sha256": "6f8cff598719052aa4b911ff28fff845a5bb8e75f6a1017f0d17efd87d3e6d1a",
+ "notes": "Only offers updates with a higher version number, and adds Check for updates. Also faster web page login and instant logout.",
  "page": "https://github.com/AndBobsYourUncle/lawnbreak/commits/main/firmware"
 }
