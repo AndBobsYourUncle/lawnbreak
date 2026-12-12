@@ -1,5 +1,8 @@
 Qty,Refs,Part,Manufacturer part number,Source,Notes
 1,J1,JST XH 5-pin male header,B5B-XH-A,XH kit (Amazon) or Mouser,With a fully reversed XH lead to the controller
+2,(cable),JST XH 5-pin housing,JST XHP-5,XH kit (Amazon) or Mouser,The controller cable: one at each end
+10,(cable),JST XH crimp terminal,JST SXH-001T-P0.6,XH kit (Amazon) or Mouser,Or an XH kit's pre-crimped leads
+5,(cable),Wire 24-28 AWG about 15 cm,"any: red, yellow, black, green, orange",XH kit or Amazon,Distinct colors make the checks easy
 1,F1,Resettable fuse 0.3 A hold 72 V radial,Littelfuse RXEF030,Mouser,
 1,D1,Bridge rectifier 1 A 400 V DIP-4,Vishay DF04M,Mouser,"Square pad is +. Pin order 1 +, 2 -, 3 ~, 4 ~"
 1,C1,100 uF 63 V electrolytic radial (10 mm),Panasonic EEU-FR1J101,Mouser,Long lead is +

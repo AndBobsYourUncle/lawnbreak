@@ -1,7 +1,7 @@
 # Module kit
 
 A single-sided, all through-hole board that carries a XIAO ESP32S3 and powers it from the controller. **How it works,
-the parts and the board: [`docs/module-kit.md`](../../docs/module-kit.md).** A step-by-step build guide is coming.
+the parts and the board: [`docs/module-kit.md`](../../docs/module-kit.md).** **Build it: [open the guide](https://andbobsyouruncle.github.io/lawnbreak/hardware/module-kit/guide/build-guide.html)**, step by step with the board drawn to scale.
 
 | File | What |
 |---|---|
@@ -13,3 +13,4 @@ the parts and the board: [`docs/module-kit.md`](../../docs/module-kit.md).** A s
 | `fab/module-kit-gerbers.zip` | **Upload this to JLCPCB** (Gerbers and drill files) |
 | `bom.csv` | Parts, part numbers and sources |
 | `renders/` | 3D renders, top and bottom |
+| `guide/` | The build guide: `build-guide.html` and the files it's made from |

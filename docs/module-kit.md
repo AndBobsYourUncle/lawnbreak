@@ -3,6 +3,7 @@
 A single-sided, all through-hole board that powers itself from the controller and carries a XIAO ESP32S3 in
 sockets. It has about 15 parts, nothing surface-mount, and nothing to adjust. It lives in a small case near the
 controller, on a cable to the accessory port. The board files are in [`hardware/module-kit/`](../hardware/module-kit/).
+The first one is built and running an ESP-Me3. **[The build guide](https://andbobsyouruncle.github.io/lawnbreak/hardware/module-kit/guide/build-guide.html)** takes you through it step by step.
 
 If you'd rather not handle the controller's 24 VAC at all, the [breadboard build](../hardware/breadboard/) uses
 the same two optocouplers and runs from a USB charger.

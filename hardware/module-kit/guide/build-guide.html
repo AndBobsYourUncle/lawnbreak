@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Lawnbreak Module Kit Assembly</title>
+<meta name="claude:search" content="A step-by-step soldering guide for a small through-hole circuit board kit that connects a sprinkler controller to an ESP32. Each step pairs instructions and a checklist with a to-scale board diagram highlighting where the parts go. Includes multimeter checks and a first power-up procedure.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: one reading column of numbered steps; each step pairs instructions with a to-scale board view that highlights that step's parts. */
+:root {
+  --bg: #f2f4f1; --surface: #ffffff; --fg: #17201b; --muted: #5a675f; --line: #d3dbd4;
+  --mask: #276447; --mask-edge: #174230; --silk: #eef1ea; --pad: #c7cbd0; --hole: #1b2420;
+  --hot: #e07a2e; --hot-soft: rgba(224,122,46,.28); --done: #8fd0aa; --done-soft: rgba(143,208,170,.22);
+  --stop: #c2412f; --stop-soft: rgba(194,65,47,.12); --note: #eef5f0; --code-bg: #e8ede8;
+  --f-display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --f-body: "Inter", -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1512; --surface: #161e1a; --fg: #e4ebe6; --muted: #95a49a; --line: #2a3630;
+  --mask: #1f553b; --mask-edge: #3b7a5a; --silk: #e8ece6; --pad: #b4b9bf; --hole: #0b100d;
+  --hot: #f0924a; --hot-soft: rgba(240,146,74,.3); --done: #7cc29a; --done-soft: rgba(124,194,154,.2);
+  --stop: #ef6b57; --stop-soft: rgba(239,107,87,.14); --note: #18251f; --code-bg: #1f2a24; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1512; --surface: #161e1a; --fg: #e4ebe6; --muted: #95a49a; --line: #2a3630;
+  --mask: #1f553b; --mask-edge: #3b7a5a; --silk: #e8ece6; --pad: #b4b9bf; --hole: #0b100d;
+  --hot: #f0924a; --hot-soft: rgba(240,146,74,.3); --done: #7cc29a; --done-soft: rgba(124,194,154,.2);
+  --stop: #ef6b57; --stop-soft: rgba(239,107,87,.14); --note: #18251f; --code-bg: #1f2a24; color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--f-body); }
+.wrap { max-width: 1080px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 2.5rem 4rem; display: grid; gap: 2.5rem; }
+h1, h2, h3 { font-family: var(--f-display); line-height: 1.15; text-wrap: balance; margin: 0 }
+h1 { font-size: clamp(2rem, 5vw, 3rem); letter-spacing: -.02em }
+h2 { font-size: 1.45rem; letter-spacing: -.01em }
+h3 { font-size: 1.05rem; margin-top: .4rem }
+p { margin: 0 } ul, ol { margin: 0; padding-left: 1.25rem; display: grid; gap: .35rem }
+.mono, .ref { font-family: var(--f-mono); font-size: .88em }
+.ref { font-weight: 600 }
+.lede { color: var(--muted); max-width: 62ch; font-size: 1.05rem }
+.eyebrow { font: 600 .74rem/1 var(--f-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted) }
+
+header.top { display: grid; gap: 1rem }
+.meta { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; color: var(--muted); font-size: .92rem }
+.progress { display: grid; gap: .5rem; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem }
+.progress-row { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; font-variant-numeric: tabular-nums }
+.bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden }
+.bar > i { display: block; height: 100%; width: 0; background: var(--hot); transition: width .3s }
+.toc { display: flex; flex-wrap: wrap; gap: .4rem }
+.toc a { font: 500 .82rem/1 var(--f-mono); color: var(--fg); text-decoration: none; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); display: inline-flex; gap: .4rem; align-items: center }
+.toc a.complete { border-color: var(--done); background: var(--done-soft) }
+.toc a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px }
+
+.step { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: 1.5rem 2rem; align-items: start; border-top: 1px solid var(--line); padding-top: 2rem; scroll-margin-top: 1rem }
+.step.wide { grid-template-columns: minmax(0, 1fr) }
+.step-body { display: grid; gap: 1rem; min-width: 0 }
+.step-head { display: grid; gap: .45rem }
+.step-head .num { font: 600 .8rem/1 var(--f-mono); color: var(--hot); letter-spacing: .08em }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem }
+.chip { font: 500 .74rem/1 var(--f-mono); padding: .35rem .5rem; border-radius: 5px; background: var(--code-bg); color: var(--fg) }
+.chip.top { background: var(--hot-soft) } .chip.bottom { background: var(--done-soft) }
+.callout { border-left: 3px solid var(--hot); background: var(--note); padding: .75rem 1rem; border-radius: 0 8px 8px 0; display: grid; gap: .35rem }
+.callout.stop { border-color: var(--stop); background: var(--stop-soft) }
+.callout b { font-family: var(--f-display) }
+.pass { color: var(--done); font-weight: 600 } .fail { color: var(--stop); font-weight: 600 }
+:root:not([data-theme="dark"]) .pass { color: #1e7a4a }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .pass { color: var(--done) } }
+
+.parts { list-style: none; padding: 0; display: grid; gap: .35rem }
+.parts li { display: flex }
+.parts label { display: flex; align-items: center; gap: .65rem; width: 100%; padding: .5rem .65rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); cursor: pointer; min-width: 0; flex-wrap: wrap }
+.parts label:hover { border-color: var(--hot) }
+.parts input { width: 1.15rem; height: 1.15rem; accent-color: var(--hot); flex: none; margin: 0 }
+.parts .what { flex: 1 1 12rem; min-width: 0 }
+.parts .hint { color: var(--muted); font-size: .88rem }
+.parts input:checked ~ .what { opacity: .55; text-decoration: line-through; text-decoration-color: var(--muted) }
+.bands { flex: none; height: 18px; width: 64px }
+
+.boardbox { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 1rem); display: grid; gap: .5rem; min-width: 0 }
+.board { width: 100%; max-width: 100%; height: auto; display: block; background: transparent }
+.board-bar { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap }
+.legend { display: flex; flex-wrap: wrap; gap: .3rem .8rem; font-size: .78rem; color: var(--muted) }
+.legend i { display: inline-block; width: .8rem; height: .8rem; border-radius: 3px; vertical-align: -1px; margin-right: .3rem }
+button { font: 500 .82rem/1 var(--f-body); color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: .45rem .7rem; cursor: pointer }
+button:hover { border-color: var(--hot) }
+button.danger { border-color: var(--stop); color: var(--stop) }
+
+table { border-collapse: collapse; width: 100%; font-size: .92rem }
+.tbl { overflow-x: auto }
+th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top }
+th { font: 600 .74rem/1.2 var(--f-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
+td { font-variant-numeric: tabular-nums }
+pre.side { margin: 0; font: 500 .82rem/1.35 var(--f-mono); background: var(--code-bg); border-radius: 8px; padding: .8rem 1rem; overflow-x: auto; max-width: 100% }
+.joints { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem }
+.joints figure { margin: 0; display: grid; gap: .35rem; text-align: center; font-size: .85rem }
+.joints svg { width: 100%; height: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px }
+.joints figcaption b { display: block; font-family: var(--f-display) }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem }
+a { color: var(--hot); text-underline-offset: 2px }
+.links { list-style: none; padding: 0; gap: .7rem }
+.links li { display: grid; gap: .1rem }
+.links a { font-weight: 600 }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem; display: grid; gap: .6rem; min-width: 0 }
+footer { color: var(--muted); font-size: .88rem; border-top: 1px solid var(--line); padding-top: 1.5rem }
+
+/* board SVG classes */
+.b-mask { fill: var(--mask); stroke: var(--mask-edge); stroke-width: .3 }
+.b-silk { fill: none; stroke: var(--silk); stroke-width: .16; opacity: .55 }
+.b-silk-fill { fill: var(--silk); opacity: .55 }
+.b-text { fill: var(--silk); opacity: .7; font: 600 1.15px var(--f-mono) }
+.b-pad { fill: var(--pad) }
+.b-hole { fill: var(--hole) }
+.b-zone-hot { fill: var(--hot-soft); stroke: var(--hot); stroke-width: .35 }
+.b-zone-done { fill: var(--done-soft); stroke: none }
+.b-zone-stop { fill: none; stroke: var(--stop); stroke-width: .4; stroke-dasharray: .8 .5 }
+.b-zone-focus { fill: var(--hot-soft); stroke: var(--hot); stroke-width: .7 }
+.b-pad-hot { fill: var(--hot) }
+.b-label { font: 700 1.55px var(--f-mono); fill: #fff; paint-order: stroke; stroke: #000; stroke-width: .35; stroke-opacity: .55; text-anchor: middle; dominant-baseline: central; pointer-events: none }
+.b-mark { fill: none; stroke: #fff; stroke-width: .35 }
+.b-mark-label { font: 700 1.5px var(--f-mono); fill: #fff; paint-order: stroke; stroke: var(--stop); stroke-width: .45; dominant-baseline: central }
+.b-side { font: 700 1.6px var(--f-mono); fill: var(--muted) }
+.b-chip { fill: #1d1f22; stroke: #55595f; stroke-width: .15 }
+.b-chip-dot { fill: #e9ecef }
+.b-chip-text { font: 700 1.5px var(--f-mono); fill: #e9ecef; text-anchor: middle; dominant-baseline: central }
+.b-chip-ref { font: 600 1.1px var(--f-mono); fill: var(--hot); text-anchor: middle; dominant-baseline: central }
+.part-break { display: grid; gap: .5rem; border-top: 3px solid var(--hot); padding-top: 1.5rem }
+.sw { display: inline-block; width: .8rem; height: .8rem; border-radius: 2px; margin-right: .4rem; vertical-align: -1px; border: 1px solid var(--line) }
+.fig { margin: 0; display: grid; gap: .5rem; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: .9rem; min-width: 0 }
+.fig svg { width: 100%; height: auto; max-width: 100% }
+.fig figcaption { font-size: .9rem }
+.fig-housing { fill: #f4f1e8; stroke: #a9a08c; stroke-width: 1.2 }
+.fig-window { fill: #6b6656 }
+.fig-terminal { fill: #c9ced4; stroke: #8d949c; stroke-width: 1 }
+.fig-lance { fill: #aab1b9; stroke: #6f767e; stroke-width: .8 }
+.fig-arrow { stroke: var(--hot); stroke-width: 3 }
+.fig-arrowhead { fill: var(--hot) }
+.fig-leader { stroke: var(--muted); stroke-width: .8 }
+.fig-stubs path { stroke-width: 4; stroke-linecap: round }
+.fig-board { fill: var(--mask) }
+.fig-pinlab { font: 600 8px var(--f-mono); fill: var(--silk) }
+.fig-bracket { fill: none; stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3 }
+.fig-loops path { fill: none; stroke-width: 3.2; stroke-linecap: round }
+.fig-label { font: 500 9px var(--f-body); fill: var(--muted) }
+.fig-num { font: 700 9px var(--f-mono); fill: #6b6656 }
+.b-ghost { fill: none; stroke: var(--silk); stroke-width: .16; opacity: .18 }
+.b-landmark { font: 700 1.9px var(--f-mono); fill: var(--silk); opacity: .55; text-anchor: middle; dominant-baseline: central; pointer-events: none }
+.b-pin { font: 700 1.05px var(--f-mono); fill: #fff; paint-order: stroke; stroke: #000; stroke-width: .3; stroke-opacity: .7; dominant-baseline: central }
+.b-pin.key { fill: var(--hot); stroke-opacity: .9 }
+
+@media (max-width: 760px) {
+  .step { grid-template-columns: minmax(0, 1fr) }
+  .boardbox { position: static; order: -1 }
+  .joints { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+}
+@media (prefers-reduced-motion: reduce) { .bar > i { transition: none } }
+</style>
+
+<div class="wrap">
+<header class="top">
+  <span class="eyebrow">Lawnbreak module kit · build guide</span>
+  <h1>Lawnbreak Module Kit Assembly</h1>
+  <p class="lede">The build-it-yourself module: a Seeed XIAO ESP32S3 on a small all-through-hole board, powered by the controller itself, with two optocouplers wired to the controller the way the LNK2 does it. Nothing surface-mount and nothing to adjust. Every part goes in from the top and gets soldered on the bottom. Work through the steps in order. The board view next to each step shows exactly where that step's parts go, drawn to scale from the real board file. Tick parts off as you go; this browser remembers your progress.</p>
+  <div class="callout"><b>A new guide</b><p>The kit has been built and is running on an ESP-Me3, but this guide hasn't had many builders yet. If a step doesn't match what's on your bench, stop there and <a href="https://github.com/AndBobsYourUncle/lawnbreak/issues">open an issue on GitHub</a> with photos.</p></div>
+  <div class="meta"><span>3 resistors · 3 capacitors · 2 optocouplers · 1 regulator · the XIAO</span><span>About 1 hour, unhurried</span><span>The XIAO's USB end at the top of every diagram</span></div>
+  <div class="progress">
+    <div class="progress-row"><strong id="prog-text">0 of 0 parts done</strong><span>
+      <button id="reset">Clear all ticks</button>
+      <button id="reset-yes" class="danger" hidden>Yes, clear them</button>
+    </span></div>
+    <div class="bar"><i id="prog-bar"></i></div>
+    <nav class="toc" id="toc" aria-label="Steps"></nav>
+  </div>
+</header>
+
+<!-- ================================================================== BEFORE -->
+<section class="step wide" id="before" data-title="Before you start">
+  <div class="step-body">
+    <div class="step-head"><span class="num">BEFORE YOU START</span><h2>Set up for lead-free solder</h2></div>
+    <div class="two">
+      <div class="card">
+        <h3>On the bench</h3>
+        <ul>
+          <li>A temperature-controlled iron with a clean tip, brass wool, and lead-free no-clean solder (SAC305, about 0.8 mm)</li>
+          <li>Flush cutters, solder wick, and a flux pen if you have one</li>
+          <li>A board holder, or poster putty to hold parts in</li>
+          <li>Multimeter and safety glasses</li>
+          <li>Optional: isopropyl alcohol and an old toothbrush. No-clean flux can stay on, but it's easier to inspect a clean board</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Iron temperature</h3>
+        <div class="tbl"><table>
+          <tr><th>Solder</th><th>Set the iron to</th></tr>
+          <tr><td>Lead-free (SAC305)</td><td><b>350–370 °C</b></td></tr>
+          <tr><td>The power parts (step 9)</td><td>up to 380 °C, briefly</td></tr>
+        </table></div>
+        <p class="hint">Lead-free joints look duller and slightly grainy. That's normal. What matters is the shape: a smooth cone, the pad fully covered.</p>
+        <h3>Which side is which</h3>
+        <p>The <b>top</b> has the part outlines, <span class="mono">PORT</span> <span class="mono">MODULE</span> in the middle, and <span class="mono">USB</span> above the XIAO's sockets. The <b>bottom</b> says <span class="mono">LAWNBREAK MODULE KIT</span>.</p>
+      </div>
+    </div>
+    <div class="card">
+      <h3>The two halves of the board</h3>
+      <p>On the bottom, a strip with no copper runs top to bottom between <span class="mono">PORT</span> and <span class="mono">MODULE</span>. The controller's data pins are on the left; the ESP32 is on the right. Only the two optocouplers <span class="ref">U2</span> <span class="ref">U3</span> and the bridge rectifier <span class="ref">D1</span> cross it. A solder blob across that strip is the one mistake that matters, so steps 2 and 11 check for it.</p>
+    </div>
+    <div class="card">
+      <h3>Practise on a spare board first (10 minutes)</h3>
+      <p>Board makers usually send five, so there are spares. Before the real one:</p>
+      <ul class="parts" data-group="practice">
+        <li data-id="pr-res"><span class="what">Solder 2–3 spare resistors lying flat (step 3), with the lead-free solder at 360 °C</span></li>
+        <li data-id="pr-wick"><span class="what">Take one back out with wick and flux</span></li>
+      </ul>
+    </div>
+    <div class="callout stop"><b>The one rule that protects your computer</b><p>The board's ground is tied to the controller's 24 VAC through the bridge rectifier. A USB cable ties it to your computer's ground too. <b>Never plug the XIAO's USB into a computer while the board is plugged into the controller.</b> The XIAO gets flashed on its own, before it goes in (step 13). After that, updates go over Wi-Fi.</p></div>
+    <div class="callout"><b>The rhythm for every batch</b>
+      <p>Insert the batch from the top. Hold it in (splay the legs about 30°, or tape for short-pinned parts). Flip the board. <b>Solder one pin of each part, check it sits flat, then solder the rest.</b> Trim the leads just above the joint.</p></div>
+  </div>
+</section>
+
+<!-- ================================================================== 1 -->
+<section class="step wide" id="s1" data-title="Check parts">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 1</span><h2>Check and sort the parts</h2>
+      <div class="chips"><span class="chip">No soldering</span><span class="chip">10 min</span></div></div>
+    <p>Part numbers and where to buy them are in the kit's <a href="https://github.com/AndBobsYourUncle/lawnbreak/blob/main/hardware/module-kit/bom.csv">parts list</a>. Lay everything out in labeled piles. The resistors are 1% blue ones with five hard-to-read bands: <b>measure each with the meter</b> before it goes in its pile.</p>
+    <ul class="parts" data-group="s1">
+      <li data-id="inv-res"><span class="what"><b>3 resistors</b>: 4.7k ×2, 470 ×1. Small blue cylinders.</span></li>
+      <li data-id="inv-cap"><span class="what"><b>3 capacitors</b>, all cans: 2 small ones, 10 µF 63 V, 5 mm across; 1 big one, 100 µF 63 V, 10 mm across.</span></li>
+      <li data-id="inv-opto"><span class="what"><b>2 optocouplers</b>: PC817 (PC817C), small 4-legged chips with a dot in one corner. And <b>2 four-pin sockets</b> for them, if you're using sockets (recommended).</span></li>
+      <li data-id="inv-power"><span class="what"><b>3 power parts</b>:
+        <b>R-78HB5.0-0.5</b>, a tall black block with 3 legs (the 5 V regulator);
+        <b>DF04M</b>, a small black square with 4 legs, marked <span class="mono">+</span> <span class="mono">−</span> <span class="mono">~</span> (the bridge);
+        <b>RXEF030</b>, a yellow or orange disc on two legs (the fuse).</span></li>
+      <li data-id="inv-diode"><span class="what"><b>1 diode</b>: a 1N5819, black with a grey band at one end. A 1N4148 (small, glass) works too.</span></li>
+      <li data-id="inv-conn"><span class="what"><b>The controller connector</b>: one white 5-pin XH header, pins sticking up inside a little wall. A JST B5B-XH-A, or the 5-pin male header from an XH kit.</span></li>
+      <li data-id="inv-sock"><span class="what"><b>2 sockets for the XIAO</b>: two pieces of black 2.54 mm female header, 7 holes each. To cut one, count 8 holes and cut <b>through the 8th</b>, then file the cut end flat. <b>Not</b> XH plugs: these are plain sockets with square holes.</span></li>
+      <li data-id="inv-xiao"><span class="what"><b>A XIAO ESP32S3</b> with its two 7-pin male headers and its flat antenna. A new one, or the one from your current module (it keeps its Wi-Fi and stays claimed).</span></li>
+      <li data-id="inv-cable"><span class="what"><b>For the controller cable</b> (step 7): two XH 5-pin housings (JST XHP-5), ten XH crimp terminals, and five colors of wire about 15 cm long (red, yellow, black, green, orange). An XH kit with pre-crimped leads saves the crimping. The breadboard module's 3-wire plug won't do: the kit takes its power from the two outer wires.</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 2 -->
+<section class="step" id="s2" data-title="Pre-check" data-parts="" data-marks="gap">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 2</span><h2>Two checks on the bare board</h2>
+      <div class="chips"><span class="chip">Meter</span><span class="chip">2 min</span></div></div>
+    <ul class="parts" data-group="s2">
+      <li data-id="chk-ok"><span class="what"><b>First, a beep.</b> Meter on continuity. Touch the <b>middle hole of the controller connector</b> (<span class="mono">J1</span> pin 3, left edge) and <span class="ref">U2</span>'s <b>second hole down on its left</b> (pin 2). They're the same wire, so it must <b>beep</b>. That proves the meter and your probe contact work.</span></li>
+      <li data-id="chk-iso"><span class="what"><b>Then, the gap.</b> Still on continuity. <span class="mono">J1</span> pin 3 again, and the second hole from the top in the XIAO's <b>right-hand</b> row (<span class="mono">GND</span>). It must stay <b>silent</b>. A beep means the board itself is faulty: use another.</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 3 -->
+<section class="step" id="s3" data-title="Resistors" data-parts="R1 R2 R3">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 3</span><h2>Resistors, lying flat</h2>
+      <div class="chips"><span class="chip top">Insert top, solder bottom</span><span class="chip">10 min</span></div></div>
+    <p>These lie flat, so their bands stay readable. The holes are 10.16 mm apart: bend both leads straight down right at the ends of the body, drop them in, and push the body flat onto the board.</p>
+    <p class="hint">Resistors work either way round. Hover or tap a row to find it on the board.</p>
+    <ul class="parts" data-group="s3">
+      <li data-ref="R1 R3" data-val="4.7k"></li>
+      <li data-ref="R2" data-val="470"></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 4 -->
+<section class="step" id="s4" data-title="Diode" data-parts="D2">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 4</span><h2>The diode, lying flat</h2>
+      <div class="chips"><span class="chip top">Insert top, solder bottom</span><span class="chip">Direction matters</span></div></div>
+    <p><span class="ref">D2</span> lies flat between the XIAO's two socket rows: it feeds the XIAO its 5 V. Bend both leads down 90° to fit the holes, 7.62 mm apart.</p>
+    <div class="callout"><b>Band toward the K</b><p>The diode's <b>band</b> goes at the end with the <b>square pad</b>, the bottom one, next to the printed <span class="mono">K</span>.</p></div>
+    <ul class="parts" data-group="s4">
+      <li data-ref="D2"><span class="what"><span class="ref">D2</span> 1N5819, flat on the board, band down at the square pad</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 5 -->
+<section class="step" id="s5" data-title="Opto sockets" data-parts="U2 U3">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 5</span><h2>The optocoupler sockets (empty)</h2>
+      <div class="chips"><span class="chip top">Insert top, solder bottom</span><span class="chip">Either way round</span></div></div>
+    <p>Two four-pin sockets now; the optocouplers go in at step 12. The uxcell sockets have no notch, so they go in either way round. The printed <b>dot</b> beside each outline is for the chip later.</p>
+    <p>Tape each socket flat, flip, <b>tack two opposite corners</b>, check it sits flat, then solder the rest. Both straddle the gap strip: keep each joint on its own pad.</p>
+    <div class="callout"><b>Not using sockets?</b><p>Solder the PC817s straight in instead, and do step 12's direction check now: <span class="ref">U2</span>'s dot <b>top left</b>, <span class="ref">U3</span>'s dot <b>bottom right</b>. Each dot goes by the printed dot and the square pad.</p></div>
+    <ul class="parts" data-group="s5">
+      <li data-ref="U2"><span class="what"><span class="ref">U2</span> socket (top)</span></li>
+      <li data-ref="U3"><span class="what"><span class="ref">U3</span> socket (below it)</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 6 -->
+<section class="step" id="s6" data-title="Small capacitors" data-parts="C2 C3">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 6</span><h2>The two small capacitors</h2>
+      <div class="chips"><span class="chip top">Insert top, solder bottom</span><span class="chip">Direction matters</span></div></div>
+    <div class="callout"><b>Plus and minus</b><p>Each can has a stripe of minus signs (−) down one side: the leg under it is minus. The <b>longer leg is plus</b> (if the legs were cut, go by the stripe).</p>
+      <p><b>Plus in the square pad</b>, beside the printed <span class="mono">+</span>; the stripe toward the <b>shaded half</b> of the printed circle. The legs go straight in (2 mm apart, like the holes). Push the can down until it stands upright, flat on the board.</p></div>
+    <ul class="parts" data-group="s6">
+      <li data-ref="C2"><span class="what"><span class="ref">C2</span> 10 µF: plus in the <b>left</b> hole, stripe to the right</span></li>
+      <li data-ref="C3"><span class="what"><span class="ref">C3</span> 10 µF: plus in the <b>bottom</b> hole, stripe up</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 7 -->
+<section class="step" id="s7" data-title="Make the cable" data-parts="J1" data-pinlabels="J1">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 7</span><h2>Make the controller cable</h2>
+      <div class="chips"><span class="chip">No soldering</span><span class="chip">20 min</span></div></div>
+    <p>A <b>reversed</b> cable: the wire in slot 1 at one end goes to slot 5 at the other. The controller's port only takes the plug one way, and that way is upside down compared with <span class="ref">J1</span>. Both ends use the same housing. You need it now, because step 8 uses it to check which way round <span class="ref">J1</span> goes.</p>
+    <div class="two">
+      <figure class="fig">
+        <svg viewBox="0 0 280 128" role="img" aria-label="Side view: a terminal being pushed into the back of a housing, its springy lance on the same side as the housing's window">
+          <rect x="20" y="52" width="130" height="50" rx="4" class="fig-housing"/>
+          <rect x="62" y="52" width="22" height="9" class="fig-window"/>
+          <rect x="104" y="71" width="104" height="13" rx="2" class="fig-terminal"/>
+          <path d="M112 71 L134 60 L136 64 L116 73 Z" class="fig-lance"/>
+          <rect x="208" y="73.5" width="52" height="8" fill="#d33"/>
+          <path d="M250 40 L192 40" class="fig-arrow"/>
+          <polygon points="182,40 194,34 194,46" class="fig-arrowhead"/>
+          <text x="73" y="44" class="fig-label" text-anchor="middle">window</text>
+          <text x="160" y="58" class="fig-label">lance</text>
+          <path d="M158 56 L138 62" class="fig-leader"/>
+          <text x="220" y="28" class="fig-label" text-anchor="middle">push in from the back</text>
+          <text x="85" y="118" class="fig-label" text-anchor="middle">front: plugs onto the header</text>
+        </svg>
+        <figcaption>Side view of one slot. The terminal's springy <b>lance</b> faces the side of the housing with the little <b>windows</b>. Push it in from the back until it clicks into the window, then tug gently: it shouldn't come out.</figcaption>
+      </figure>
+      <figure class="fig">
+        <svg viewBox="0 0 280 110" role="img" aria-label="The reversed cable laid flat: two plugs pointing away from each other, both with the same face up, and the five wires running straight across in the same order">
+          <rect x="12" y="20" width="34" height="74" rx="3" class="fig-housing"/>
+          <rect x="234" y="20" width="34" height="74" rx="3" class="fig-housing"/>
+          <g class="fig-stubs">
+            <path d="M46 30 H234" stroke="#d33"/><path d="M46 43.5 H234" stroke="#e8c21c"/><path d="M46 57 H234" stroke="#3a3a3a"/><path d="M46 70.5 H234" stroke="#2e9e43"/><path d="M46 84 H234" stroke="#f07b16"/>
+          </g>
+          <text x="140" y="106" class="fig-label" text-anchor="middle">same face up, pointing apart, wires straight</text>
+        </svg>
+        <figcaption><b>The easy way to build it reversed.</b> Lay both housings flat with the <b>same face up</b>, pointing away from each other. Run the five wires <b>straight across</b> in the same order: red, yellow, black, green, orange from top to bottom at both ends. Laid out like this, the cable is automatically reversed.</figcaption>
+      </figure>
+    </div>
+    <div class="callout"><b>Which end is which</b><p>The cable works either way round, but step 8's check needs you to know the ends apart. Turn the controller off (unplug its transformer; it keeps its programs), take out whatever is in its accessory port, and push one end in. It only fits one way. As you face the controller, if the colors run <b>red, yellow, black, green, orange from left to right</b>, that's the <b>CTRL</b> end: mark it. If orange is on the left, it's the other end. Then put back what was there, and turn the controller on again.</p></div>
+    <ul class="parts" data-group="s7">
+      <li data-id="c-a"><span class="what">Both ends crimped and clicked in, using the flat layout: every terminal holds when tugged</span></li>
+      <li data-id="c-ctrl"><span class="what">The <b>CTRL</b> end marked: red on the left at the controller's port. The other end is the <b>BOARD</b> end</span></li>
+      <li data-id="c-meter"><span class="what">Meter on continuity: each color beeps end to end. If a probe won't fit the front opening, push a clipped resistor lead in and probe that</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 7 -->
+<section class="step" id="s8" data-title="Connector + fuse" data-parts="J1 F1" data-pinlabels="J1">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 8</span><h2>The controller connector and the fuse</h2>
+      <div class="chips"><span class="chip top">Insert top, solder bottom</span><span class="chip">10 min</span></div></div>
+    <p>The connector goes in one way round, and getting it backwards swaps the controller's pins. So check it with the cable before soldering.</p>
+    <ol>
+      <li>Push the header into <span class="ref">J1</span>'s five holes, lined up with the printed outline.</li>
+      <li><b>Plug the cable's BOARD end into it</b> (it only fits one way into the header). Look where the <b>red wire</b> lands: it must be over the <b>square pad</b>, the top one, next to the printed <span class="mono">1</span>.</li>
+      <li>If red is at the bottom instead, pull the header out, turn it round, and check again.</li>
+      <li>Unplug the cable, then solder the header.</li>
+    </ol>
+    <ul class="parts" data-group="s8">
+      <li data-ref="J1"><span class="what"><span class="ref">J1</span> 5-pin XH header: the cable's <b>red wire on pin 1</b> (the top, square pad)</span></li>
+      <li data-ref="F1"><span class="what"><span class="ref">F1</span> fuse (resettable), either way round, below the connector. Its legs may have kinks: push it down until the kinks stop it.</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 8 -->
+<section class="step" id="s9" data-title="Power parts" data-parts="D1 C1 U1" data-pinlabels="U1">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 9</span><h2>The power parts</h2>
+      <div class="chips"><span class="chip top">Insert top, solder bottom</span><span class="chip">Direction matters</span><span class="chip">Hotter iron</span></div></div>
+    <p>These carry the controller's 24 VAC and the module's power, and they have thicker pins. Turn the iron up to about 380 °C and hold it a little longer, until the solder flows all round the pin.</p>
+    <ul class="parts" data-group="s9">
+      <li data-ref="D1"><span class="what"><span class="ref">D1</span> bridge: its body is marked <span class="mono">+</span> <span class="mono">−</span> <span class="mono">~</span> <span class="mono">~</span>, like the board. <b><span class="mono">+</span> over the square pad</b> (bottom right), <span class="mono">−</span> above it, the two <span class="mono">~</span> on the left. <b>If the body's marks don't match the board's, stop</b> and open an issue: a bridge the wrong way round puts the controller's AC where it doesn't belong.</span></li>
+      <li data-ref="C1"><span class="what"><span class="ref">C1</span> big 100 µF can: <b>long leg (+) in the square pad</b> (left), the stripe toward the shaded half on the right</span></li>
+      <li data-ref="U1"><span class="what"><span class="ref">U1</span> RECOM R-78HB (the tall one): its pins are 1, 2, 3 left to right looking at the <b>printed face</b>. Pin 1 goes in the <b>square pad</b> (left, by the dot), and the body stands over the printed outline. If it won't do both at once, stop and open an issue. Make sure it's <b>straight up</b>.</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 9 -->
+<section class="step" id="s10" data-title="XIAO sockets" data-parts="J3 J4">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 10</span><h2>The XIAO's sockets, lined up by the XIAO itself</h2>
+      <div class="chips"><span class="chip">The usual trick</span><span class="chip">20 min</span></div></div>
+    <p>This gives the XIAO <b>removable</b> pins: the male pins end up soldered to the XIAO, the female sockets to the board, and the XIAO plugs in and pulls out like a chip in a socket. (Moving the XIAO from your current module? It already has its pins: just use it to line up the sockets, and skip step 4 below.)</p>
+    <pre class="side" aria-label="Side view of the finished stack">      ┌──────── XIAO ────────┐   ← XIAO, soldered to its pins
+      ┆ ┆                ┆ ┆   ← male pins: stay on the XIAO
+     ▐█▌                  ▐█▌  ← female sockets: stay on the board
+ ════╧═╧══════ board ═════╧═╧════</pre>
+    <ol>
+      <li>Push the XIAO's two male headers into the two female sockets (long pins down into the sockets).</li>
+      <li>Push the sockets into the board at <span class="ref">J3</span> and <span class="ref">J4</span>.</li>
+      <li>Lay the XIAO on top of the male pins, <b>shield side up, the USB-C end toward the board's top edge</b> (where it says <span class="mono">USB</span>).</li>
+      <li>Solder the <b>XIAO's</b> 14 pins on its top side. Its pads are small: touch the pad and pin together, and feed solder in for a second.</li>
+      <li>Flip the whole stack over and solder the <b>sockets'</b> 14 pins on the board's bottom.</li>
+      <li>Pull the XIAO out (rock it gently end to end). It goes back in at step 15.</li>
+    </ol>
+    <div class="callout"><b>Trim the socket legs</b><p>If the sockets have long legs (stacking headers), snip them just above the joints, so the board sits flat on its standoffs.</p></div>
+    <div class="callout"><b>Check D2 first</b><p>The diode lies under the XIAO between the sockets. Make sure it's flat and its leads are trimmed short, so nothing touches the XIAO's underside.</p></div>
+    <ul class="parts" data-group="s10">
+      <li data-ref="J3 J4"><span class="what">XIAO on its male headers, the sockets soldered to the board at <span class="ref">J3</span> <span class="ref">J4</span></span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 10 -->
+<section class="step" id="s11" data-title="Inspect + meter" data-parts="" data-marks="iso" data-mirror="1">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 11</span><h2>Inspect, then meter checks</h2>
+      <div class="chips"><span class="chip">No optos, no XIAO</span><span class="chip">10 min</span></div></div>
+    <p>Look at every joint under good light. Reheat anything balled up, clear any bridge, trim long leads. Pay special attention to the <b>gap strip</b> down the middle: nothing should cross it on the bottom.</p>
+    <p>Then the meter: optocouplers <b>out</b> (if socketed), XIAO <b>out</b>, nothing plugged in. The diagram shows the probe points from the bottom.</p>
+    <ul class="parts" data-group="s11">
+      <li data-id="m-iso"><span class="what"><b>1. The gap</b>: <span class="mono">J1</span> pin 3 ↔ the XIAO <span class="mono">GND</span> socket hole.<br><span class="pass">Pass: OL.</span> <span class="fail">Fail: any number</span>, even megohms.</span></li>
+      <li data-id="m-iso2"><span class="what"><b>2. The gap again</b>: <span class="mono">J1</span> pin 4 ↔ <span class="mono">GND</span>.<br><span class="pass">Pass: OL.</span> <span class="fail">Fail: any number.</span></span></li>
+      <li data-id="m-raw"><span class="what"><b>3. The raw supply</b>: <span class="ref">C1</span>'s two legs.<br><span class="pass">Pass: climbs</span> from low to high kΩ or OL as the capacitor charges from the meter. <span class="fail">Fail: stays under 10 Ω.</span></span></li>
+      <li data-id="m-5v"><span class="what"><b>4. The 5 V rail</b>: <span class="ref">C3</span>'s two legs.<br><span class="pass">Pass: climbs, or reads high.</span> <span class="fail">Fail: under 10 Ω, or a beep.</span></span></li>
+      <li data-id="m-d2"><span class="what"><b>5. D2 the right way round</b>: meter on <b>diode test</b>. Red on <span class="ref">C3</span>'s plus leg (bottom), black in the XIAO <span class="mono">5V</span> socket hole.<br><span class="pass">Pass: about 0.1–0.4 V</span>, and OL with the probes swapped. <span class="fail">Fail: OL both ways, or the other way round</span> (D2 is backwards).</span></li>
+      <li data-id="m-3v3"><span class="what"><b>6. The XIAO's 3.3 V</b>: the XIAO <span class="mono">3V3</span> socket hole ↔ <span class="mono">GND</span>.<br><span class="pass">Pass: OL or high.</span> <span class="fail">Fail: under 10 Ω.</span></span></li>
+      <li data-id="m-ac"><span class="what"><b>7. The 24 VAC pins</b>: <span class="mono">J1</span> pin 1 ↔ pin 5.<br><span class="pass">Pass: high or OL.</span> <span class="fail">Fail: under 10 Ω</span> (a bridge around F1 or D1).</span></li>
+    </ul>
+    <div class="callout stop"><b>If any check fails</b><p>Don't power it. Look for a bridge or a dry joint on that path, or <a href="https://github.com/AndBobsYourUncle/lawnbreak/issues">open an issue</a> with photos of both sides.</p></div>
+  </div>
+</section>
+
+<!-- ================================================================== 11 -->
+<section class="step" id="s12" data-title="Optocouplers" data-parts="U2 U3" data-chips="1" data-chipbodies="U2 U3">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 12</span><h2>Put the optocouplers in</h2>
+      <div class="chips"><span class="chip">No soldering</span><span class="chip">Direction matters</span></div></div>
+    <p>Straighten the legs if they splay, then press each PC817 into its socket. Pin 1 is the <b>small dot</b> on the chip's top: line it up with the printed dot. The diagram draws each chip as it should sit.</p>
+    <ul class="parts" data-group="s12">
+      <li data-ref="U2"><span class="what"><span class="ref">U2</span> PC817: dot <b>top left</b></span></li>
+      <li data-ref="U3"><span class="what"><span class="ref">U3</span> PC817: dot <b>bottom right</b> (turned round on purpose)</span></li>
+    </ul>
+  </div>
+</section>
+
+<div class="part-break"><span class="eyebrow">Part 2</span><h2>Bring it to life</h2><p class="lede">The XIAO gets flashed on its own, the board gets checked on the controller without it, then the XIAO goes in.</p></div>
+
+<!-- ================================================================== 12 -->
+<section class="step" id="s13" data-title="Flash the XIAO" data-parts="">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 13</span><h2>Flash the XIAO, on its own</h2>
+      <div class="chips"><span class="chip">Bench, USB only</span><span class="chip">Not on the board</span></div></div>
+    <p>Moving the XIAO from your current module? It's already set up: skip to step 14.</p>
+    <ol>
+      <li>Clip the XIAO's flat antenna onto the little gold connector on its underside (a firm press until it clicks).</li>
+      <li>Connect the XIAO's USB-C to a computer, <b>not in the board</b>.</li>
+      <li>In Chrome or Edge, open <a href="https://lawnbreak.com/build/flash">lawnbreak.com/build/flash</a> and follow it. It installs the latest firmware from the browser, nothing to download. If the XIAO doesn't show up, unplug it, hold its <b>B</b> button while plugging it back in, and try again.</li>
+      <li>A Wi-Fi network called <b>Lawnbreak-XXXX</b> appears. In the Lawnbreak app: Settings → Add a controller → <b>Set up a new Lawnbreak module</b>, and follow it.</li>
+      <li>Once it's on your Wi-Fi and in the app, unplug the USB.</li>
+    </ol>
+    <ul class="parts" data-group="s13">
+      <li data-id="f-flash"><span class="what">Flashed: the installer says it's done</span></li>
+      <li data-id="f-wifi"><span class="what">On your Wi-Fi, and in the app</span></li>
+      <li data-id="f-unplug"><span class="what"><b>USB unplugged</b></span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 13 -->
+<section class="step" id="s14" data-title="Power check" data-parts="J1" data-marks="power" data-pinlabels="J1">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 14</span><h2>First power: on the controller, without the XIAO</h2>
+      <div class="chips"><span class="chip">No XIAO in the sockets</span><span class="chip">Meter on DC volts</span></div></div>
+    <p>This checks the power section on its own, so a mistake can't reach the XIAO.</p>
+    <ol>
+      <li><b>Turn the controller off</b> (unplug its transformer). It keeps its programs.</li>
+      <li>Unplug whatever is in the controller's accessory port (the LNK2 or your current module). Plug the cable's <b>CTRL</b> end into the port, and its <b>BOARD</b> end into the kit's <span class="ref">J1</span>.</li>
+      <li><b>Turn the controller on.</b> Nothing should get hot: after a minute, touch <span class="ref">U1</span> and <span class="ref">D1</span>. Warm is fine.</li>
+      <li>Meter on DC volts, black probe on the minus leg each time:</li>
+    </ol>
+    <ul class="parts" data-group="s14">
+      <li data-id="p-raw"><span class="what"><span class="ref">C1</span>: about <b>30–40 V</b> (the rectified 24 VAC)</span></li>
+      <li data-id="p-5v"><span class="what"><span class="ref">C3</span>: about <b>5 V</b> (4.8–5.2)</span></li>
+      <li data-id="p-xiao"><span class="what">XIAO <span class="mono">5V</span> ↔ <span class="mono">GND</span> socket holes: about <b>4.5–5.1 V</b> (after D2)</span></li>
+      <li data-id="p-off"><span class="what"><b>Controller off again</b></span></li>
+    </ul>
+    <div class="callout stop"><b>If a reading is off, or something gets hot</b><p>Turn the controller off and <a href="https://github.com/AndBobsYourUncle/lawnbreak/issues">open an issue</a> with the readings and a photo.</p></div>
+  </div>
+</section>
+
+<!-- ================================================================== 14 -->
+<section class="step" id="s15" data-title="XIAO in, live" data-parts="J3 J4">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 15</span><h2>The XIAO in, and live</h2>
+      <div class="chips"><span class="chip">Controller off to fit it</span><span class="chip">No USB</span></div></div>
+    <ol>
+      <li>Controller still <b>off</b>. Plug the XIAO into its sockets, <b>USB end toward the top edge</b>, every pin in a hole.</li>
+      <li>Check once more: <b>no USB cable</b> on the XIAO.</li>
+      <li><b>Turn the controller on.</b> The XIAO's light comes on, and within a minute the module joins your Wi-Fi.</li>
+    </ol>
+    <ul class="parts" data-group="s15">
+      <li data-id="t-live"><span class="what">The app shows it <b>Live</b>, with your zones and programs from the controller</span></li>
+      <li data-id="t-run"><span class="what">A 1-minute zone run from the app, watched by you, stops on its own</span></li>
+      <li data-id="t-about"><span class="what">The module's web page, Settings → About, names the controller's model and firmware</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================================================================== 15 -->
+<section class="step wide" id="s16" data-title="Mounting">
+  <div class="step-body">
+    <div class="step-head"><span class="num">STEP 16</span><h2>Mounting it</h2>
+      <div class="chips"><span class="chip">Controller off to move it</span><span class="chip">4 × M2.5</span></div></div>
+    <p>There's no printed case for the kit yet. Until there is:</p>
+    <ol>
+      <li>Controller <b>off</b>. Unplug <span class="ref">J1</span>.</li>
+      <li>Four M2.5 standoffs in the corner holes, so nothing on the bottom touches anything.</li>
+      <li>Place it in the cabinet where no bare metal or wires can touch the board, with the XIAO's antenna toward the open side.</li>
+      <li>Plug <span class="ref">J1</span> back in, controller on, and check it's still Live in the app.</li>
+    </ol>
+    <ul class="parts" data-group="s16">
+      <li data-id="x-mount"><span class="what">On standoffs, in the cabinet, and Live</span></li>
+    </ul>
+    <div class="callout"><b>Later</b><p>Updates come over Wi-Fi, from the module's web page or Home Assistant. If it ever needs a fresh start, the XIAO's <b>B</b> button held for 10 seconds resets it.</p></div>
+  </div>
+</section>
+
+<footer>
+  <p><b>If something goes wrong.</b> A bridge: flux it, then drag a clean tip away from the joint, or use wick. A part in backwards: flux every joint and clear each with wick until it lifts out. Anything that smells hot on the controller: unplug the controller, and <a href="https://github.com/AndBobsYourUncle/lawnbreak/issues">open an issue</a> with a photo.</p>
+</footer>
+</div>
+</div>
+
+<script>
+const BOARD = {"w":55.3,"h":36.1,"edge":[{"t":"a","a":[0.05,3.05],"m":[0.93,0.93],"b":[3.05,0.05]},{"t":"l","a":[0.05,33.05],"b":[0.05,3.05]},{"t":"l","a":[3.05,0.05],"b":[52.25,0.05]},{"t":"a","a":[3.05,36.05],"m":[0.93,35.17],"b":[0.05,33.05]},{"t":"a","a":[52.25,0.05],"m":[54.37,0.93],"b":[55.25,3.05]},{"t":"l","a":[52.25,36.05],"b":[3.05,36.05]},{"t":"l","a":[55.25,3.05],"b":[55.25,33.05]},{"t":"a","a":[55.25,33.05],"m":[54.37,35.17],"b":[52.25,36.05]}],"text":[{"s":"D0","p":[34.71,5.05],"side":"F"},{"s":"D1","p":[34.71,7.59],"side":"F"},{"s":"XIAO ESP32S3","p":[39.93,19.27],"side":"F"},{"s":"5V","p":[44.95,5.05],"side":"F"},{"s":"GND","p":[44.95,7.59],"side":"F"},{"s":"3V3","p":[44.95,10.13],"side":"F"},{"s":"1","p":[7.65,9.05],"side":"F"},{"s":"5","p":[7.65,19.05],"side":"F"},{"s":"USB","p":[39.93,2.45],"side":"F"},{"s":"PORT","p":[12.25,18.65],"side":"F"},{"s":"MODULE","p":[18.25,18.65],"side":"F"},{"s":"~","p":[11.24,21.36],"side":"F"},{"s":"~","p":[11.24,30.74],"side":"F"},{"s":"-","p":[18.86,21.36],"side":"F"},{"s":"+","p":[18.86,31.99],"side":"F"},{"s":"2026-12","p":[39.93,25.88],"side":"B"},{"s":"LAWNBREAK MODULE KIT","p":[39.93,23.48],"side":"B"}],"fps":[{"ref":"U1","val":"R-78HB5.0-0.5","side":"F","pos":[23.65,27.65],"bb":[[20.06,25.27],[32.22,34.42]],"silk":[{"t":"l","a":[20.14,25.35],"b":[21.38,25.35]},{"t":"l","a":[20.14,26.59],"b":[20.14,25.35]},{"t":"l","a":[20.38,25.59],"b":[32.0,25.59]},{"t":"l","a":[20.38,34.21],"b":[20.38,25.59]},{"t":"l","a":[32.0,25.59],"b":[32.0,34.21]},{"t":"l","a":[32.0,34.21],"b":[20.38,34.21]}],"pads":[{"n":"1","p":[23.65,27.65],"sx":1.5,"sy":2.3,"rot":0.0,"s":"r","d":1.0,"smd":false},{"n":"2","p":[26.19,27.65],"sx":1.5,"sy":2.3,"rot":0.0,"s":"o","d":1.0,"smd":false},{"n":"3","p":[28.73,27.65],"sx":1.5,"sy":2.3,"rot":0.0,"s":"o","d":1.0,"smd":false}]},{"ref":"C1","val":"100u 63V","side":"F","pos":[41.05,30.05],"bb":[[37.47,24.77],[48.83,35.33]],"silk":[{"t":"l","a":[37.55,26.88],"b":[38.55,26.88]},{"t":"l","a":[38.05,26.38],"b":[38.05,27.38]},{"t":"l","a":[43.55,24.97],"b":[43.55,35.13]},{"t":"l","a":[43.59,24.97],"b":[43.59,35.13]},{"t":"l","a":[43.63,24.97],"b":[43.63,35.13]},{"t":"l","a":[43.67,24.97],"b":[43.67,35.13]},{"t":"l","a":[43.71,24.97],"b":[43.71,35.13]},{"t":"l","a":[43.75,24.97],"b":[43.75,35.13]},{"t":"l","a":[43.79,24.98],"b":[43.79,35.12]},{"t":"l","a":[43.83,24.98],"b":[43.83,35.12]},{"t":"l","a":[43.87,24.98],"b":[43.87,35.12]},{"t":"l","a":[43.91,24.98],"b":[43.91,35.12]},{"t":"l","a":[43.95,24.99],"b":[43.95,35.11]},{"t":"l","a":[43.99,24.99],"b":[43.99,35.11]},{"t":"l","a":[44.03,24.99],"b":[44.03,35.11]},{"t":"l","a":[44.07,25.0],"b":[44.07,35.1]},{"t":"l","a":[44.11,25.0],"b":[44.11,35.1]},{"t":"l","a":[44.15,25.0],"b":[44.15,35.09]},{"t":"l","a":[44.19,25.01],"b":[44.19,35.09]},{"t":"l","a":[44.23,25.02],"b":[44.23,35.09]},{"t":"l","a":[44.27,25.02],"b":[44.27,35.08]},{"t":"l","a":[44.31,25.03],"b":[44.31,35.07]},{"t":"l","a":[44.35,25.03],"b":[44.35,35.07]},{"t":"l","a":[44.39,25.04],"b":[44.39,35.06]},{"t":"l","a":[44.43,25.05],"b":[44.43,35.05]},{"t":"l","a":[44.47,25.05],"b":[44.47,35.05]},{"t":"l","a":[44.51,25.06],"b":[44.51,35.04]},{"t":"l","a":[44.55,25.07],"b":[44.55,35.03]},{"t":"l","a":[44.59,25.08],"b":[44.59,35.02]},{"t":"l","a":[44.63,25.09],"b":[44.63,35.02]},{"t":"l","a":[44.67,25.09],"b":[44.67,35.01]},{"t":"l","a":[44.71,25.1],"b":[44.71,35.0]},{"t":"l","a":[44.75,25.11],"b":[44.75,29.72]},{"t":"l","a":[44.75,30.38],"b":[44.75,34.99]},{"t":"l","a":[44.79,25.12],"b":[44.79,29.57]},{"t":"l","a":[44.79,30.52],"b":[44.79,34.98]},{"t":"l","a":[44.83,25.13],"b":[44.83,28.81]},{"t":"l","a":[44.83,31.29],"b":[44.83,34.97]},{"t":"l","a":[44.87,25.14],"b":[44.87,28.81]},{"t":"l","a":[44.87,31.29],"b":[44.87,34.96]},{"t":"l","a":[44.91,25.15],"b":[44.91,28.81]},{"t":"l","a":[44.91,31.29],"b":[44.91,34.95]},{"t":"l","a":[44.95,25.16],"b":[44.95,28.81]},{"t":"l","a":[44.95,31.29],"b":[44.95,34.94]},{"t":"l","a":[44.99,25.18],"b":[44.99,28.81]},{"t":"l","a":[44.99,31.29],"b":[44.99,34.92]},{"t":"l","a":[45.03,25.19],"b":[45.03,28.81]},{"t":"l","a":[45.03,31.29],"b":[45.03,34.91]},{"t":"l","a":[45.07,25.2],"b":[45.07,28.81]},{"t":"l","a":[45.07,31.29],"b":[45.07,34.9]},{"t":"l","a":[45.11,25.21],"b":[45.11,28.81]},{"t":"l","a":[45.11,31.29],"b":[45.11,34.89]},{"t":"l","a":[45.15,25.23],"b":[45.15,28.81]},{"t":"l","a":[45.15,31.29],"b":[45.15,34.87]},{"t":"l","a":[45.19,25.24],"b":[45.19,28.81]},{"t":"l","a":[45.19,31.29],"b":[45.19,34.86]},{"t":"l","a":[45.23,25.25],"b":[45.23,28.81]},{"t":"l","a":[45.23,31.29],"b":[45.23,34.85]},{"t":"l","a":[45.27,25.27],"b":[45.27,28.81]},{"t":"l","a":[45.27,31.29],"b":[45.27,34.83]},{"t":"l","a":[45.31,25.28],"b":[45.31,28.81]},{"t":"l","a":[45.31,31.29],"b":[45.31,34.82]},{"t":"l","a":[45.35,25.3],"b":[45.35,28.81]},{"t":"l","a":[45.35,31.29],"b":[45.35,34.8]},{"t":"l","a":[45.39,25.31],"b":[45.39,28.81]},{"t":"l","a":[45.39,31.29],"b":[45.39,34.79]},{"t":"l","a":[45.43,25.33],"b":[45.43,28.81]},{"t":"l","a":[45.43,31.29],"b":[45.43,34.77]},{"t":"l","a":[45.47,25.34],"b":[45.47,28.81]},{"t":"l","a":[45.47,31.29],"b":[45.47,34.76]},{"t":"l","a":[45.51,25.36],"b":[45.51,28.81]},{"t":"l","a":[45.51,31.29],"b":[45.51,34.74]},{"t":"l","a":[45.55,25.38],"b":[45.55,28.81]},{"t":"l","a":[45.55,31.29],"b":[45.55,34.72]},{"t":"l","a":[45.59,25.39],"b":[45.59,28.76]},{"t":"l","a":[45.59,31.34],"b":[45.59,34.71]},{"t":"l","a":[45.63,25.41],"b":[45.63,28.76]},{"t":"l","a":[45.63,31.34],"b":[45.63,34.69]},{"t":"l","a":[45.67,25.43],"b":[45.67,28.76]},{"t":"l","a":[45.67,31.34],"b":[45.67,34.67]},{"t":"l","a":[45.71,25.45],"b":[45.71,28.76]},{"t":"l","a":[45.71,31.34],"b":[45.71,34.65]},{"t":"l","a":[45.75,25.47],"b":[45.75,28.71]},{"t":"l","a":[45.75,31.39],"b":[45.75,34.63]},{"t":"l","a":[45.79,25.49],"b":[45.79,28.71]},{"t":"l","a":[45.79,31.39],"b":[45.79,34.61]},{"t":"l","a":[45.83,25.51],"b":[45.83,28.71]},{"t":"l","a":[45.83,31.39],"b":[45.83,34.59]},{"t":"l","a":[45.87,25.53],"b":[45.87,28.71]},{"t":"l","a":[45.87,31.39],"b":[45.87,34.57]},{"t":"l","a":[45.91,25.55],"b":[45.91,28.71]},{"t":"l","a":[45.91,31.39],"b":[45.91,34.55]},{"t":"l","a":[45.95,25.57],"b":[45.95,28.71]},{"t":"l","a":[45.95,31.39],"b":[45.95,34.53]},{"t":"l","a":[45.99,25.59],"b":[45.99,28.71]},{"t":"l","a":[45.99,31.39],"b":[45.99,34.51]},{"t":"l","a":[46.03,25.61],"b":[46.03,28.71]},{"t":"l","a":[46.03,31.39],"b":[46.03,34.49]},{"t":"l","a":[46.07,25.63],"b":[46.07,28.71]},{"t":"l","a":[46.07,31.39],"b":[46.07,34.47]},{"t":"l","a":[46.11,25.66],"b":[46.11,28.71]},{"t":"l","a":[46.11,31.39],"b":[46.11,34.44]},{"t":"l","a":[46.15,25.68],"b":[46.15,28.71]},{"t":"l","a":[46.15,31.39],"b":[46.15,34.42]},{"t":"l","a":[46.19,25.7],"b":[46.19,28.71]},{"t":"l","a":[46.19,31.39],"b":[46.19,34.4]},{"t":"l","a":[46.23,25.73],"b":[46.23,28.71]},{"t":"l","a":[46.23,31.39],"b":[46.23,34.37]},{"t":"l","a":[46.27,25.75],"b":[46.27,28.71]},{"t":"l","a":[46.27,31.39],"b":[46.27,34.35]},{"t":"l","a":[46.31,25.78],"b":[46.31,28.71]},{"t":"l","a":[46.31,31.39],"b":[46.31,34.32]},{"t":"l","a":[46.35,25.8],"b":[46.35,28.71]},{"t":"l","a":[46.35,31.39],"b":[46.35,34.3]},{"t":"l","a":[46.39,25.83],"b":[46.39,28.76]},{"t":"l","a":[46.39,31.34],"b":[46.39,34.27]},{"t":"l","a":[46.43,25.86],"b":[46.43,28.76]},{"t":"l","a":[46.43,31.34],"b":[46.43,34.24]},{"t":"l","a":[46.47,25.88],"b":[46.47,28.76]},{"t":"l","a":[46.47,31.34],"b":[46.47,34.22]},{"t":"l","a":[46.51,25.91],"b":[46.51,28.76]},{"t":"l","a":[46.51,31.34],"b":[46.51,34.19]},{"t":"l","a":[46.55,25.94],"b":[46.55,28.81]},{"t":"l","a":[46.55,31.29],"b":[46.55,34.16]},{"t":"l","a":[46.59,25.97],"b":[46.59,28.81]},{"t":"l","a":[46.59,31.29],"b":[46.59,34.13]},{"t":"l","a":[46.63,26.0],"b":[46.63,28.81]},{"t":"l","a":[46.63,31.29],"b":[46.63,34.1]},{"t":"l","a":[46.67,26.03],"b":[46.67,28.81]},{"t":"l","a":[46.67,31.29],"b":[46.67,34.07]},{"t":"l","a":[46.71,26.06],"b":[46.71,28.81]},{"t":"l","a":[46.71,31.29],"b":[46.71,34.04]},{"t":"l","a":[46.75,26.09],"b":[46.75,28.81]},{"t":"l","a":[46.75,31.29],"b":[46.75,34.01]},{"t":"l","a":[46.79,26.13],"b":[46.79,28.81]},{"t":"l","a":[46.79,31.29],"b":[46.79,33.97]},{"t":"l","a":[46.83,26.16],"b":[46.83,28.81]},{"t":"l","a":[46.83,31.29],"b":[46.83,33.94]},{"t":"l","a":[46.87,26.19],"b":[46.87,28.81]},{"t":"l","a":[46.87,31.29],"b":[46.87,33.91]},{"t":"l","a":[46.91,26.23],"b":[46.91,28.81]},{"t":"l","a":[46.91,31.29],"b":[46.91,33.87]},{"t":"l","a":[46.95,26.26],"b":[46.95,28.81]},{"t":"l","a":[46.95,31.29],"b":[46.95,33.84]},{"t":"l","a":[46.99,26.3],"b":[46.99,28.81]},{"t":"l","a":[46.99,31.29],"b":[46.99,33.8]},{"t":"l","a":[47.03,26.33],"b":[47.03,28.81]},{"t":"l","a":[47.03,31.29],"b":[47.03,33.77]},{"t":"l","a":[47.07,26.37],"b":[47.07,28.81]},{"t":"l","a":[47.07,31.29],"b":[47.07,33.73]},{"t":"l","a":[47.11,26.41],"b":[47.11,28.81]},{"t":"l","a":[47.11,31.29],"b":[47.11,33.69]},{"t":"l","a":[47.15,26.45],"b":[47.15,28.81]},{"t":"l","a":[47.15,31.29],"b":[47.15,33.65]},{"t":"l","a":[47.19,26.49],"b":[47.19,28.81]},{"t":"l","a":[47.19,31.29],"b":[47.19,33.61]},{"t":"l","a":[47.23,26.53],"b":[47.23,28.81]},{"t":"l","a":[47.23,31.29],"b":[47.23,33.57]},{"t":"l","a":[47.27,26.57],"b":[47.27,28.81]},{"t":"l","a":[47.27,31.29],"b":[47.27,33.53]},{"t":"l","a":[47.31,26.61],"b":[47.31,29.62]},{"t":"l","a":[47.31,30.48],"b":[47.31,33.48]},{"t":"l","a":[47.35,26.66],"b":[47.35,29.72]},{"t":"l","a":[47.35,30.38],"b":[47.35,33.44]},{"t":"l","a":[47.39,26.7],"b":[47.39,33.4]},{"t":"l","a":[47.43,26.75],"b":[47.43,33.35]},{"t":"l","a":[47.47,26.8],"b":[47.47,33.3]},{"t":"l","a":[47.51,26.84],"b":[47.51,33.26]},{"t":"l","a":[47.55,26.89],"b":[47.55,33.21]},{"t":"l","a":[47.59,26.95],"b":[47.59,33.16]},{"t":"l","a":[47.63,27.0],"b":[47.63,33.1]},{"t":"l","a":[47.67,27.05],"b":[47.67,33.05]},{"t":"l","a":[47.71,27.11],"b":[47.71,32.99]},{"t":"l","a":[47.75,27.16],"b":[47.75,32.94]},{"t":"l","a":[47.79,27.22],"b":[47.79,32.88]},{"t":"l","a":[47.83,27.28],"b":[47.83,32.82]},{"t":"l","a":[47.87,27.34],"b":[47.87,32.76]},{"t":"l","a":[47.91,27.41],"b":[47.91,32.69]},{"t":"l","a":[47.95,27.47],"b":[47.95,32.63]},{"t":"l","a":[47.99,27.54],"b":[47.99,32.56]},{"t":"l","a":[48.03,27.61],"b":[48.03,32.49]},{"t":"l","a":[48.07,27.68],"b":[48.07,32.41]},{"t":"l","a":[48.11,27.76],"b":[48.11,32.34]},{"t":"l","a":[48.15,27.84],"b":[48.15,32.26]},{"t":"l","a":[48.19,27.93],"b":[48.19,32.17]},{"t":"l","a":[48.23,28.01],"b":[48.23,32.09]},{"t":"l","a":[48.27,28.11],"b":[48.27,31.99]},{"t":"l","a":[48.31,28.2],"b":[48.31,31.9]},{"t":"l","a":[48.35,28.31],"b":[48.35,31.79]},{"t":"l","a":[48.39,28.42],"b":[48.39,31.68]},{"t":"l","a":[48.43,28.54],"b":[48.43,31.56]},{"t":"l","a":[48.47,28.67],"b":[48.47,31.43]},{"t":"l","a":[48.51,28.82],"b":[48.51,31.28]},{"t":"l","a":[48.55,28.99],"b":[48.55,31.11]},{"t":"l","a":[48.59,29.19],"b":[48.59,30.91]},{"t":"l","a":[48.63,29.45],"b":[48.63,30.65]},{"t":"c","c":[43.55,30.05],"r":5.12}],"pads":[{"n":"1","p":[41.05,30.05],"sx":2.0,"sy":2.0,"rot":0.0,"s":"rr","d":1.0,"smd":false},{"n":"2","p":[46.05,30.05],"sx":2.0,"sy":2.0,"rot":0.0,"s":"c","d":1.0,"smd":false}]},{"ref":"C2","val":"10u 63V","side":"F","pos":[24.05,20.65],"bb":[[21.65,17.88],[27.82,23.43]],"silk":[{"t":"l","a":[21.73,18.88],"b":[22.23,18.88]},{"t":"l","a":[21.98,18.62],"b":[21.98,19.12]},{"t":"l","a":[25.05,18.07],"b":[25.05,19.61]},{"t":"l","a":[25.05,21.69],"b":[25.05,23.23]},{"t":"l","a":[25.09,18.07],"b":[25.09,19.61]},{"t":"l","a":[25.09,21.69],"b":[25.09,23.23]},{"t":"l","a":[25.13,18.07],"b":[25.13,19.61]},{"t":"l","a":[25.13,21.69],"b":[25.13,23.23]},{"t":"l","a":[25.17,18.07],"b":[25.17,19.61]},{"t":"l","a":[25.17,21.69],"b":[25.17,23.23]},{"t":"l","a":[25.21,18.07],"b":[25.21,19.61]},{"t":"l","a":[25.21,21.69],"b":[25.21,23.23]},{"t":"l","a":[25.25,18.08],"b":[25.25,19.61]},{"t":"l","a":[25.25,21.69],"b":[25.25,23.22]},{"t":"l","a":[25.29,18.08],"b":[25.29,19.61]},{"t":"l","a":[25.29,21.69],"b":[25.29,23.22]},{"t":"l","a":[25.33,18.09],"b":[25.33,19.61]},{"t":"l","a":[25.33,21.69],"b":[25.33,23.21]},{"t":"l","a":[25.37,18.09],"b":[25.37,19.61]},{"t":"l","a":[25.37,21.69],"b":[25.37,23.21]},{"t":"l","a":[25.41,18.09],"b":[25.41,19.61]},{"t":"l","a":[25.41,21.69],"b":[25.41,23.2]},{"t":"l","a":[25.45,18.1],"b":[25.45,19.61]},{"t":"l","a":[25.45,21.69],"b":[25.45,23.2]},{"t":"l","a":[25.49,18.11],"b":[25.49,19.61]},{"t":"l","a":[25.49,21.69],"b":[25.49,23.19]},{"t":"l","a":[25.53,18.11],"b":[25.53,19.61]},{"t":"l","a":[25.53,21.69],"b":[25.53,23.19]},{"t":"l","a":[25.57,18.12],"b":[25.57,19.61]},{"t":"l","a":[25.57,21.69],"b":[25.57,23.18]},{"t":"l","a":[25.61,18.13],"b":[25.61,19.56]},{"t":"l","a":[25.61,21.74],"b":[25.61,23.17]},{"t":"l","a":[25.65,18.14],"b":[25.65,19.56]},{"t":"l","a":[25.65,21.74],"b":[25.65,23.16]},{"t":"l","a":[25.69,18.15],"b":[25.69,19.56]},{"t":"l","a":[25.69,21.74],"b":[25.69,23.15]},{"t":"l","a":[25.73,18.16],"b":[25.73,19.56]},{"t":"l","a":[25.73,21.74],"b":[25.73,23.14]},{"t":"l","a":[25.77,18.17],"b":[25.77,19.51]},{"t":"l","a":[25.77,21.79],"b":[25.77,23.13]},{"t":"l","a":[25.81,18.18],"b":[25.81,19.51]},{"t":"l","a":[25.81,21.79],"b":[25.81,23.12]},{"t":"l","a":[25.85,18.2],"b":[25.85,19.51]},{"t":"l","a":[25.85,21.79],"b":[25.85,23.11]},{"t":"l","a":[25.89,18.21],"b":[25.89,19.51]},{"t":"l","a":[25.89,21.79],"b":[25.89,23.09]},{"t":"l","a":[25.93,18.22],"b":[25.93,19.51]},{"t":"l","a":[25.93,21.79],"b":[25.93,23.08]},{"t":"l","a":[25.97,18.24],"b":[25.97,19.51]},{"t":"l","a":[25.97,21.79],"b":[25.97,23.06]},{"t":"l","a":[26.01,18.25],"b":[26.01,19.51]},{"t":"l","a":[26.01,21.79],"b":[26.01,23.05]},{"t":"l","a":[26.05,18.27],"b":[26.05,19.51]},{"t":"l","a":[26.05,21.79],"b":[26.05,23.03]},{"t":"l","a":[26.09,18.29],"b":[26.09,19.51]},{"t":"l","a":[26.09,21.79],"b":[26.09,23.02]},{"t":"l","a":[26.13,18.3],"b":[26.13,19.51]},{"t":"l","a":[26.13,21.79],"b":[26.13,23.0]},{"t":"l","a":[26.17,18.32],"b":[26.17,19.51]},{"t":"l","a":[26.17,21.79],"b":[26.17,22.98]},{"t":"l","a":[26.21,18.34],"b":[26.21,19.51]},{"t":"l","a":[26.21,21.79],"b":[26.21,22.96]},{"t":"l","a":[26.25,18.36],"b":[26.25,19.51]},{"t":"l","a":[26.25,21.79],"b":[26.25,22.94]},{"t":"l","a":[26.29,18.38],"b":[26.29,19.51]},{"t":"l","a":[26.29,21.79],"b":[26.29,22.92]},{"t":"l","a":[26.33,18.4],"b":[26.33,19.51]},{"t":"l","a":[26.33,21.79],"b":[26.33,22.9]},{"t":"l","a":[26.37,18.43],"b":[26.37,19.56]},{"t":"l","a":[26.37,21.74],"b":[26.37,22.87]},{"t":"l","a":[26.41,18.45],"b":[26.41,19.56]},{"t":"l","a":[26.41,21.74],"b":[26.41,22.85]},{"t":"l","a":[26.45,18.48],"b":[26.45,19.56]},{"t":"l","a":[26.45,21.74],"b":[26.45,22.82]},{"t":"l","a":[26.49,18.5],"b":[26.49,19.56]},{"t":"l","a":[26.49,21.74],"b":[26.49,22.8]},{"t":"l","a":[26.53,18.53],"b":[26.53,19.61]},{"t":"l","a":[26.53,21.69],"b":[26.53,22.77]},{"t":"l","a":[26.57,18.56],"b":[26.57,19.61]},{"t":"l","a":[26.57,21.69],"b":[26.57,22.74]},{"t":"l","a":[26.61,18.59],"b":[26.61,19.61]},{"t":"l","a":[26.61,21.69],"b":[26.61,22.71]},{"t":"l","a":[26.65,18.61],"b":[26.65,19.61]},{"t":"l","a":[26.65,21.69],"b":[26.65,22.68]},{"t":"l","a":[26.69,18.65],"b":[26.69,19.61]},{"t":"l","a":[26.69,21.69],"b":[26.69,22.65]},{"t":"l","a":[26.73,18.68],"b":[26.73,19.61]},{"t":"l","a":[26.73,21.69],"b":[26.73,22.62]},{"t":"l","a":[26.77,18.71],"b":[26.77,19.61]},{"t":"l","a":[26.77,21.69],"b":[26.77,22.59]},{"t":"l","a":[26.81,18.75],"b":[26.81,19.61]},{"t":"l","a":[26.81,21.69],"b":[26.81,22.55]},{"t":"l","a":[26.85,18.79],"b":[26.85,19.61]},{"t":"l","a":[26.85,21.69],"b":[26.85,22.51]},{"t":"l","a":[26.89,18.82],"b":[26.89,19.61]},{"t":"l","a":[26.89,21.69],"b":[26.89,22.48]},{"t":"l","a":[26.93,18.86],"b":[26.93,19.61]},{"t":"l","a":[26.93,21.69],"b":[26.93,22.43]},{"t":"l","a":[26.97,18.91],"b":[26.97,19.61]},{"t":"l","a":[26.97,21.69],"b":[26.97,22.39]},{"t":"l","a":[27.01,18.95],"b":[27.01,19.61]},{"t":"l","a":[27.01,21.69],"b":[27.01,22.35]},{"t":"l","a":[27.05,19.0],"b":[27.05,19.61]},{"t":"l","a":[27.05,21.69],"b":[27.05,22.3]},{"t":"l","a":[27.09,19.05],"b":[27.09,20.2]},{"t":"l","a":[27.09,21.1],"b":[27.09,22.25]},{"t":"l","a":[27.13,19.1],"b":[27.13,20.3]},{"t":"l","a":[27.13,21.0],"b":[27.13,22.2]},{"t":"l","a":[27.17,19.15],"b":[27.17,20.47]},{"t":"l","a":[27.17,20.83],"b":[27.17,22.15]},{"t":"l","a":[27.21,19.21],"b":[27.21,22.09]},{"t":"l","a":[27.25,19.27],"b":[27.25,22.03]},{"t":"l","a":[27.29,19.33],"b":[27.29,21.97]},{"t":"l","a":[27.33,19.4],"b":[27.33,21.9]},{"t":"l","a":[27.37,19.47],"b":[27.37,21.83]},{"t":"l","a":[27.41,19.55],"b":[27.41,21.75]},{"t":"l","a":[27.45,19.64],"b":[27.45,21.66]},{"t":"l","a":[27.49,19.74],"b":[27.49,21.56]},{"t":"l","a":[27.53,19.84],"b":[27.53,21.45]},{"t":"l","a":[27.57,19.97],"b":[27.57,21.33]},{"t":"l","a":[27.61,20.13],"b":[27.61,21.17]},{"t":"l","a":[27.65,20.37],"b":[27.65,20.93]},{"t":"c","c":[25.05,20.65],"r":2.62}],"pads":[{"n":"1","p":[24.05,20.65],"sx":1.6,"sy":1.6,"rot":0.0,"s":"rr","d":0.8,"smd":false},{"n":"2","p":[26.05,20.65],"sx":1.6,"sy":1.6,"rot":0.0,"s":"c","d":0.8,"smd":false}]},{"ref":"J4","val":"XIAO right (5V GND 3V3)","side":"F","pos":[47.55,5.05],"bb":[[45.76,3.25],[49.34,22.09]],"silk":[{"t":"l","a":[46.22,6.32],"b":[46.22,21.62]},{"t":"l","a":[46.22,6.32],"b":[48.88,6.32]},{"t":"l","a":[46.22,21.62],"b":[48.88,21.62]},{"t":"l","a":[47.55,3.72],"b":[48.88,3.72]},{"t":"l","a":[48.88,3.72],"b":[48.88,5.05]},{"t":"l","a":[48.88,6.32],"b":[48.88,21.62]}],"pads":[{"n":"1","p":[47.55,5.05],"sx":1.7,"sy":1.7,"rot":0.0,"s":"r","d":1.0,"smd":false},{"n":"2","p":[47.55,7.59],"sx":1.7,"sy":1.7,"rot":0.0,"s":"c","d":1.0,"smd":false},{"n":"3","p":[47.55,10.13],"sx":1.7,"sy":1.7,"rot":0.0,"s":"c","d":1.0,"smd":false},{"n":"4","p":[47.55,12.67],"sx":1.7,"sy":1.7,"rot":0.0,"s":"c","d":1.0,"smd":false},{"n":"5","p":[47.55,15.21],"sx":1.7,"sy":1.7,"rot":0.0,"s":"c","d":1.0,"smd":false},{"n":"6","p":[47.55,17.75],"sx":1.7,"sy":1.7,"rot":0.0,"s":"c","d":1.0,"smd":false},{"n":"7","p":[47.55,20.29],"sx":1.7,"sy":1.7,"rot":0.0,"s":"c","d":1.0,"smd":false}]},{"ref":"J1","val":"Controller XH-5","side":"F","pos":[4.05,9.05],"bb":[[0.12,6.08],[6.92,22.02]],"silk":[{"t":"l","a":[0.54,6.49],"b":[0.54,21.61]},{"t":"l","a":[0.54,21.61],"b":[6.51,21.61]},{"t":"l","a":[1.3,7.25],"b":[1.3,14.05]},{"t":"l","a":[1.3,20.85],"b":[1.3,14.05]},{"t":"l","a":[4.25,6.5],"b":[4.25,7.25]},{"t":"l","a":[4.25,7.25],"b":[1.3,7.25]},{"t":"l","a":[4.25,20.85],"b":[1.3,20.85]},{"t":"l","a":[4.25,21.6],"b":[4.25,20.85]},{"t":"l","a":[5.75,6.5],"b":[5.75,8.3]},{"t":"l","a":[5.75,8.3],"b":[6.5,8.3]},{"t":"l","a":[5.75,9.8],"b":[5.75,18.3]},{"t":"l","a":[5.75,18.3],"b":[6.5,18.3]},{"t":"l","a":[5.75,19.8],"b":[5.75,21.6]},{"t":"l","a":[5.75,21.6],"b":[6.5,21.6]},{"t":"l","a":[6.5,6.5],"b":[5.75,6.5]},{"t":"l","a":[6.5,8.3],"b":[6.5,6.5]},{"t":"l","a":[6.5,9.8],"b":[5.75,9.8]},{"t":"l","a":[6.5,18.3],"b":[6.5,9.8]},{"t":"l","a":[6.5,19.8],"b":[5.75,19.8]},{"t":"l","a":[6.5,21.6],"b":[6.5,19.8]},{"t":"l","a":[6.51,6.49],"b":[0.54,6.49]},{"t":"l","a":[6.51,21.61],"b":[6.51,6.49]},{"t":"l","a":[6.8,6.2],"b":[5.55,6.2]},{"t":"l","a":[6.8,7.45],"b":[6.8,6.2]}],"pads":[{"n":"1","p":[4.05,9.05],"sx":1.7,"sy":1.95,"rot":270.0,"s":"rr","d":0.95,"smd":false},{"n":"2","p":[4.05,11.55],"sx":1.7,"sy":1.95,"rot":270.0,"s":"o","d":0.95,"smd":false},{"n":"3","p":[4.05,14.05],"sx":1.7,"sy":1.95,"rot":270.0,"s":"o","d":0.95,"smd":false},{"n":"4","p":[4.05,16.55],"sx":1.7,"sy":1.95,"rot":270.0,"s":"o","d":0.95,"smd":false},{"n":"5","p":[4.05,19.05],"sx":1.7,"sy":1.95,"rot":270.0,"s":"o","d":0.95,"smd":false}]},{"ref":"D2","val":"1N5819","side":"F","pos":[39.93,16.46],"bb":[[38.3,7.46],[41.55,17.84]],"silk":[{"t":"l","a":[38.46,9.93],"b":[38.59,9.93]},{"t":"l","a":[38.46,14.35],"b":[41.4,14.35]},{"t":"l","a":[38.46,14.47],"b":[41.4,14.47]},{"t":"l","a":[38.46,14.59],"b":[41.4,14.59]},{"t":"l","a":[38.46,15.37],"b":[38.46,9.93]},{"t":"l","a":[41.4,9.93],"b":[41.27,9.93]},{"t":"l","a":[41.4,15.37],"b":[41.4,9.93]}],"pads":[{"n":"1","p":[39.93,16.46],"sx":2.2,"sy":2.2,"rot":90.0,"s":"rr","d":1.1,"smd":false},{"n":"2","p":[39.93,8.84],"sx":2.2,"sy":2.2,"rot":90.0,"s":"c","d":1.1,"smd":false}]},{"ref":"F1","val":"RXEF030","side":"F","pos":[3.05,25.65],"bb":[[1.62,23.82],[9.57,27.48]],"silk":[{"t":"l","a":[1.75,23.95],"b":[9.45,23.95]},{"t":"l","a":[1.75,27.35],"b":[1.75,23.95]},{"t":"l","a":[9.45,23.95],"b":[9.45,27.35]},{"t":"l","a":[9.45,27.35],"b":[1.75,27.35]}],"pads":[{"n":"1","p":[3.05,25.65],"sx":1.7,"sy":1.7,"rot":0.0,"s":"r","d":0.9,"smd":false},{"n":"2","p":[8.15,25.65],"sx":1.7,"sy":1.7,"rot":0.0,"s":"c","d":0.9,"smd":false}]},{"ref":"C3","val":"10u 63V","side":"F","pos":[35.15,30.65],"bb":[[32.38,26.88],[37.92,33.05]],"silk":[{"t":"l","a":[32.57,29.61],"b":[34.11,29.61]},{"t":"l","a":[32.57,29.65],"b":[34.11,29.65]},{"t":"l","a":[32.57,29.57],"b":[34.11,29.57]},{"t":"l","a":[32.57,29.53],"b":[34.11,29.53]},{"t":"l","a":[32.58,29.49],"b":[34.11,29.49]},{"t":"l","a":[32.58,29.45],"b":[34.11,29.45]},{"t":"l","a":[32.58,29.41],"b":[34.11,29.41]},{"t":"l","a":[32.59,29.37],"b":[34.11,29.37]},{"t":"l","a":[32.59,29.33],"b":[34.11,29.33]},{"t":"l","a":[32.59,29.29],"b":[34.11,29.29]},{"t":"l","a":[32.6,29.25],"b":[34.11,29.25]},{"t":"l","a":[32.61,29.21],"b":[34.11,29.21]},{"t":"l","a":[32.61,29.17],"b":[34.11,29.17]},{"t":"l","a":[32.62,29.13],"b":[34.11,29.13]},{"t":"l","a":[32.63,29.09],"b":[34.06,29.09]},{"t":"l","a":[32.64,29.05],"b":[34.06,29.05]},{"t":"l","a":[32.65,29.01],"b":[34.06,29.01]},{"t":"l","a":[32.66,28.97],"b":[34.06,28.97]},{"t":"l","a":[32.67,28.93],"b":[34.01,28.93]},{"t":"l","a":[32.68,28.89],"b":[34.01,28.89]},{"t":"l","a":[32.7,28.85],"b":[34.01,28.85]},{"t":"l","a":[32.71,28.81],"b":[34.01,28.81]},{"t":"l","a":[32.72,28.77],"b":[34.01,28.77]},{"t":"l","a":[32.74,28.73],"b":[34.01,28.73]},{"t":"l","a":[32.75,28.69],"b":[34.01,28.69]},{"t":"l","a":[32.77,28.65],"b":[34.01,28.65]},{"t":"l","a":[32.78,28.61],"b":[34.01,28.61]},{"t":"l","a":[32.8,28.57],"b":[34.01,28.57]},{"t":"l","a":[32.82,28.53],"b":[34.01,28.53]},{"t":"l","a":[32.84,28.49],"b":[34.01,28.49]},{"t":"l","a":[32.86,28.45],"b":[34.01,28.45]},{"t":"l","a":[32.88,28.41],"b":[34.01,28.41]},{"t":"l","a":[32.9,28.37],"b":[34.01,28.37]},{"t":"l","a":[32.93,28.33],"b":[34.06,28.33]},{"t":"l","a":[32.95,28.29],"b":[34.06,28.29]},{"t":"l","a":[32.98,28.25],"b":[34.06,28.25]},{"t":"l","a":[33.0,28.21],"b":[34.06,28.21]},{"t":"l","a":[33.03,28.17],"b":[34.11,28.17]},{"t":"l","a":[33.06,28.13],"b":[34.11,28.13]},{"t":"l","a":[33.09,28.09],"b":[34.11,28.09]},{"t":"l","a":[33.12,28.05],"b":[34.11,28.05]},{"t":"l","a":[33.12,32.72],"b":[33.62,32.72]},{"t":"l","a":[33.15,28.01],"b":[34.11,28.01]},{"t":"l","a":[33.18,27.97],"b":[34.11,27.97]},{"t":"l","a":[33.21,27.93],"b":[34.11,27.93]},{"t":"l","a":[33.25,27.89],"b":[34.11,27.89]},{"t":"l","a":[33.29,27.85],"b":[34.11,27.85]},{"t":"l","a":[33.33,27.81],"b":[34.11,27.81]},{"t":"l","a":[33.37,27.77],"b":[34.11,27.77]},{"t":"l","a":[33.38,32.97],"b":[33.38,32.47]},{"t":"l","a":[33.41,27.73],"b":[34.11,27.73]},{"t":"l","a":[33.45,27.69],"b":[34.11,27.69]},{"t":"l","a":[33.5,27.65],"b":[34.11,27.65]},{"t":"l","a":[33.55,27.61],"b":[34.7,27.61]},{"t":"l","a":[33.6,27.57],"b":[34.8,27.57]},{"t":"l","a":[33.65,27.53],"b":[34.97,27.53]},{"t":"l","a":[33.71,27.49],"b":[36.59,27.49]},{"t":"l","a":[33.77,27.45],"b":[36.53,27.45]},{"t":"l","a":[33.83,27.41],"b":[36.47,27.41]},{"t":"l","a":[33.9,27.37],"b":[36.4,27.37]},{"t":"l","a":[33.97,27.33],"b":[36.33,27.33]},{"t":"l","a":[34.05,27.29],"b":[36.25,27.29]},{"t":"l","a":[34.14,27.25],"b":[36.16,27.25]},{"t":"l","a":[34.24,27.21],"b":[36.06,27.21]},{"t":"l","a":[34.34,27.17],"b":[35.95,27.17]},{"t":"l","a":[34.47,27.13],"b":[35.83,27.13]},{"t":"l","a":[34.63,27.09],"b":[35.67,27.09]},{"t":"l","a":[34.87,27.05],"b":[35.43,27.05]},{"t":"l","a":[35.33,27.53],"b":[36.65,27.53]},{"t":"l","a":[35.5,27.57],"b":[36.7,27.57]},{"t":"l","a":[35.6,27.61],"b":[36.75,27.61]},{"t":"l","a":[36.19,27.65],"b":[36.8,27.65]},{"t":"l","a":[36.19,27.69],"b":[36.85,27.69]},{"t":"l","a":[36.19,27.73],"b":[36.89,27.73]},{"t":"l","a":[36.19,27.77],"b":[36.94,27.77]},{"t":"l","a":[36.19,27.81],"b":[36.98,27.81]},{"t":"l","a":[36.19,27.85],"b":[37.01,27.85]},{"t":"l","a":[36.19,27.89],"b":[37.05,27.89]},{"t":"l","a":[36.19,27.93],"b":[37.09,27.93]},{"t":"l","a":[36.19,27.97],"b":[37.12,27.97]},{"t":"l","a":[36.19,28.01],"b":[37.15,28.01]},{"t":"l","a":[36.19,28.05],"b":[37.19,28.05]},{"t":"l","a":[36.19,28.09],"b":[37.22,28.09]},{"t":"l","a":[36.19,28.13],"b":[37.24,28.13]},{"t":"l","a":[36.19,28.17],"b":[37.27,28.17]},{"t":"l","a":[36.19,29.13],"b":[37.68,29.13]},{"t":"l","a":[36.19,29.17],"b":[37.69,29.17]},{"t":"l","a":[36.19,29.21],"b":[37.69,29.21]},{"t":"l","a":[36.19,29.25],"b":[37.7,29.25]},{"t":"l","a":[36.19,29.29],"b":[37.7,29.29]},{"t":"l","a":[36.19,29.33],"b":[37.71,29.33]},{"t":"l","a":[36.19,29.37],"b":[37.72,29.37]},{"t":"l","a":[36.19,29.41],"b":[37.72,29.41]},{"t":"l","a":[36.19,29.45],"b":[37.72,29.45]},{"t":"l","a":[36.19,29.49],"b":[37.73,29.49]},{"t":"l","a":[36.19,29.53],"b":[37.73,29.53]},{"t":"l","a":[36.19,29.57],"b":[37.73,29.57]},{"t":"l","a":[36.19,29.61],"b":[37.73,29.61]},{"t":"l","a":[36.19,29.65],"b":[37.73,29.65]},{"t":"l","a":[36.24,28.97],"b":[37.64,28.97]},{"t":"l","a":[36.24,29.01],"b":[37.65,29.01]},{"t":"l","a":[36.24,28.29],"b":[37.35,28.29]},{"t":"l","a":[36.24,28.21],"b":[37.3,28.21]},{"t":"l","a":[36.24,29.05],"b":[37.66,29.05]},{"t":"l","a":[36.24,29.09],"b":[37.67,29.09]},{"t":"l","a":[36.24,28.33],"b":[37.37,28.33]},{"t":"l","a":[36.24,28.25],"b":[37.33,28.25]},{"t":"l","a":[36.29,28.81],"b":[37.59,28.81]},{"t":"l","a":[36.29,28.37],"b":[37.4,28.37]},{"t":"l","a":[36.29,28.57],"b":[37.5,28.57]},{"t":"l","a":[36.29,28.69],"b":[37.55,28.69]},{"t":"l","a":[36.29,28.85],"b":[37.6,28.85]},{"t":"l","a":[36.29,28.49],"b":[37.46,28.49]},{"t":"l","a":[36.29,28.73],"b":[37.56,28.73]},{"t":"l","a":[36.29,28.61],"b":[37.52,28.61]},{"t":"l","a":[36.29,28.89],"b":[37.62,28.89]},{"t":"l","a":[36.29,28.41],"b":[37.42,28.41]},{"t":"l","a":[36.29,28.93],"b":[37.63,28.93]},{"t":"l","a":[36.29,28.77],"b":[37.58,28.77]},{"t":"l","a":[36.29,28.53],"b":[37.48,28.53]},{"t":"l","a":[36.29,28.65],"b":[37.53,28.65]},{"t":"l","a":[36.29,28.45],"b":[37.44,28.45]},{"t":"c","c":[35.15,29.65],"r":2.62}],"pads":[{"n":"1","p":[35.15,30.65],"sx":1.6,"sy":1.6,"rot":90.0,"s":"rr","d":0.8,"smd":false},{"n":"2","p":[35.15,28.65],"sx":1.6,"sy":1.6,"rot":90.0,"s":"c","d":0.8,"smd":false}]},{"ref":"H8","val":"MountingHole_2.7mm_M2.5","side":"F","pos":[2.85,33.25],"bb":[[-0.12,30.27],[5.83,36.23]],"silk":[],"pads":[{"n":"","p":[2.85,33.25],"sx":2.7,"sy":2.7,"rot":0.0,"s":"c","d":2.7,"smd":false}]},{"ref":"R1","val":"4.7k (from the PC817 test)","side":"F","pos":[22.05,3.45],"bb":[[20.52,2.38],[23.57,14.69]],"silk":[{"t":"l","a":[20.68,5.26],"b":[20.68,11.8]},{"t":"l","a":[20.68,11.8],"b":[23.42,11.8]},{"t":"l","a":[22.05,4.59],"b":[22.05,5.26]},{"t":"l","a":[22.05,12.47],"b":[22.05,11.8]},{"t":"l","a":[23.42,5.26],"b":[20.68,5.26]},{"t":"l","a":[23.42,11.8],"b":[23.42,5.26]}],"pads":[{"n":"1","p":[22.05,3.45],"sx":1.6,"sy":1.6,"rot":270.0,"s":"c","d":0.8,"smd":false},{"n":"2","p":[22.05,13.61],"sx":1.6,"sy":1.6,"rot":270.0,"s":"c","d":0.8,"smd":false}]},{"ref":"D1","val":"DF04M","side":"F","pos":[18.86,28.59],"bb":[[10.16,21.71],[19.93,30.66]],"silk":[{"t":"l","a":[12.28,21.89],"b":[12.28,23.04]},{"t":"l","a":[12.28,23.99],"b":[12.28,28.14]},{"t":"l","a":[12.28,29.04],"b":[12.28,30.49]},{"t":"l","a":[12.28,30.49],"b":[14.05,30.49]},{"t":"l","a":[16.05,30.49],"b":[17.82,30.49]},{"t":"l","a":[17.82,21.89],"b":[12.28,21.89]},{"t":"l","a":[17.82,23.04],"b":[17.82,21.89]},{"t":"l","a":[17.82,27.54],"b":[17.82,23.99]},{"t":"l","a":[17.82,30.49],"b":[17.82,29.64]},{"t":"a","a":[14.05,30.49],"m":[15.05,29.49],"b":[16.05,30.49]}],"pads":[{"n":"1","p":[18.86,28.59],"sx":1.6,"sy":1.6,"rot":180.0,"s":"r","d":0.8,"smd":false},{"n":"2","p":[18.86,23.51],"sx":1.6,"sy":1.6,"rot":180.0,"s":"o","d":0.8,"smd":false},{"n":"3","p":[11.24,23.51],"sx":1.6,"sy":1.6,"rot":180.0,"s":"o","d":0.8,"smd":false},{"n":"4","p":[11.24,28.59],"sx":1.6,"sy":1.6,"rot":180.0,"s":"o","d":0.8,"smd":false}]},{"ref":"U2","val":"PC817C / VO617A","side":"F","pos":[11.24,3.78],"bb":[[9.7,2.17],[20.41,7.92]],"silk":[{"t":"l","a":[9.91,2.39],"b":[20.19,2.39]},{"t":"l","a":[9.91,7.71],"b":[9.91,2.39]},{"t":"l","a":[12.4,2.45],"b":[12.4,7.65]},{"t":"l","a":[12.4,7.65],"b":[17.7,7.65]},{"t":"l","a":[14.05,2.45],"b":[12.4,2.45]},{"t":"l","a":[17.7,2.45],"b":[16.05,2.45]},{"t":"l","a":[17.7,7.65],"b":[17.7,2.45]},{"t":"l","a":[20.19,2.39],"b":[20.19,7.71]},{"t":"l","a":[20.19,7.71],"b":[9.91,7.71]},{"t":"a","a":[16.05,2.45],"m":[15.05,3.45],"b":[14.05,2.45]}],"pads":[{"n":"1","p":[11.24,3.78],"sx":1.6,"sy":1.6,"rot":0.0,"s":"rr","d":0.8,"smd":false},{"n":"2","p":[11.24,6.32],"sx":1.6,"sy":1.6,"rot":0.0,"s":"c","d":0.8,"smd":false},{"n":"3","p":[18.86,6.32],"sx":1.6,"sy":1.6,"rot":0.0,"s":"c","d":0.8,"smd":false},{"n":"4","p":[18.86,3.78],"sx":1.6,"sy":1.6,"rot":0.0,"s":"c","d":0.8,"smd":false}]},{"ref":"R2","val":"470","side":"F","pos":[25.15,3.45],"bb":[[23.62,2.38],[26.68,14.69]],"silk":[{"t":"l","a":[23.78,5.26],"b":[23.78,11.8]},{"t":"l","a":[23.78,11.8],"b":[26.52,11.8]},{"t":"l","a":[25.15,4.59],"b":[25.15,5.26]},{"t":"l","a":[25.15,12.47],"b":[25.15,11.8]},{"t":"l","a":[26.52,5.26],"b":[23.78,5.26]},{"t":"l","a":[26.52,11.8],"b":[26.52,5.26]}],"pads":[{"n":"1","p":[25.15,3.45],"sx":1.6,"sy":1.6,"rot":270.0,"s":"c","d":0.8,"smd":false},{"n":"2","p":[25.15,13.61],"sx":1.6,"sy":1.6,"rot":270.0,"s":"c","d":0.8,"smd":false}]},{"ref":"J3","val":"XIAO left (D0-D6)","side":"F","pos":[32.31,5.05],"bb":[[30.52,3.25],[34.1,22.09]],"silk":[{"t":"l","a":[30.98,6.32],"b":[30.98,21.62]},{"t":"l","a":[30.98,6.32],"b":[33.64,6.32]},{"t":"l","a":[30.98,21.62],"b":[33.64,21.62]},{"t":"l","a":[32.31,3.72],"b":[33.64,3.72]},{"t":"l","a":[33.64,3.72],"b":[33.64,5.05]},{"t":"l","a":[33.64,6.32],"b":[33.64,21.62]}],"pads":[{"n":"1","p":[32.31,5.05],"sx":1.7,"sy":1.7,"rot":0.0,"s":"r","d":1.0,"smd":false},{"n":"2","p":[32.31,7.59],"sx":1.7,"sy":1.7,"rot":0.0,"s":"c","d":1.0,"smd":false},{"n":"3","p":[32.31,10.13],"sx":1.7,"sy":1.7,"rot":0.0,"s":"c","d":1.0,"smd":false},{"n":"4","p":[32.31,12.67],"sx":1.7,"sy":1.7,"rot":0.0,"s":"c","d":1.0,"smd":false},{"n":"5","p":[32.31,15.21],"sx":1.7,"sy":1.7,"rot":0.0,"s":"c","d":1.0,"smd":false},{"n":"6","p":[32.31,17.75],"sx":1.7,"sy":1.7,"rot":0.0,"s":"c","d":1.0,"smd":false},{"n":"7","p":[32.31,20.29],"sx":1.7,"sy":1.7,"rot":0.0,"s":"c","d":1.0,"smd":false}]},{"ref":"H14","val":"MountingHole_2.7mm_M2.5","side":"F","pos":[52.45,2.85],"bb":[[49.48,-0.12],[55.42,5.83]],"silk":[],"pads":[{"n":"","p":[52.45,2.85],"sx":2.7,"sy":2.7,"rot":0.0,"s":"c","d":2.7,"smd":false}]},{"ref":"U3","val":"PC817C / VO617A","side":"F","pos":[18.86,13.92],"bb":[[9.7,9.78],[20.41,15.53]],"silk":[{"t":"l","a":[9.91,9.99],"b":[20.19,9.99]},{"t":"l","a":[9.91,15.31],"b":[9.91,9.99]},{"t":"l","a":[12.4,10.05],"b":[12.4,15.25]},{"t":"l","a":[12.4,15.25],"b":[14.05,15.25]},{"t":"l","a":[16.05,15.25],"b":[17.7,15.25]},{"t":"l","a":[17.7,10.05],"b":[12.4,10.05]},{"t":"l","a":[17.7,15.25],"b":[17.7,10.05]},{"t":"l","a":[20.19,9.99],"b":[20.19,15.31]},{"t":"l","a":[20.19,15.31],"b":[9.91,15.31]},{"t":"a","a":[14.05,15.25],"m":[15.05,14.25],"b":[16.05,15.25]}],"pads":[{"n":"1","p":[18.86,13.92],"sx":1.6,"sy":1.6,"rot":180.0,"s":"rr","d":0.8,"smd":false},{"n":"2","p":[18.86,11.38],"sx":1.6,"sy":1.6,"rot":180.0,"s":"c","d":0.8,"smd":false},{"n":"3","p":[11.24,11.38],"sx":1.6,"sy":1.6,"rot":180.0,"s":"c","d":0.8,"smd":false},{"n":"4","p":[11.24,13.92],"sx":1.6,"sy":1.6,"rot":180.0,"s":"c","d":0.8,"smd":false}]},{"ref":"H16","val":"MountingHole_2.7mm_M2.5","side":"F","pos":[2.85,2.85],"bb":[[-0.12,-0.12],[5.83,5.83]],"silk":[],"pads":[{"n":"","p":[2.85,2.85],"sx":2.7,"sy":2.7,"rot":0.0,"s":"c","d":2.7,"smd":false}]},{"ref":"H17","val":"MountingHole_2.7mm_M2.5","side":"F","pos":[52.45,33.25],"bb":[[49.48,30.27],[55.42,36.23]],"silk":[],"pads":[{"n":"","p":[52.45,33.25],"sx":2.7,"sy":2.7,"rot":0.0,"s":"c","d":2.7,"smd":false}]},{"ref":"R3","val":"4.7k","side":"F","pos":[28.25,3.45],"bb":[[26.73,2.38],[29.77,14.69]],"silk":[{"t":"l","a":[26.88,5.26],"b":[26.88,11.8]},{"t":"l","a":[26.88,11.8],"b":[29.62,11.8]},{"t":"l","a":[28.25,4.59],"b":[28.25,5.26]},{"t":"l","a":[28.25,12.47],"b":[28.25,11.8]},{"t":"l","a":[29.62,5.26],"b":[26.88,5.26]},{"t":"l","a":[29.62,11.8],"b":[29.62,5.26]}],"pads":[{"n":"1","p":[28.25,3.45],"sx":1.6,"sy":1.6,"rot":270.0,"s":"c","d":0.8,"smd":false},{"n":"2","p":[28.25,13.61],"sx":1.6,"sy":1.6,"rot":270.0,"s":"c","d":0.8,"smd":false}]}]};
+const FP = Object.fromEntries(BOARD.fps.map(f => [f.ref, f]));
+const KEY = "lawnbreak-module-kit-build";
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { state = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+
+/* ---------- resistor bands (5-band, 1% metal film) ---------- */
+const COL = ["#111", "#7a4a1f", "#d22b2b", "#f07b16", "#f2d21b", "#2e9e43", "#2c63d1", "#8a3fc4", "#8b8b8b", "#f4f4f4"];
+const BANDS = { "1k": [1,0,0,1], "10k": [1,0,0,2], "100k": [1,0,0,3], "1M": [1,0,0,4], "470": [4,7,0,0], "47k": [4,7,0,2], "2.2k": [2,2,0,1], "330": [3,3,0,0], "4.7k": [4,7,0,1] };
+const NAMES = ["black","brown","red","orange","yellow","green","blue","violet","grey","white"];
+function bandsSVG(v) {
+  const b = BANDS[v]; if (!b) return "";
+  let s = `<svg class="bands" viewBox="0 0 64 18" role="img" aria-label="${b.map(i => NAMES[i]).join(", ")}, brown"><line x1="0" y1="9" x2="64" y2="9" stroke="#9aa1a8" stroke-width="1.5"/><rect x="10" y="2" width="44" height="14" rx="5" fill="#86b8dc"/>`;
+  [...b, 1].forEach((c, i) => { const x = i < 4 ? 15 + i * 6 : 45; s += `<rect x="${x}" y="2" width="3.4" height="14" fill="${COL[c]}"/>`; });
+  return s + "</svg>";
+}
+
+/* ---------- board renderer ---------- */
+const NS = "http://www.w3.org/2000/svg";
+function arcD(a, m, b, X) {
+  const [ax, ay] = [X(a[0]), a[1]], [mx, my] = [X(m[0]), m[1]], [bx, by] = [X(b[0]), b[1]];
+  const d = 2 * (ax * (my - by) + mx * (by - ay) + bx * (ay - my));
+  if (Math.abs(d) < 1e-9) return `M${ax} ${ay}L${bx} ${by}`;
+  const ux = ((ax*ax+ay*ay)*(my-by)+(mx*mx+my*my)*(by-ay)+(bx*bx+by*by)*(ay-my))/d;
+  const uy = ((ax*ax+ay*ay)*(bx-mx)+(mx*mx+my*my)*(ax-bx)+(bx*bx+by*by)*(mx-ax))/d;
+  const r = Math.hypot(ax - ux, ay - uy);
+  const cross = (mx - ax) * (by - my) - (my - ay) * (bx - mx);
+  const side = (p, q) => Math.sign((bx - ax) * (q - ay) - (by - ay) * (p - ax));
+  const large = side(ux, uy) === side(mx, my) ? 1 : 0;
+  return `M${ax} ${ay}A${r} ${r} 0 ${large} ${cross > 0 ? 1 : 0} ${bx} ${by}`;
+}
+function shapeEl(s, X, cls) {
+  let el;
+  if (s.t === "l") { el = document.createElementNS(NS, "path"); el.setAttribute("d", `M${X(s.a[0])} ${s.a[1]}L${X(s.b[0])} ${s.b[1]}`); }
+  else if (s.t === "r") { el = document.createElementNS(NS, "rect"); const x0 = Math.min(X(s.a[0]), X(s.b[0])), y0 = Math.min(s.a[1], s.b[1]);
+    el.setAttribute("x", x0); el.setAttribute("y", y0); el.setAttribute("width", Math.abs(s.b[0] - s.a[0])); el.setAttribute("height", Math.abs(s.b[1] - s.a[1])); }
+  else if (s.t === "c") { el = document.createElementNS(NS, "circle"); el.setAttribute("cx", X(s.c[0])); el.setAttribute("cy", s.c[1]); el.setAttribute("r", s.r); }
+  else if (s.t === "a") { el = document.createElementNS(NS, "path"); el.setAttribute("d", arcD(s.a, s.m, s.b, X)); }
+  else if (s.t === "p") { el = document.createElementNS(NS, "path"); el.setAttribute("d", s.pts.map(poly => "M" + poly.map(p => `${X(p[0])} ${p[1]}`).join("L") + "Z").join("")); if (s.f) cls = "b-silk-fill"; }
+  if (el) el.setAttribute("class", cls);
+  return el;
+}
+function padEl(p, X, mirror, cls) {
+  let el;
+  if (p.s === "c" || (p.s === "o" && Math.abs(p.sx - p.sy) < .01)) {
+    el = document.createElementNS(NS, "circle"); el.setAttribute("cx", X(p.p[0])); el.setAttribute("cy", p.p[1]); el.setAttribute("r", Math.max(p.sx, p.sy) / 2);
+  } else {
+    el = document.createElementNS(NS, "rect");
+    el.setAttribute("x", X(p.p[0]) - p.sx / 2); el.setAttribute("y", p.p[1] - p.sy / 2); el.setAttribute("width", p.sx); el.setAttribute("height", p.sy);
+    const rx = p.s === "o" ? Math.min(p.sx, p.sy) / 2 : p.s === "rr" ? Math.min(p.sx, p.sy) * .25 : 0;
+    if (rx) el.setAttribute("rx", rx);
+    if (p.rot) el.setAttribute("transform", `rotate(${mirror ? p.rot : -p.rot} ${X(p.p[0])} ${p.p[1]})`);
+  }
+  el.setAttribute("class", cls);
+  return el;
+}
+const CHIP_TEXT = { U2: "PC817", U3: "PC817" };
+const LANDMARKS = { J1: "J1 cable", J3: "XIAO", J4: "XIAO", U1: "U1 5V", U2: "U2", U3: "U3", D1: "D1", D2: "D2", C1: "C1", C3: "C3", F1: "F1" };
+const MARKS = {
+  iso: [["J1", "1", "J1 1", "right"], ["J1", "3", "J1 3", "right"], ["J1", "4", "J1 4", "right"], ["J1", "5", "J1 5", "right"], ["C1", "1", "C1 +", "up"], ["C1", "2", "C1 −", "up"], ["C3", "1", "C3 +", "down"], ["C3", "2", "C3 −", "up"], ["J4", "1", "5V", "right"], ["J4", "2", "GND", "right"], ["J4", "3", "3V3", "right"]],
+  power: [["C1", "1", "C1 +", "up"], ["C1", "2", "C1 −", "up"], ["C3", "1", "C3 +", "down"], ["C3", "2", "C3 −", "up"], ["J4", "1", "5V", "right"], ["J4", "2", "GND", "right"]],
+  gap: [["J1", "3", "J1 3", "right"], ["U2", "2", "U2 2", "right"], ["J4", "2", "GND", "right"]],
+};
+function renderBoard(svg, o) {
+  const M = 3, W = BOARD.w, H = BOARD.h, mirror = !!o.mirror, X = x => mirror ? W - x : x;
+  svg.innerHTML = "";
+  svg.setAttribute("viewBox", `${-M} ${-M} ${W + 2 * M} ${H + 2 * M + 3}`);
+  const g = (cls) => { const e = document.createElementNS(NS, "g"); if (cls) e.setAttribute("class", cls); svg.appendChild(e); return e; };
+  const base = g();
+  const outline = document.createElementNS(NS, "rect");
+  outline.setAttribute("x", 0); outline.setAttribute("y", 0); outline.setAttribute("width", W); outline.setAttribute("height", H); outline.setAttribute("rx", 3);
+  outline.setAttribute("class", "b-mask"); base.appendChild(outline);
+  const zones = g(), silk = g(), pads = g(), labels = g();
+  const side = mirror ? "B" : "F";
+  for (const t of BOARD.text) {
+    if (t.side !== side) continue;
+    const e = document.createElementNS(NS, "text"); e.setAttribute("x", X(t.p[0])); e.setAttribute("y", t.p[1]);
+    e.setAttribute("class", "b-text"); e.setAttribute("text-anchor", "middle"); e.setAttribute("dominant-baseline", "central"); e.textContent = t.s; silk.appendChild(e);
+  }
+  for (const f of BOARD.fps) {
+    const st = o.focus && o.focus.has(f.ref) ? "focus" : o.hot.has(f.ref) ? "hot" : o.stop && o.stop.has(f.ref) ? "stop" : o.done.has(f.ref) ? "done" : "";
+    const onSide = f.side === side || f.ref.startsWith("H");
+    if (st) {
+      const [a, b] = f.bb, r = document.createElementNS(NS, "rect"), x0 = Math.min(X(a[0]), X(b[0]));
+      r.setAttribute("x", x0 - .3); r.setAttribute("y", a[1] - .3); r.setAttribute("width", Math.abs(b[0] - a[0]) + .6); r.setAttribute("height", b[1] - a[1] + .6);
+      r.setAttribute("rx", .8); r.setAttribute("class", "b-zone-" + st); zones.appendChild(r);
+    }
+    if (onSide) for (const s of f.silk) { const e = shapeEl(s, X, "b-silk"); if (e) silk.appendChild(e); }
+    else if (mirror) for (const s of f.silk) { const e = shapeEl(s, X, "b-ghost"); if (e) silk.appendChild(e); }
+    if (mirror && LANDMARKS[f.ref] && !st) {
+      const [a, b] = f.bb, e = document.createElementNS(NS, "text");
+      e.setAttribute("x", X((a[0] + b[0]) / 2)); e.setAttribute("y", (a[1] + b[1]) / 2); e.setAttribute("class", "b-landmark"); e.textContent = LANDMARKS[f.ref]; silk.appendChild(e);
+    }
+    for (const p of f.pads) {
+      if (p.smd && f.side !== side) continue;
+      pads.appendChild(padEl(p, X, mirror, (st === "hot" || st === "focus") ? "b-pad-hot" : "b-pad"));
+      if (!p.smd && p.d) { const h = document.createElementNS(NS, "circle"); h.setAttribute("cx", X(p.p[0])); h.setAttribute("cy", p.p[1]); h.setAttribute("r", p.d / 2); h.setAttribute("class", "b-hole"); pads.appendChild(h); }
+    }
+    if ((st === "hot" || st === "focus" || st === "stop") && !f.ref.startsWith("H") && !(o.pinlabels || []).includes(f.ref)) {
+      const [a, b] = f.bb, e = document.createElementNS(NS, "text");
+      e.setAttribute("x", X((a[0] + b[0]) / 2)); e.setAttribute("y", (a[1] + b[1]) / 2); e.setAttribute("class", "b-label"); e.textContent = f.ref; labels.appendChild(e);
+    }
+  }
+  // chips drawn as they should sit: body, pin-1 dot, and the printed text the right way round
+  for (const ref of (mirror ? [] : (o.chipbodies || []))) {
+    const f = FP[ref]; if (!f) continue;
+    const P = n => f.pads.find(q => q.n === n).p;
+    const half = f.pads.length / 2, span = 2.54 * (half - 1);            // pins 1..half run along one side
+    const p1 = P("1"), ph = P(String(half));
+    const ux = (ph[0] - p1[0]) / span, uy = (ph[1] - p1[1]) / span;
+    const cx = f.pads.reduce((a, q) => a + q.p[0], 0) / f.pads.length, cy = f.pads.reduce((a, q) => a + q.p[1], 0) / f.pads.length;
+    const ang = Math.atan2(uy, ux) * 180 / Math.PI, bl = span + 2.6;
+    const g2 = document.createElementNS(NS, "g"); g2.setAttribute("transform", `rotate(${ang} ${cx} ${cy})`);
+    const body = document.createElementNS(NS, "rect");
+    body.setAttribute("x", cx - bl / 2); body.setAttribute("y", cy - 3.1); body.setAttribute("width", bl); body.setAttribute("height", 6.2); body.setAttribute("rx", .5);
+    body.setAttribute("class", "b-chip"); g2.appendChild(body);
+    const dot = document.createElementNS(NS, "circle"); dot.setAttribute("cx", cx - span / 2 - .1); dot.setAttribute("cy", cy + 1.9); dot.setAttribute("r", .6); dot.setAttribute("class", "b-chip-dot"); g2.appendChild(dot);
+    const tx = document.createElementNS(NS, "text"); tx.setAttribute("x", cx); tx.setAttribute("y", cy - .4); tx.setAttribute("class", "b-chip-text"); tx.textContent = CHIP_TEXT[ref] || f.val; g2.appendChild(tx);
+    const tr = document.createElementNS(NS, "text"); tr.setAttribute("x", cx); tr.setAttribute("y", cy + 1.5); tr.setAttribute("class", "b-chip-ref"); tr.textContent = ref; g2.appendChild(tr);
+    labels.appendChild(g2);
+  }
+  const PIN_NAME = { U1: { "1": "Vin", "2": "GND", "3": "5V" } };
+  const PORT_PIN = { "1": "1 AC", "2": "2 TX", "3": "3 COM", "4": "4 RX", "5": "5 AC" };
+  for (const ref of (o.pinlabels || [])) {
+    const f = FP[ref]; if (!f) continue;
+    const cx = (f.bb[0][0] + f.bb[1][0]) / 2, cy = (f.bb[0][1] + f.bb[1][1]) / 2;
+    const ys = f.pads.map(q => q.p[1]), oneRow = Math.max(...ys) - Math.min(...ys) < .5;
+    const port = ref === "J1";
+    const TEST = { "1": "TH", "2": "COM", "3": "SIG" };
+    for (const p of f.pads) {
+      const dx = p.p[0] - cx, dy = p.p[1] - cy, t = document.createElementNS(NS, "text");
+      const key = p.n === "1";
+      t.setAttribute("class", "b-pin" + (key ? " key" : ""));
+      t.textContent = port ? PORT_PIN[p.n] : ((PIN_NAME[ref] || {})[p.n] || p.n);
+      if (oneRow) {                                 // single row of pins: stack labels above, rotated to fit
+        t.setAttribute("x", X(p.p[0])); t.setAttribute("y", p.p[1] - 1.6); t.setAttribute("text-anchor", "start");
+        t.setAttribute("transform", `rotate(-90 ${X(p.p[0])} ${p.p[1] - 1.6})`);
+      } else if (Math.abs(dy) >= Math.abs(dx)) {          // row above/below centre: label outside the row
+        t.setAttribute("x", X(p.p[0])); t.setAttribute("y", p.p[1] + (dy < 0 ? -1.55 : 1.55)); t.setAttribute("text-anchor", "middle");
+      } else {                                     // column left/right of centre: label outside the column
+        const out = (dx < 0) !== mirror;
+        t.setAttribute("x", X(p.p[0]) + (out ? -1.15 : 1.15)); t.setAttribute("y", p.p[1]); t.setAttribute("text-anchor", out ? "end" : "start");
+      }
+      labels.appendChild(t);
+    }
+  }
+  for (const [ref, num, lab, pos] of (MARKS[o.marks] || [])) {
+    const f = FP[ref]; const p = f && f.pads.find(q => q.n === num); if (!p) continue;
+    const c = document.createElementNS(NS, "circle"); c.setAttribute("cx", X(p.p[0])); c.setAttribute("cy", p.p[1]); c.setAttribute("r", 1.3); c.setAttribute("class", "b-mark"); labels.appendChild(c);
+    const t = document.createElementNS(NS, "text"); const right = X(p.p[0]) < W - 12;
+    if (pos === "up" || pos === "down") {
+      t.setAttribute("x", X(p.p[0])); t.setAttribute("y", p.p[1] + (pos === "up" ? -2.3 : 2.3)); t.setAttribute("text-anchor", "middle");
+    } else {
+      t.setAttribute("x", X(p.p[0]) + (right ? 1.8 : -1.8)); t.setAttribute("y", p.p[1]); t.setAttribute("text-anchor", right ? "start" : "end");
+    }
+    t.setAttribute("class", "b-mark-label"); t.textContent = lab; labels.appendChild(t);
+  }
+  const cap = document.createElementNS(NS, "text"); cap.setAttribute("x", W / 2); cap.setAttribute("y", H + 2.6); cap.setAttribute("text-anchor", "middle"); cap.setAttribute("class", "b-side");
+  cap.textContent = mirror ? "BOTTOM SIDE (seen from below, flipped left to right)" : "TOP SIDE"; svg.appendChild(cap);
+}
+
+/* ---------- steps ---------- */
+const steps = [...document.querySelectorAll("section.step")];
+const doneBefore = new Set();
+const boards = [];
+steps.forEach(sec => {
+  const parts = (sec.dataset.parts || "").split(/\s+/).filter(Boolean);
+  const hot = new Set(parts), done = new Set(doneBefore), stop = new Set((sec.dataset.stop || "").split(/\s+/).filter(Boolean));
+  if (sec.dataset.parts !== undefined) {
+    const box = document.createElement("div"); box.className = "boardbox";
+    box.innerHTML = `<div class="board-bar"><div class="legend">${parts.length ? '<span><i style="background:var(--hot)"></i>this step</span>' : ""}<span><i style="background:var(--done)"></i>already fitted</span>${stop.size ? '<span><i style="border:1.5px dashed var(--stop)"></i>leave alone</span>' : ""}</div><button type="button" aria-pressed="false">View from bottom</button></div>`;
+    const svg = document.createElementNS(NS, "svg"); svg.setAttribute("class", "board"); svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", `Board diagram for ${sec.dataset.title}: ${parts.join(", ") || "probe points"} highlighted`);
+    box.appendChild(svg); sec.appendChild(box);
+    const o = { hot, done: sec.dataset.chips ? new Set([...doneBefore].filter(r => !hot.has(r))) : done, stop, mirror: sec.dataset.mirror === "1", focus: null, marks: sec.dataset.marks, chipbodies: (sec.dataset.chipbodies || "").split(/\s+/).filter(Boolean), pinlabels: (sec.dataset.pinlabels || "").split(/\s+/).filter(Boolean) };
+    const btn = box.querySelector("button");
+    if (o.mirror) { btn.setAttribute("aria-pressed", "true"); btn.textContent = "View from top"; }
+    btn.addEventListener("click", () => { o.mirror = !o.mirror; btn.setAttribute("aria-pressed", o.mirror); btn.textContent = o.mirror ? "View from top" : "View from bottom"; renderBoard(svg, o); });
+    renderBoard(svg, o);
+    boards.push({ sec, svg, o });
+    sec.querySelectorAll("[data-ref]").forEach(li => {
+      const refs = new Set(li.dataset.ref.split(/\s+/));
+      const on = () => { o.focus = refs; renderBoard(svg, o); }, off = () => { o.focus = null; renderBoard(svg, o); };
+      li.addEventListener("mouseenter", on); li.addEventListener("mouseleave", off);
+      li.addEventListener("focusin", on); li.addEventListener("focusout", off);
+    });
+  }
+  parts.forEach(p => doneBefore.add(p));
+});
+
+/* ---------- checklist rows ---------- */
+document.querySelectorAll(".parts li").forEach(li => {
+  const group = li.closest(".parts").dataset.group;
+  const id = `${group}-${li.dataset.id || li.dataset.ref.replace(/\s+/g, "_")}`;
+  let what = li.querySelector(".what");
+  if (!what && li.dataset.val) {
+    const refs = li.dataset.ref.split(/\s+/);
+    what = document.createElement("span"); what.className = "what";
+    what.innerHTML = `<b class="mono">${li.dataset.val === "470" || li.dataset.val === "330" ? li.dataset.val + " Ω" : li.dataset.val}</b> ×${refs.length} &nbsp;<span class="ref">${refs.join(" ")}</span><br><span class="hint">${BANDS[li.dataset.val].map(i => NAMES[i]).join(" · ")} · brown</span>`;
+  }
+  const label = document.createElement("label");
+  const cb = document.createElement("input"); cb.type = "checkbox"; cb.id = "cb-" + id; cb.checked = !!state[id];
+  cb.addEventListener("change", () => { state[id] = cb.checked; save(); updateProgress(); });
+  label.appendChild(cb);
+  if (what) { what.remove(); label.appendChild(what); }
+  if (li.dataset.val) label.insertAdjacentHTML("beforeend", bandsSVG(li.dataset.val));
+  li.innerHTML = ""; li.appendChild(label);
+});
+
+/* ---------- progress + nav ---------- */
+const toc = document.getElementById("toc");
+steps.forEach((sec, i) => {
+  const a = document.createElement("a"); a.href = "#" + sec.id; a.dataset.for = sec.id;
+  a.innerHTML = `<span>${sec.id === "before" ? "0" : sec.id.slice(1)}</span>${sec.dataset.title}`; toc.appendChild(a);
+});
+function updateProgress() {
+  const all = [...document.querySelectorAll(".parts input")];
+  const n = all.filter(c => c.checked).length;
+  document.getElementById("prog-text").textContent = `${n} of ${all.length} items done`;
+  document.getElementById("prog-bar").style.width = (all.length ? 100 * n / all.length : 0) + "%";
+  steps.forEach(sec => {
+    const cbs = [...sec.querySelectorAll(".parts input")];
+    const a = toc.querySelector(`[data-for="${sec.id}"]`);
+    if (a) a.classList.toggle("complete", cbs.length > 0 && cbs.every(c => c.checked));
+  });
+}
+const rb = document.getElementById("reset"), ry = document.getElementById("reset-yes");
+rb.addEventListener("click", () => { ry.hidden = !ry.hidden; rb.textContent = ry.hidden ? "Clear all ticks" : "Keep them"; });
+ry.addEventListener("click", () => { state = {}; save(); document.querySelectorAll(".parts input").forEach(c => c.checked = false); ry.hidden = true; rb.textContent = "Clear all ticks"; updateProgress(); });
+updateProgress();
+</script>

@@ -8,7 +8,7 @@ Every board here is generated from code: `design.py` holds the parts and nets, a
 | | You get | Soldering | Power | Guide |
 |---|---|---|---|---|
 | [**Breadboard**](breadboard/) | A working module, on a breadboard | none (unless your XIAO has no pins) | a USB charger near the controller | [open the guide](https://andbobsyouruncle.github.io/lawnbreak/hardware/breadboard/guide.html) |
-| [**Module kit**](module-kit/) | A working module on a small board, for a case | through-hole, about 15 parts | from the controller | coming |
+| [**Module kit**](module-kit/) | A working module on a small board, for a case | through-hole, about 15 parts | from the controller | [open the guide](https://andbobsyouruncle.github.io/lawnbreak/hardware/module-kit/guide/build-guide.html) |
 | [**Tap HAT**](tap-hat/) | A Raspberry Pi HAT that records the controller's link | through-hole and a few SMD parts | the Pi | [open the guide](https://andbobsyouruncle.github.io/lawnbreak/hardware/tap-hat/guide/v2/build-guide.html) |
 
 Start with the **breadboard**: it needs no soldering, every part is on Amazon, and it never touches the
