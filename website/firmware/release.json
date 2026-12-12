@@ -1,8 +1,8 @@
 {
- "version": "0.1.0+5ebe2e6",
- "url": "https://nicks-org.tessryxusermedia.com/lawnbreak/site/firmware/0.1.0-5ebe2e6/lawnbreak.bin",
- "size": 1899792,
- "sha256": "d131b9a2836ff7f2ab1cc7cf7ac9cda09d58a1897cbcc929958048890e13ca16",
- "notes": "Home Assistant through its ESPHome integration: it finds the module by itself, one key to connect, no MQTT broker. And the module now updates itself, from its web page or Home Assistant's update card.",
+ "version": "0.1.0+097d53f",
+ "url": "https://nicks-org.tessryxusermedia.com/lawnbreak/site/firmware/0.1.0-097d53f/lawnbreak.bin",
+ "size": 1901184,
+ "sha256": "d2482582dcb3fd98f9f90a7459edd756da7794c7640f935f59ac851f3f1b8fdd",
+ "notes": "Faster web page login and instant logout. Includes Home Assistant through ESPHome and self-updates.",
  "page": "https://github.com/AndBobsYourUncle/lawnbreak/commits/main/firmware"
 }
