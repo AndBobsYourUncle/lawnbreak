@@ -17,16 +17,16 @@ enum ModuleFirmware {
         return String(data: Data(raw), encoding: .utf8)
     }
 
-    /// "0.1.0+3a962b2": the release number decides; with the same number, a different build (commit) counts as newer,
-    /// since the app's copy is the one that was released with it.
+    /// "0.1.1+cf7ef72" is newer than "0.1.0+3ed1dd4": only a higher release number counts; the build (commit)
+    /// after "+" is ignored, as the module does, so a module already on a later or equal release isn't offered this one.
     static func isNewer(_ a: String, than b: String) -> Bool {
-        func parts(_ v: String) -> ([Int], String) {
-            let s = v.split(separator: "+", maxSplits: 1).map(String.init)
-            return (s[0].split(separator: ".").map { Int($0) ?? 0 }, s.count > 1 ? s[1] : "")
+        func nums(_ v: String) -> [Int] {
+            (v.split(separator: "+", maxSplits: 1).first ?? "").split(separator: ".").map { Int($0) ?? 0 }
         }
-        let (na, ba) = parts(a), (nb, bb) = parts(b)
-        if na != nb { return na.lexicographicallyPrecedes(nb) == false }
-        return ba != bb
+        var x = nums(a), y = nums(b)
+        let n = max(x.count, y.count)
+        x += Array(repeating: 0, count: n - x.count); y += Array(repeating: 0, count: n - y.count)
+        return y.lexicographicallyPrecedes(x)
     }
 }
 
