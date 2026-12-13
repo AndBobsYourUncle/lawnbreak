@@ -4,157 +4,162 @@
   {
    "slug": "compatibility",
    "path": "/compatibility",
-   "sha": "b9924f9c45797b66"
+   "sha": "60fd7bfb0a32c9b6"
   },
   {
    "slug": "features",
    "path": "/features",
-   "sha": "a28dfdb23c661c5f"
+   "sha": "e5dcd5711c9e27d2"
   },
   {
    "slug": "home",
    "path": "/",
-   "sha": "2f5d8a8eb0e838c5"
+   "sha": "833796274f95e856"
   },
   {
    "slug": "not-found",
    "path": "/not-found",
-   "sha": "f0236348a2922651"
+   "sha": "a05a9f0b5e56fffa"
   },
   {
    "slug": "privacy",
    "path": "/privacy",
-   "sha": "10ee469e7a9ac4f4"
+   "sha": "5fbccc4266853f43"
   },
   {
    "slug": "support",
    "path": "/support",
-   "sha": "eac4b28d0acb01f0"
+   "sha": "e561949efb2d60e4"
   },
   {
    "slug": "docs__alerts",
    "path": "/docs/alerts",
-   "sha": "cfa9321874c8843e"
+   "sha": "a760dc970770f145"
   },
   {
    "slug": "docs__calendar",
    "path": "/docs/calendar",
-   "sha": "8cf78bda09efbbb3"
+   "sha": "190d4e9a5971f57f"
   },
   {
    "slug": "docs__getting-started",
    "path": "/docs/getting-started",
-   "sha": "0e03c9202386d374"
+   "sha": "e90455d900bff27d"
   },
   {
    "slug": "docs__history",
    "path": "/docs/history",
-   "sha": "b28ce026151f2745"
+   "sha": "3889b7a98730a59c"
   },
   {
    "slug": "docs__home-assistant",
    "path": "/docs/home-assistant",
-   "sha": "937dcdb874b226f9"
+   "sha": "c9e50e3be20d14dc"
   },
   {
    "slug": "docs__how-it-works",
    "path": "/docs/how-it-works",
-   "sha": "aa53c7945bf9f1a4"
+   "sha": "9ba87ee3c9b1a643"
   },
   {
    "slug": "docs",
    "path": "/docs",
-   "sha": "92224a562a61de6c"
+   "sha": "4211341104e41f2a"
   },
   {
    "slug": "docs__integrations",
    "path": "/docs/integrations",
-   "sha": "42687e2b41babd9f"
+   "sha": "6cf62581dae59545"
   },
   {
    "slug": "docs__lock-screen-and-watch",
    "path": "/docs/lock-screen-and-watch",
-   "sha": "f1bb2587615c1f7d"
+   "sha": "cf2bcbb2b766ec16"
   },
   {
    "slug": "docs__programs",
    "path": "/docs/programs",
-   "sha": "9fd5de99f0ab85ef"
+   "sha": "095a7b788749ce5a"
   },
   {
    "slug": "docs__remote-access",
    "path": "/docs/remote-access",
-   "sha": "ddd219df953d6d5e"
+   "sha": "68e71bd38a60b7dd"
   },
   {
    "slug": "docs__several-controllers",
    "path": "/docs/several-controllers",
-   "sha": "4ccf71389dcce4f1"
+   "sha": "248690f4ed1f5c79"
   },
   {
    "slug": "docs__sharing",
    "path": "/docs/sharing",
-   "sha": "03a2629eb24686ae"
+   "sha": "7cf9cb616a730e69"
   },
   {
    "slug": "docs__the-module",
    "path": "/docs/the-module",
-   "sha": "c9e76c566c178e6b"
+   "sha": "8144c0f6e906fcd7"
   },
   {
    "slug": "docs__troubleshooting",
    "path": "/docs/troubleshooting",
-   "sha": "1d92f7961d6b976c"
+   "sha": "aa85a0a39732c065"
   },
   {
    "slug": "docs__walk-test",
    "path": "/docs/walk-test",
-   "sha": "03c728218bdb399f"
+   "sha": "035734c9902e5516"
   },
   {
    "slug": "docs__watering",
    "path": "/docs/watering",
-   "sha": "2b258d176a277470"
+   "sha": "7892d2c2535ff1b3"
   },
   {
    "slug": "docs__weather",
    "path": "/docs/weather",
-   "sha": "132da98c7f9eb6ec"
+   "sha": "6126942fd0a5ba56"
   },
   {
    "slug": "docs__web-page",
    "path": "/docs/web-page",
-   "sha": "36e7f020751590c5"
+   "sha": "d9c963c896240894"
   },
   {
    "slug": "build__app",
    "path": "/build/app",
-   "sha": "5640a113063c9423"
+   "sha": "0a116e18f5e958ab"
   },
   {
    "slug": "build__breadboard",
    "path": "/build/breadboard",
-   "sha": "3547206049eadb19"
+   "sha": "35a0df160d8bfa5e"
   },
   {
    "slug": "build__flash",
    "path": "/build/flash",
-   "sha": "81140fbf63d5f8c2"
+   "sha": "4869ac754ee9e758"
   },
   {
    "slug": "build",
    "path": "/build",
-   "sha": "6e89d4e643c67291"
+   "sha": "a61abf19fb396336"
   },
   {
    "slug": "build__kit-guide",
    "path": "/build/kit-guide",
-   "sha": "ae35d8f7aba47419"
+   "sha": "ceb05e1296afb386"
   },
   {
    "slug": "build__kit",
    "path": "/build/kit",
-   "sha": "4960d9aa22091a4b"
+   "sha": "681b4dc2a6ae421b"
+  },
+  {
+   "slug": "build__your-own",
+   "path": "/build/your-own",
+   "sha": "1899205a2a65d110"
   },
   {
    "slug": "css",
@@ -164,7 +169,7 @@
   {
    "slug": "sitemap",
    "path": "/sitemap.xml",
-   "sha": "643bf8975cea6870"
+   "sha": "c06ae118707126bf"
   }
  ],
  "images": [

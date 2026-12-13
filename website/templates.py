@@ -17,7 +17,7 @@ CTA = ("Get Lawnbreak", "/build", "build")
 
 FOOT = [
     ("Lawnbreak", [("Features", "/features"), ("Get Lawnbreak", "/build"), ("Compatibility", "/compatibility")]),
-    ("Build", [("Breadboard guide", "/build/breadboard"), ("Module kit", "/build/kit"), ("Install the firmware", "/build/flash"),
+    ("Build", [("Build your own", "/build/your-own"), ("Breadboard guide", "/build/breadboard"), ("Module kit", "/build/kit"), ("Install the firmware", "/build/flash"),
                ("Build the app", "/build/app")]),
     ("Docs", [("Getting started", "/docs/getting-started"), ("Troubleshooting", "/docs/troubleshooting"),
               ("Home Assistant", "/docs/home-assistant")]),

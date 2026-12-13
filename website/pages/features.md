@@ -111,6 +111,7 @@ lede: Lawnbreak does what Rain Bird's LNK2 does, then keeps going. Here's all of
 
 - **The breadboard build:** no soldering, parts from Amazon, powered by a USB charger, about 30 minutes.
   [The build guide](/build/breadboard)
-- **A module kit** you order and solder yourself is ready now, and ready-made modules are on the way. [See the kit](/build/kit)
+- **The soldered board:** about 15 through-hole parts, powered by the controller, about an hour. [The module kit](/build/kit)
+- **Ready-made modules and kits** are on the way. [Get Lawnbreak](/build)
 - **Open designs:** boards generated from code, with Gerbers, parts lists and guides, on
   [GitHub](https://github.com/AndBobsYourUncle/lawnbreak/tree/main/hardware).
