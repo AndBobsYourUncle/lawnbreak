@@ -173,7 +173,7 @@ def bom_table(md, name):
             qty, refs, part, mpn, _src, notes = (r + [""] * 6)[:6]
             out.append("| " + " | ".join(cell(x) for x in (part, qty, refs, mpn, notes)) + " |")
         return "\n".join(out)
-    return re.sub(r"^\{\{bom:(.*?)\}\}\s*$", table, md, flags=re.M)
+    return re.sub(r"^\{\{bom:(.*?)\}\}[ \t]*$", table, md, flags=re.M)
 
 
 def render(md):
