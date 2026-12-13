@@ -9,12 +9,12 @@
   {
    "slug": "features",
    "path": "/features",
-   "sha": "07a58433f2ae426f"
+   "sha": "a28dfdb23c661c5f"
   },
   {
    "slug": "home",
    "path": "/",
-   "sha": "1eac50113223f4a1"
+   "sha": "2f5d8a8eb0e838c5"
   },
   {
    "slug": "not-found",
@@ -29,7 +29,7 @@
   {
    "slug": "support",
    "path": "/support",
-   "sha": "8335aeac34ec66ff"
+   "sha": "eac4b28d0acb01f0"
   },
   {
    "slug": "docs__alerts",
