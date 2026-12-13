@@ -93,7 +93,30 @@ public struct ModuleInfo: Codable, Equatable {
     public var local: String?    // its name on the home network, "pi-tap.local:8080" (survives a new IP address)
     public var version: String?  // its firmware, "0.1.0+3a962b2" (ESP32 modules)
     public var updates: Bool?    // takes a firmware update over Wi-Fi (POST /api/update)
+    public var features: [String]?   // what it can do ("updates", "release"); nil on firmware before 0.1.2. docs/versions.md
+
+    /// Whether it has `feature`. Firmware from before the list (0.1.1 and older) only says "updates"; for anything
+    /// else on those, try it and treat a refusal as no (GET /api/update came on 2026-12-07, within 0.1.0).
+    public func supports(_ feature: String) -> Bool {
+        if let features { return features.contains(feature) }
+        return feature == "updates" && updates == true
+    }
 }
+
+/// GET /api/update: the published release as the module sees it (firmware/core/api_wifi.cpp).
+public struct UpdateState: Codable, Equatable {
+    public var current: String?
+    public var latest: String?     // "" until the module has looked
+    public var notes: String?
+    public var page: String?
+    public var available: Bool?    // the module's own verdict; before 0.1.1 it counted any different build
+    public var checked: Int?       // when it last looked, Unix seconds; 0 = never
+    public var error: String?      // why the last look failed
+    public var busy: Bool?         // installing now
+}
+
+/// The highest `api` this app understands; a module with a higher one needs a newer app. docs/versions.md
+public let knownModuleAPI = 1
 
 /// GET /api/wifi on an ESP32 module (firmware/core/api_wifi.cpp). On the Pi only `managed: false`.
 public struct WifiState: Codable, Equatable {

@@ -24,11 +24,21 @@ Uploading an image by hand (`POST /api/update`) stays the owner's own choice.
 # first bump MODULE_VERSION in firmware/platform/esp32/CMakeLists.txt and commit
 cd firmware/platform/esp32 && idf.py build      # from a clean commit
 tools/release-firmware.py "What changed, in a sentence or two"
-git add website && git commit -m "Firmware 0.1.1+abc1234" && git push
+git add website firmware/test/fixtures && git commit -m "Firmware 0.1.1+abc1234" && git push
 ```
 
-`release-firmware.py` copies the build into `website/firmware/` (the browser installer's files too), writes `release.json`, and rebuilds the website. It refuses a version that isn't higher than the published one. The push syncs the images to the media host, each version in its own folder, and modules see the release within 6 hours.
+`release-firmware.py` copies the build into `website/firmware/` (the browser installer's files too), writes `release.json`, rebuilds the website, and saves this firmware's replies to `firmware/test/fixtures/firmware-<version>/` (commit those too: later firmware is tested against them, [versions.md](versions.md)). It refuses a version that isn't higher than the published one. The push syncs the images to the media host, each version in its own folder, and modules see the release within 6 hours.
 
 ## Signing, later
 
 Releases aren't signed yet. Signing would mean a GitHub account takeover alone couldn't ship firmware. It can be added at any time without stranding anyone: publish a firmware that requires signed releases from then on, and modules install it this way like any other update.
+
+## Releasing the app
+
+The app carries a copy of the current release as its fallback ([versions.md](versions.md)), and its requests are
+saved for the firmware's tests:
+
+```
+cp website/firmware/lawnbreak.bin ios/Lawnbreak/Firmware/module-firmware.bin
+cd ios/LawnbreakKit && LB_RECORD_APP=<app version> swift test --filter AppRequestsTests
+```

@@ -79,8 +79,12 @@ public struct ModuleAPI {
     /// Set when the controller is reached through its relay instead of the local network.
     public var tunnel: RelayTunnel? = nil
 
+    /// For tests: URLProtocol classes that see every request (AppRequestsTests records them). Set before the first request.
+    nonisolated(unsafe) static var testProtocols: [AnyClass] = []
+
     private static let session: URLSession = {
         let c = URLSessionConfiguration.default
+        if !testProtocols.isEmpty { c.protocolClasses = testProtocols + (c.protocolClasses ?? []) }
         c.timeoutIntervalForRequest = 10
         c.waitsForConnectivity = false
         c.httpMaximumConnectionsPerHost = 16
@@ -246,6 +250,18 @@ public struct ModuleAPI {
         }
         struct Reply: Decodable { let version: String? }
         return (try? JSONDecoder().decode(Reply.self, from: data))?.version ?? ""
+    }
+
+    /// The published release as the module sees it (GET /api/update; modules with "release" in their features).
+    public func updateState() async throws -> UpdateState { try await call("GET", "api/update", as: UpdateState.self) }
+    /// Asks the module to look for a new release now (POST /api/update/check).
+    public func checkUpdate() async throws -> UpdateState { try await call("POST", "api/update/check", as: UpdateState.self) }
+    /// The module downloads the published release, checks it and restarts on it (POST /api/update/install, owner only).
+    /// Starts it and replies at once; follow along with updateState() and info().
+    public func installRelease() async throws {
+        struct Reply: Decodable { let ok: Bool?; let error: String? }
+        let r = try await call("POST", "api/update/install", as: Reply.self)
+        if r.ok == false { throw ModuleError.refused(r.error ?? "Refused") }
     }
 
     // Wi-Fi on an ESP32 module (its own setup network, then the home one)

@@ -45,7 +45,12 @@ def main():
     open(os.path.join(OUT, "release.json"), "a").write("\n")
     venv = os.path.join(REPO, "website", ".venv", "bin", "python")   # the site's own (website/README.md)
     subprocess.run([venv if os.path.exists(venv) else sys.executable, os.path.join(REPO, "website", "build.py")], check=True)
-    print(f"{version}: {len(image)} bytes. Commit and push website/ to publish it.")
+    # this release's replies, which every later firmware must keep sending and every app must read (docs/versions.md)
+    fw = os.path.join(REPO, "firmware")
+    subprocess.run(["make", "-s", "build/test_core"], cwd=fw, check=True)
+    fixtures = os.path.join("test", "fixtures", "firmware-" + version.split("+")[0])
+    subprocess.run(["./build/test_core"], cwd=fw, check=True, env={**os.environ, "LB_SAVE_FIXTURES": fixtures})
+    print(f"{version}: {len(image)} bytes. Commit and push website/ and firmware/{fixtures} to publish it.")
 
 
 main()

@@ -26,7 +26,7 @@ build/web_page.cpp: web/index.html
 build/rbmod: $(CORE) $(NET) net/tls_openssl.cpp $(LINUX) build/web_page.cpp $(UECC) core/*.hpp net/*.hpp platform/linux/*.hpp
 	$(CXX) $(CXXFLAGS) -o $@ $(CORE) $(NET) net/tls_openssl.cpp $(LINUX) build/web_page.cpp $(UECC) -lssl -lcrypto
 
-build/test_core: $(CORE) $(UECC) test/test_core.cpp test/sim_link.hpp core/*.hpp
+build/test_core: $(CORE) $(UECC) test/test_core.cpp test/compat.hpp test/sim_link.hpp core/*.hpp
 	@mkdir -p build
 	$(CXX) $(CXXFLAGS) -o $@ $(CORE) test/test_core.cpp $(UECC)
 

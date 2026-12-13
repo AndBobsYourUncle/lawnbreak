@@ -186,6 +186,7 @@ class Api {
   std::string module_name();
   void save_state();
   std::string info_json();
+  std::string features_json();
 
   Controller& c_;
   std::function<void(const std::string&)> save_;

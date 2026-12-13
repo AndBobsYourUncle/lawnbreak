@@ -1354,10 +1354,13 @@ static void test_controller_and_api() {
   th.join();
 }
 
+#include "compat.hpp"
+
 int main() {
   test_proto();
   test_manchester();
   test_controller_and_api();
+  test_compatibility();
 
   // A deaf controller (the 2026-11-25 outage): after 10 unanswered attempts the module goes quiet for a
   // minute, and a port that only recovers after a quiet spell connects again by itself.

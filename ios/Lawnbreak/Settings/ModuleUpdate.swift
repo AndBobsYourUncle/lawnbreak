@@ -1,3 +1,4 @@
+import CryptoKit
 import SwiftUI
 import LawnbreakKit
 
@@ -30,7 +31,54 @@ enum ModuleFirmware {
     }
 }
 
-/// Settings → this controller → Module: its firmware, and the update this app carries.
+/// A firmware update for a module, and how it gets there.
+struct ModuleUpdateOffer: Equatable {
+    enum Source: Equatable {
+        case module                     // the module downloads the published release itself
+        case phone(PublishedRelease)    // this phone downloads it and sends it (the module can't reach the internet)
+        case bundled                    // the copy inside this app (offline, or the newest there is)
+    }
+    let version: String
+    let source: Source
+    let notes: String?
+}
+
+/// The published firmware release (website/firmware/release.json, written by tools/release-firmware.py): the same
+/// file modules check (firmware/core/api_release.cpp).
+struct PublishedRelease: Decodable, Equatable {
+    let version: String
+    let url: String
+    let size: Int
+    let sha256: String
+    let notes: String?
+
+    static let address = URL(string: "https://raw.githubusercontent.com/AndBobsYourUncle/lawnbreak/main/website/firmware/release.json")!
+    @MainActor private static var cached: (at: Date, release: PublishedRelease?)?
+
+    /// Looked up at most once an hour; nil when it can't be reached.
+    @MainActor static func latest() async -> PublishedRelease? {
+        if let c = cached, Date().timeIntervalSince(c.at) < 3600 { return c.release }
+        var r: PublishedRelease?
+        if let (data, resp) = try? await URLSession.shared.data(from: address), (resp as? HTTPURLResponse)?.statusCode == 200 {
+            r = try? JSONDecoder().decode(PublishedRelease.self, from: data)
+            if let v = r, !(v.url.hasPrefix("https://") && v.sha256.count == 64 && v.size > 0) { r = nil }
+        }
+        cached = (Date(), r)
+        return r
+    }
+
+    /// Downloads the image and checks it is exactly the one released.
+    func image() async throws -> Data {
+        guard let u = URL(string: url) else { throw ModuleError.refused("The release has no download address.") }
+        let (data, resp) = try await URLSession.shared.data(from: u)
+        guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw ModuleError.refused("Couldn't download the update.") }
+        let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        guard data.count == size, hash == sha256.lowercased() else { throw ModuleError.refused("The download doesn't match the release (damaged?). Try again.") }
+        return data
+    }
+}
+
+/// Settings → this controller → Module: its firmware, and the newest update for it.
 struct ModuleUpdateSection: View {
     let controller: ControllerStore
     /// At the top of Settings while an update is waiting: it explains the badge on the Settings tab.
@@ -39,6 +87,10 @@ struct ModuleUpdateSection: View {
     @State private var step = ""
     @State private var result: (ok: Bool, text: String)?
     @State private var confirm = false
+
+    /// Fixed while updating: the module's own view of the release changes as it installs.
+    @State private var started: ModuleUpdateOffer?
+    private var offer: ModuleUpdateOffer? { started ?? controller.updateOffer }
 
     var body: some View {
         if prominent { callout } else { plain }
@@ -57,9 +109,11 @@ struct ModuleUpdateSection: View {
                 } else {
                     Label("Module update available", systemImage: "arrow.down.circle.fill")
                         .font(.headline).foregroundStyle(Theme.sproutText)
-                    Text("This version of the app brings new firmware for \(controller.name)'s module:").font(.callout)
-                    Text("\(controller.moduleVersion ?? "…") → \(ModuleFirmware.version ?? "")").font(.lbData)
-                    Text("It takes about a minute. The module restarts; the controller keeps watering on its own schedules meanwhile.")
+                    Text(offer?.source == .bundled ? "This version of the app brings new firmware for \(controller.name)'s module:"
+                                                   : "New firmware is out for \(controller.name)'s module:").font(.callout)
+                    Text("\(controller.moduleVersion ?? "…") → \(offer?.version ?? "")").font(.lbData)
+                    if let notes = offer?.notes, !notes.isEmpty { Text(notes).font(.callout) }
+                    Text("It takes a minute or two. The module restarts; the controller keeps watering on its own schedules meanwhile.")
                         .font(.lbCaption).foregroundStyle(.secondary)
                     if let r = result {
                         Label(r.text, systemImage: "exclamationmark.triangle.fill")
@@ -88,11 +142,15 @@ struct ModuleUpdateSection: View {
     private var plain: some View {
         Section {
             LabeledContent("Firmware", value: controller.moduleVersion ?? "…")
+            if controller.moduleAPI > knownModuleAPI {
+                Label("This module's firmware is newer than this app understands. Update the Lawnbreak app.", systemImage: "exclamationmark.triangle.fill")
+                    .font(.lbCaption).foregroundStyle(Theme.sun)
+            }
             if controller.updateOffered || working {
                 Button { confirm = true } label: {
                     HStack(spacing: 8) {
                         if working { ProgressView().controlSize(.small) }
-                        Text(working ? step : "Update to \(ModuleFirmware.version ?? "")")
+                        Text(working ? step : "Update to \(offer?.version ?? "")")
                     }
                 }
                 .disabled(working)
@@ -103,42 +161,53 @@ struct ModuleUpdateSection: View {
             }
         } header: { Text("Module") } footer: {
             if controller.updateOffered && !working {
-                FootText("An update for the module comes with this version of the app. It takes about a minute: the module restarts, and the controller keeps watering meanwhile.")
+                FootText(offer?.source == .bundled
+                         ? "An update for the module comes with this version of the app. It takes a minute or two: the module restarts, and the controller keeps watering meanwhile."
+                         : "New firmware is out for the module. It takes a minute or two: the module restarts, and the controller keeps watering meanwhile.")
             }
         }
         .modifier(UpdateActions(confirm: $confirm, controller: controller, update: update))
     }
 
     private func update() {
-        guard let image = ModuleFirmware.image, let target = ModuleFirmware.version, let api = controller.api else { return }
-        let before = controller.moduleVersion
+        guard let offer = controller.updateOffer, let api = controller.api else { return }
+        let target = offer.version, before = controller.moduleVersion
+        started = offer
         working = true
         result = nil
         Task {
             // a locked phone pauses the app mid-send and the module throws the half-sent image away
-            // (seen 2026-12-06): the screen stays on until the update is done, and if the phone is locked
-            // or the app left anyway, iOS is asked for the time to finish sending (the waiting after can pause)
+            // (seen 2026-12-06): the screen stays on until the update is done
             awake(true)
-            defer { working = false; awake(false) }
-            step = "Sending the update…"
-            let time = BackgroundTime("Module update")
-            do { _ = try await api.update(image: image) }
-            catch is URLError {
-                // the reply can be lost as the module restarts (seen 2026-12-04: it updated, the app said "timed out"):
-                // whether it took is told by the version it comes back with, below
-            } catch {
-                time.end()
-                result = (false, error.localizedDescription)
-                return
+            defer { working = false; started = nil; awake(false) }
+            switch offer.source {
+            case .module:
+                step = "Starting…"
+                do { try await api.installRelease() } catch { result = (false, error.localizedDescription); return }
+                step = "The module is downloading and installing it…"
+            case .phone(let release):
+                step = "Downloading…"
+                let image: Data
+                do { image = try await release.image() } catch { result = (false, error.localizedDescription); return }
+                if let e = await send(image, api) { result = (false, e); return }
+                step = "Restarting…"
+            case .bundled:
+                guard let image = ModuleFirmware.image else { return }
+                if let e = await send(image, api) { result = (false, e); return }
+                step = "Restarting…"
             }
-            time.end()
             // it restarts; a new build that doesn't make it through its first minute rolls back on the next start
-            step = "Restarting…"
-            for _ in 0..<40 {
+            for i in 0..<60 {
                 try? await Task.sleep(for: .seconds(3))
                 await controller.refreshInfo()
                 if controller.moduleVersion == target {
                     result = (true, "Updated to \(target).")
+                    return
+                }
+                // the module gave up (it logs why) and is still on the old firmware
+                if offer.source == .module, i >= 3, controller.moduleVersion == before, let r = controller.moduleRelease, r.busy == false {
+                    let why = r.error ?? ""
+                    result = (false, why.isEmpty ? "The module couldn't install it. Its activity log says why." : "The module couldn't install it: \(why)")
                     return
                 }
             }
@@ -146,6 +215,22 @@ struct ModuleUpdateSection: View {
                 ? (false, "The module is back, still on \(before ?? "its old firmware"): the update didn't take.")
                 : (false, "The module hasn't come back yet. Give it a minute, then check here again.")
         }
+    }
+
+    /// Sends an image over the home network; nil when it went (or probably went), else why not.
+    private func send(_ image: Data, _ api: ModuleAPI) async -> String? {
+        step = "Sending the update…"
+        // if the phone is locked or the app left anyway, iOS is asked for the time to finish sending
+        let time = BackgroundTime("Module update")
+        defer { time.end() }
+        do { _ = try await api.update(image: image) }
+        catch is URLError {
+            // the reply can be lost as the module restarts (seen 2026-12-04: it updated, the app said "timed out"):
+            // whether it took is told by the version it comes back with
+        } catch {
+            return error.localizedDescription
+        }
+        return nil
     }
 
     private func awake(_ on: Bool) {

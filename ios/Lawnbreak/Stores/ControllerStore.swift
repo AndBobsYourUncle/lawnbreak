@@ -76,20 +76,38 @@ final class ControllerStore {
     /// The module's firmware ("0.1.0+3a962b2") and whether it takes updates over Wi-Fi (ESP32 modules do; the Pi doesn't).
     var moduleVersion: String?
     var takesUpdates = false
+    /// Its API generation (/api/info "api"); higher than `knownModuleAPI` means it needs a newer app.
+    var moduleAPI = 1
+    /// The published release as the module sees it (GET /api/update), nil on firmware without it.
+    var moduleRelease: UpdateState?
+    /// The published release as this phone fetched it, when the module couldn't (no internet there, or older firmware).
+    var phoneRelease: PublishedRelease?
 
     func refreshInfo() async {
-        guard let i = try? await api?.info() else { return }
+        guard let api, let i = try? await api.info() else { return }
         if let n = i.local, !n.isEmpty { localName = n }   // its network name, for sharing
         moduleVersion = i.version
         takesUpdates = i.updates ?? false
+        moduleAPI = i.api
+        guard takesUpdates, !viaRelay else { return }
+        moduleRelease = try? await api.updateState()
+        if (moduleRelease?.latest ?? "").isEmpty { phoneRelease = await PublishedRelease.latest() }
     }
 
-    /// The firmware inside this app is newer than the module's, and this person can install it (the owner, at home).
-    var updateOffered: Bool {
-        guard takesUpdates, !viaRelay, myGrant == nil || myGrant?.role == "owner", let mine = moduleVersion,
-              let bundled = ModuleFirmware.version else { return false }
-        return ModuleFirmware.isNewer(bundled, than: mine)
+    /// The newest firmware this person can put on the module (the owner, at home): the published release, through
+    /// the module or this phone, or the copy inside this app, whichever is highest and higher than the module's.
+    var updateOffer: ModuleUpdateOffer? {
+        guard takesUpdates, !viaRelay, myGrant == nil || myGrant?.role == "owner", let mine = moduleVersion else { return nil }
+        var best: ModuleUpdateOffer?
+        func consider(_ o: ModuleUpdateOffer) {
+            if ModuleFirmware.isNewer(o.version, than: mine), best.map({ ModuleFirmware.isNewer(o.version, than: $0.version) }) ?? true { best = o }
+        }
+        if let r = moduleRelease, let v = r.latest, !v.isEmpty, r.busy != true { consider(.init(version: v, source: .module, notes: r.notes)) }
+        if let p = phoneRelease { consider(.init(version: p.version, source: .phone(p), notes: p.notes)) }
+        if let b = ModuleFirmware.version { consider(.init(version: b, source: .bundled, notes: nil)) }
+        return best
     }
+    var updateOffered: Bool { updateOffer != nil }
     /// The address to share with people (the web page, the calendar): the name if the module has one, else the IP.
     var shareHost: String? {
         if let localName, !localName.isEmpty { return localName }

@@ -342,7 +342,20 @@ std::string Api::info_json() {
   return "{\"product\":\"lawnbreak\",\"api\":1,\"id\":" + json::str(id_) + ",\"name\":" + json::str(module_name()) +
          ",\"box\":" + json::str(to_hex(box_pub_)) + ",\"relay\":" + json::str(relay) + ",\"claimed\":" + (claimed ? "true" : "false") +
          (local_name_.empty() ? "" : ",\"local\":" + json::str(local_name_)) +
-         (version_.empty() ? "" : ",\"version\":" + json::str(version_)) + ",\"updates\":" + (updater_ ? "true" : "false") + "}";
+         (version_.empty() ? "" : ",\"version\":" + json::str(version_)) + ",\"updates\":" + (updater_ ? "true" : "false") +
+         ",\"features\":" + features_json() + "}";
+}
+
+// What this module can do, one short name each, so an app checks features rather than version numbers (a name
+// missing means not supported). Only ever add names: apps already out rely on these. docs/versions.md
+std::string Api::features_json() {
+  std::string f = "[";
+  auto add = [&f](const char* n) { f += (f.size() > 1 ? ",\"" : "\"") + std::string(n) + "\""; };
+  if (updater_) {
+    add("updates");   // POST /api/update with an image
+    add("release");   // GET /api/update, POST /api/update/check and /install: the published release, installed by the module
+  }
+  return f + "]";
 }
 
 std::string Api::zone_name(int z) {
