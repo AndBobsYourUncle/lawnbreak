@@ -204,6 +204,13 @@ def render(md):
     return body, toc
 
 
+APP_STORE_URL = "https://apps.apple.com/app/id6843084256"
+# Apple's official "Download on the App Store" badge (developer.apple.com, unmodified artwork), inline so pages load nothing from Apple
+APP_STORE = (f'<a class="app-store" href="{APP_STORE_URL}" aria-label="Download on the App Store">'
+             + open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "app-store-badge.svg"), encoding="utf-8").read().strip()
+             .replace("<svg ", '<svg aria-hidden="true" focusable="false" ', 1) + "</a>")
+
+
 def main():
     if os.path.exists(DIST):
         shutil.rmtree(DIST)
@@ -228,6 +235,7 @@ def main():
                 body, toc = render(bom_table(shots(text, rel), rel))
             else:
                 body, toc = text, []
+            body = re.sub(r"(<p>)?\{\{app-store\}\}(</p>)?", APP_STORE, body)   # Apple's badge, linked to the listing
             if layout != "raw":
                 body = fix_images(body, rel)
             for word in ("TODO", "XXX"):

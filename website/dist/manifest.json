@@ -4,132 +4,132 @@
   {
    "slug": "compatibility",
    "path": "/compatibility",
-   "sha": "60fd7bfb0a32c9b6"
+   "sha": "1e547064bfd91a0f"
   },
   {
    "slug": "features",
    "path": "/features",
-   "sha": "e5dcd5711c9e27d2"
+   "sha": "720b8541b25c654c"
   },
   {
    "slug": "home",
    "path": "/",
-   "sha": "6385645fe5f52233"
+   "sha": "1f41d10eec34cef1"
   },
   {
    "slug": "not-found",
    "path": "/not-found",
-   "sha": "a05a9f0b5e56fffa"
+   "sha": "3fb6073eb6b7ba03"
   },
   {
    "slug": "privacy",
    "path": "/privacy",
-   "sha": "5fbccc4266853f43"
+   "sha": "14f4975b855383eb"
   },
   {
    "slug": "support",
    "path": "/support",
-   "sha": "e561949efb2d60e4"
+   "sha": "2372cf95818fca6e"
   },
   {
    "slug": "docs__alerts",
    "path": "/docs/alerts",
-   "sha": "a760dc970770f145"
+   "sha": "77ebc2d452a87d72"
   },
   {
    "slug": "docs__calendar",
    "path": "/docs/calendar",
-   "sha": "190d4e9a5971f57f"
+   "sha": "3b841553a74a1f07"
   },
   {
    "slug": "docs__getting-started",
    "path": "/docs/getting-started",
-   "sha": "8278026477aaa357"
+   "sha": "44a2ca06302adc13"
   },
   {
    "slug": "docs__history",
    "path": "/docs/history",
-   "sha": "3889b7a98730a59c"
+   "sha": "4ddcd6791ed962db"
   },
   {
    "slug": "docs__home-assistant",
    "path": "/docs/home-assistant",
-   "sha": "c9e50e3be20d14dc"
+   "sha": "96b10f279ec10ada"
   },
   {
    "slug": "docs__how-it-works",
    "path": "/docs/how-it-works",
-   "sha": "9ba87ee3c9b1a643"
+   "sha": "3fbae83f381da6da"
   },
   {
    "slug": "docs",
    "path": "/docs",
-   "sha": "4211341104e41f2a"
+   "sha": "32247fcb034b6aeb"
   },
   {
    "slug": "docs__integrations",
    "path": "/docs/integrations",
-   "sha": "6cf62581dae59545"
+   "sha": "3e8b0c98a876f831"
   },
   {
    "slug": "docs__lock-screen-and-watch",
    "path": "/docs/lock-screen-and-watch",
-   "sha": "cf2bcbb2b766ec16"
+   "sha": "6cb0e0b04c9e7bb1"
   },
   {
    "slug": "docs__programs",
    "path": "/docs/programs",
-   "sha": "095a7b788749ce5a"
+   "sha": "702c7517ec59a7e0"
   },
   {
    "slug": "docs__remote-access",
    "path": "/docs/remote-access",
-   "sha": "68e71bd38a60b7dd"
+   "sha": "2f07fc071ecfd31c"
   },
   {
    "slug": "docs__several-controllers",
    "path": "/docs/several-controllers",
-   "sha": "248690f4ed1f5c79"
+   "sha": "8e83f22f0d88db18"
   },
   {
    "slug": "docs__sharing",
    "path": "/docs/sharing",
-   "sha": "7cf9cb616a730e69"
+   "sha": "ab578bff0993418c"
   },
   {
    "slug": "docs__the-module",
    "path": "/docs/the-module",
-   "sha": "8144c0f6e906fcd7"
+   "sha": "e2b29a313a92ddeb"
   },
   {
    "slug": "docs__troubleshooting",
    "path": "/docs/troubleshooting",
-   "sha": "aa85a0a39732c065"
+   "sha": "00293da09fa697a4"
   },
   {
    "slug": "docs__walk-test",
    "path": "/docs/walk-test",
-   "sha": "035734c9902e5516"
+   "sha": "fa8835282b18b5bd"
   },
   {
    "slug": "docs__watering",
    "path": "/docs/watering",
-   "sha": "7892d2c2535ff1b3"
+   "sha": "e3b64e60272f32c4"
   },
   {
    "slug": "docs__weather",
    "path": "/docs/weather",
-   "sha": "6126942fd0a5ba56"
+   "sha": "40b2474f1c7d0f9c"
   },
   {
    "slug": "docs__web-page",
    "path": "/docs/web-page",
-   "sha": "d9c963c896240894"
+   "sha": "ea8b3baefc1a8391"
   },
   {
    "slug": "build__app",
    "path": "/build/app",
-   "sha": "2552d1eec2d3c85d"
+   "sha": "84a16ee83440e698"
   },
   {
    "slug": "build__breadboard",
@@ -139,12 +139,12 @@
   {
    "slug": "build__flash",
    "path": "/build/flash",
-   "sha": "4869ac754ee9e758"
+   "sha": "a653979b84cb2773"
   },
   {
    "slug": "build",
    "path": "/build",
-   "sha": "8dd51ad512259b13"
+   "sha": "29578489ffc05af6"
   },
   {
    "slug": "build__kit-guide",
@@ -154,17 +154,17 @@
   {
    "slug": "build__kit",
    "path": "/build/kit",
-   "sha": "883d5468c61b7e39"
+   "sha": "8ce4eaec2c7979e7"
   },
   {
    "slug": "build__your-own",
    "path": "/build/your-own",
-   "sha": "1899205a2a65d110"
+   "sha": "fc2b53f0af6f389a"
   },
   {
    "slug": "css",
-   "path": "/css/site-3365ca7cb0.css",
-   "sha": "97aa41e46f462f6a"
+   "path": "/css/site-b265c31aaa.css",
+   "sha": "66c9a4706c2ae795"
   },
   {
    "slug": "sitemap",
