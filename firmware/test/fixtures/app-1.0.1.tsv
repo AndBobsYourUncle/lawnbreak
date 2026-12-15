@@ -1,0 +1,68 @@
+# Requests app 1.0.1 sends; replayed by firmware/test/compat.hpp. Recorded with LB_RECORD_APP=1.0.1 swift test --filter AppRequestsTests
+GET	/api/status	-	
+GET	/api/info	-	
+GET	/api/programs	-	
+POST	/api/zones/3/run	-	{"minutes":5}
+POST	/api/advance	-	
+POST	/api/stop	-	
+POST	/api/programs/A/run	-	
+PUT	/api/rain-delay	-	{"days":2}
+PUT	/api/rain-delay	-	{"days":0}
+POST	/api/programs/refresh	-	
+PUT	/api/programs/A	-	{"cycle_days":2,"days":[false,true,false,true,false,true,true],"mode":"custom","run_times":[{"seconds":0,"zone":1},{"seconds":0,"zone":2},{"seconds":0,"zone":3},{"seconds":0,"zone":4},{"seconds":0,"zone":5},{"seconds":0,"zone":6},{"seconds":0,"zone":7},{"seconds":0,"zone":8},{"seconds":0,"zone":9},{"seconds":900,"zone":10},{"seconds":600,"zone":11},{"seconds":600,"zone":12},{"seconds":600,"zone":13}],"seasonal_pct":100,"starts":["07:00"]}
+POST	/api/programs/A/pause	-	{"note":"Away"}
+POST	/api/programs/A/resume	-	{}
+PUT	/api/order	-	{"order":["A","B"],"own_days":[]}
+PUT	/api/order	-	{"order":[],"own_days":[]}
+PUT	/api/programs/A/meta	-	{"applied":"lawn-1","name":"Front lawn","tag":"Lawn"}
+GET	/api/wifi	-	
+GET	/api/wifi/scan	-	
+PUT	/api/wifi	may-refuse	{"sealed":"sealed-to-another-module","ssid":"Home"}
+GET	/api/relay	-	
+PUT	/api/relay	-	{"url":""}
+PUT	/api/info	-	{"name":"Cabin"}
+GET	/api/alerts	-	
+PUT	/api/alerts/icloud	-	{"alert_pub":"6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5","api_token":"t","container":"iCloud.example","dest":"0123456789abcdef","env":"development","name":"iPhone","phone":"0123456789abcdef","started":true,"web_token":"w"}
+POST	/api/alerts/test	-	
+DELETE	/api/alerts/icloud/0123456789abcdef	-	
+GET	/api/mqtt	-	
+PUT	/api/mqtt	-	{"enabled":false,"host":"homeassistant.local","port":1883,"tls":false,"user":"lawnbreak"}
+GET	/api/calendar	-	
+POST	/api/calendar/reset	-	
+GET	/api/rules	-	
+PUT	/api/rules	-	{"days":"odd","label":"Odd days","no_from":-1,"no_to":-1,"weekdays":0}
+GET	/api/weather	-	
+PUT	/api/weather	-	{"enabled":false,"freeze_c":2,"lat":37.399999999999999,"lon":-122.09999999999999,"rain_mm":6,"wind_kmh":0}
+GET	/api/history/7	-	
+PUT	/api/zones/1/flow	-	{"lpm":12.5}
+PUT	/api/zones/1/note	-	{"note":"Leak at the head"}
+PUT	/api/zones/1/note	-	{"note":""}
+PUT	/api/zones/1	-	{"name":"Front lawn"}
+PUT	/api/zones/13	-	{"hidden":true}
+PUT	/api/zones/13	-	{"hidden":false}
+PUT	/api/zones/1	-	{"kind":"lawn"}
+GET	/api/clock	-	
+PUT	/api/clock	-	{"sync":true}
+PUT	/api/clock	-	{"tz":"America\/Los_Angeles"}
+GET	/api/dry	-	
+POST	/api/dry/preview	-	{"after_s":3600,"before_s":43200,"end":1795750800,"label":"Party","start":1795736400,"zones":""}
+POST	/api/dry	-	{"after_s":3600,"before_s":43200,"end":1795750800,"label":"Party","start":1795736400,"zones":""}
+DELETE	/api/dry/00000000	-	
+GET	/api/claim	-	
+GET	/api/whoami	-	
+GET	/api/grants	-	
+POST	/api/invites	-	{"access_days":30,"label":"Gardener","role":"operator","zones":"1,2"}
+POST	/api/keys	-	{"expires_days":365,"name":"Home Assistant","role":"operator","zones":""}
+DELETE	/api/invites/00000000	-	
+PUT	/api/grants/0000000000000000	-	{"role":"viewer"}
+DELETE	/api/grants/0000000000000000	-	
+POST	/api/invites/redeem	-	{"key":"abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab","name":"Gardener","secret":"00000000000000000000000000000000"}
+GET	/api/web	-	
+PUT	/api/web	-	{"password":"a-long-password","role":"viewer"}
+DELETE	/api/web	-	
+GET	/api/activity	-	
+GET	/api/update	-	
+POST	/api/update/check	-	
+POST	/api/update/install	-	
+POST	/api/claim	-	{"key":"abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab","name":"Owner"}
+POST	/api/web/unclaim	-	
