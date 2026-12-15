@@ -13,7 +13,7 @@ The controller still does the watering. It keeps its own programs and its front 
 
 - **A module.** You can build one yourself: see [Build](/build). Premade modules and kits are coming soon.
 - **A compatible controller.** Lawnbreak works with the Rain Bird ESP-Me3. For other models, see [Compatibility](/compatibility).
-- **The app.** It's coming soon to the App Store. Until then you can build it yourself: see [Build the app](/build/app).
+- **The app.** It's free [on the App Store](https://apps.apple.com/app/id6843084256). You can also build it yourself: see [Build the app](/build/app).
 - **Your home Wi-Fi name and password**, and a Wi-Fi signal where the controller is.
 
 > **Tip:** No module yet? You can try the whole app first with the demo garden. See [Try the demo](#try-the-demo) below.

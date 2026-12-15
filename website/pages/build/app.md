@@ -1,15 +1,15 @@
 ---
 title: Build the app yourself
-description: The Lawnbreak app is coming to the App Store. Until then, here's how to build it onto your own iPhone with Xcode, step by step.
-lede: The app is coming to the App Store, free. If you'd rather not wait, you can build it onto your own iPhone with a Mac.
+description: The Lawnbreak app is free on the App Store. If you'd rather build it from the source, here's how to put it on your own iPhone with Xcode, step by step.
+lede: The app is free on the App Store. If you'd rather build it from the source yourself, you can put it on your own iPhone with a Mac.
 ---
 
 ## Before you start: do you need to?
 
-- **The App Store version is coming soon.** It's the easiest way by far, and it updates itself.
+- **The app is [on the App Store](https://apps.apple.com/app/id6843084256), free.** It's the easiest way by far, and it updates itself.
 - **You can use Lawnbreak without the app.** The module has its own [web page](/docs/web-page) that works in any
   browser, on a computer, an Android phone or an iPhone. It does setup, watering, programs and settings.
-- **You can try the app first** on the built-in demo garden, once you have it.
+- **You can try the app first** on the built-in demo garden.
 
 If you still want to build it, read on. You don't need to know how to code. You'll copy the project, open it in
 Apple's free developer tool, tell it who you are, and press Run.

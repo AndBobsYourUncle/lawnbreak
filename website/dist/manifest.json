@@ -1,5 +1,5 @@
 {
- "built": "2026-12-13",
+ "built": "2026-12-15",
  "pages": [
   {
    "slug": "compatibility",
@@ -14,7 +14,7 @@
   {
    "slug": "home",
    "path": "/",
-   "sha": "833796274f95e856"
+   "sha": "6385645fe5f52233"
   },
   {
    "slug": "not-found",
@@ -44,7 +44,7 @@
   {
    "slug": "docs__getting-started",
    "path": "/docs/getting-started",
-   "sha": "e90455d900bff27d"
+   "sha": "8278026477aaa357"
   },
   {
    "slug": "docs__history",
@@ -129,7 +129,7 @@
   {
    "slug": "build__app",
    "path": "/build/app",
-   "sha": "0a116e18f5e958ab"
+   "sha": "2552d1eec2d3c85d"
   },
   {
    "slug": "build__breadboard",
@@ -144,7 +144,7 @@
   {
    "slug": "build",
    "path": "/build",
-   "sha": "a61abf19fb396336"
+   "sha": "8dd51ad512259b13"
   },
   {
    "slug": "build__kit-guide",
