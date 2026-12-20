@@ -1,7 +1,9 @@
 # The module on an ESP32-S3
 
 The same module as the Pi's: `firmware/core` and `firmware/net` unchanged, with this platform layer underneath.
-Board: a Seeed XIAO ESP32S3 on the module kit (`hardware/module-kit`) or the breadboard build (`hardware/breadboard`).
+Board: a Seeed XIAO ESP32S3 on the module kit (`hardware/module-kit`) or the breadboard build (`hardware/breadboard`),
+or module v1 (an ESP32-S3-WROOM-1-N8R8: the same chip, flash and PSRAM). One image runs on all of them: `main/board.cpp`
+reads GPIO42 at boot (v1 ties it to ground; a XIAO leaves it unconnected) and picks the pins and the LED's polarity.
 Boards can deliver the controller's line to D0 either way up (the PC817s invert it; an earlier board with a 6N137
 didn't). The link looks at the idle line when it starts the UART and matches it, so one build runs on any of them.
 
@@ -13,6 +15,7 @@ didn't). The link looks at the idle line when it starts the UART and matches it,
 | `main/wifi.cpp` | Joins the saved network; with none, or after two minutes without it, also starts its own open "Lawnbreak-1A2B" (and keeps trying). Scans, and joins a new network from the page or the app, keeping the old one if the new one fails |
 | `main/captive_dns.cpp` | While its own network is up, every DNS name is the module: a phone that joins gets the web page by itself |
 | `main/ota.cpp` | Updates over Wi-Fi (`POST /api/update`, the page's Settings → About → Update the module): checks the image, writes the spare slot, restarts; rollback if the new one doesn't confirm itself after a clean minute |
+| `main/board.cpp` | Which board it's on (GPIO42: grounded on module v1) and that board's pins |
 | `main/button.cpp` | The last resort: BOOT held 10 s erases the module's Wi-Fi, access list, settings, logs and key, and restarts as new (the controller's programs stay on the controller). The orange LED blinks slowly while it's held, fast for the last 3 s |
 | `partitions.csv` | Two 3 MB app slots (for updates over Wi-Fi), NVS, and a FAT partition at `/data` for the state, activity and history files |
 

@@ -2,6 +2,7 @@
 
 #include <cstdio>
 
+#include "board.hpp"
 #include "driver/gpio.h"
 #include "driver/uart.h"
 #include "esp_random.h"
@@ -15,13 +16,14 @@
 
 namespace rb {
 namespace {
-constexpr gpio_num_t kTx = gpio_num_t(CONFIG_LB_PIN_TX);
-constexpr gpio_num_t kRx = gpio_num_t(CONFIG_LB_PIN_RX);
+gpio_num_t kTx = GPIO_NUM_NC, kRx = GPIO_NUM_NC;   // the board's (board.hpp), set by begin()
 constexpr uart_port_t kUart = UART_NUM_1;
 inline uint64_t mono_us() { return uint64_t(esp_timer_get_time()); }
 }  // namespace
 
 void Esp32Link::begin() {
+  kTx = lbboard::pins().tx;
+  kRx = lbboard::pins().rx;
   uart_config_t c{};
   c.baud_rate = 9600;
   c.data_bits = UART_DATA_8_BITS;

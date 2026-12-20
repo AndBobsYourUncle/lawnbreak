@@ -1,9 +1,9 @@
-// Link for the ESP32 module (the module kit, the breadboard build). Boards can differ in which way up D0 delivers the
+// Link for the ESP32 module (module v1, the module kit, the breadboard build; pins from board.hpp). Boards can differ in which way up D0 delivers the
 // controller's line; uart_mode() looks and sets the UART to match.
-//   TX (CONFIG_LB_PIN_TX, XIAO D1): drives U5's LED cathode through R4 from 3.3 V, so the controller's pin 4
+//   TX (XIAO D1, v1 GPIO10): drives U5's LED cathode through R4 from 3.3 V, so the controller's pin 4
 //       follows it (low = LED on = pin 4 pulled low). R5 holds it high (released) while the chip boots.
 //       A plain GPIO for Manchester, UART1 TX at 9600 baud after the switch.
-//   RX (CONFIG_LB_PIN_RX, XIAO D0): U4's output, pulled up by R3: the controller's pin 2, same sense.
+//   RX (XIAO D0, v1 GPIO14): U4's output, pulled up by R3: the controller's pin 2, same sense.
 // Manchester is timed the way the Pi does it (absolute deadlines, polling the receive line while waiting),
 // on a task pinned to core 1, away from Wi-Fi on core 0.
 #pragma once

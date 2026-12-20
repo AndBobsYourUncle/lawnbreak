@@ -30,6 +30,7 @@
 #include "esphome_server.hpp"
 #include "nvs_flash.h"
 #include "relay_client.hpp"
+#include "board.hpp"
 #include "button.hpp"
 #include "captive_dns.hpp"
 #include "ota.hpp"
@@ -133,7 +134,7 @@ extern "C" void app_main() {
 
   static rb::Esp32Link link;
   link.begin();
-  link.log(std::string("lawnbreak ") + esp_app_get_description()->version + ": " + id);
+  link.log(std::string("lawnbreak ") + esp_app_get_description()->version + ": " + id + " on " + lbboard::pins().name);
 
   bool joined = lbwifi::start(own, 30000);
   link.log(joined ? "wifi: joined, " + lbwifi::address() : std::string("wifi: own network ") + own + ", " + lbwifi::address());
