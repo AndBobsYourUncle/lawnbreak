@@ -68,9 +68,11 @@ void Esp32Link::uart_mode() {
 }
 
 void Esp32Link::release() {
-  // input, no pull: R5 holds the LED off, so pin 4 is released, as an unplugged module would leave it
+  // input with the chip's pull-up: the opto's LED stays off, so pin 4 is released, as an unplugged module would leave
+  // it. The kit also has its own pull-up on TX; module v1 has none, so this pull-up is what holds it there.
   esp_rom_gpio_connect_out_signal(kTx, SIG_GPIO_OUT_IDX, false, false);
   gpio_set_direction(kTx, GPIO_MODE_INPUT);
+  gpio_set_pull_mode(kTx, GPIO_PULLUP_ONLY);
   uart_on_ = false;
 }
 
