@@ -20,6 +20,7 @@ struct WeatherConfig {
 struct Forecast {               // hourly, from Open-Meteo (past and future) or MET Norway (future only)
   std::vector<int64_t> t;       // unix seconds, start of each hour
   std::vector<double> rain_mm, temp_c, wind_kmh;
+  std::vector<double> et0_mm;   // Open-Meteo only (FAO-56 reference evapotranspiration per hour); empty otherwise
   std::string source = "Open-Meteo";
 };
 

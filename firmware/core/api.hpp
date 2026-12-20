@@ -11,6 +11,7 @@
 #include "auth.hpp"
 #include "controller.hpp"
 #include "weather.hpp"
+#include "smart.hpp"
 #include "alerts.hpp"
 #include <deque>
 
@@ -83,6 +84,7 @@ class Api {
   bool update_available();
   bool update_busy() const { return update_busy_; }
   void weather_tick();
+  void smart_tick();               // nightly: update the water balance, plan tomorrow, write the program (core/api_smart.cpp)
   /// The module's name on the home network ("pi-tap.local:8080"): what the app and page share instead of an IP
   /// address that the router may change.
   void set_local_name(const std::string& n) { local_name_ = n; }
@@ -347,6 +349,19 @@ class Api {
   std::string rules_json();
   Response rules_route(const std::string& method, const std::string& body);
   WeatherConfig weather_;
+  SmartConfig smart_;
+  Plan smart_plan_;
+  int64_t smart_plan_at_ = 0;
+  int64_t smart_from_ = 0;          // the water balance is up to date to here
+  int smart_day_ = 0;               // yyyymmdd of the last nightly run
+  int64_t smart_try_ = 0;
+  std::string smart_error_;
+  bool fetch_forecast(Forecast& f, std::string& err);
+  bool run_smart(int64_t now, bool write, Plan& plan, std::string& err);
+  std::string smart_json(const Plan* preview = nullptr, int64_t preview_at = 0);
+  std::string smart_line();         // for save_state
+  void smart_load(const std::string& line);
+  Response smart_route(const std::string& method, const std::vector<std::string>& p, const std::string& body);
   Fetch fetch_;
   WeatherDecision last_wx_;
   int64_t last_wx_at_ = 0;

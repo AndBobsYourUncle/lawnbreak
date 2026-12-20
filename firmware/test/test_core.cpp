@@ -1,6 +1,7 @@
 // Host tests for the portable core: framing, T(), Manchester encode/decode, and the controller + API
 // against the simulated ME3.   make test
 #include <functional>
+#include <cmath>
 #include <cstdio>
 #include <thread>
 
@@ -1356,11 +1357,154 @@ static void test_controller_and_api() {
 
 #include "compat.hpp"
 
+// ---- smart watering (core/smart.cpp, core/api_smart.cpp)
+// An Open-Meteo reply: hourly from `h0` for `hours`, with the given ET0 per day and wind by local hour.
+static std::string smart_meteo(int64_t h0, int hours, double et0_day_mm, const std::function<double(int64_t)>& wind_kmh) {
+  std::string t, r, tc, w, e;
+  for (int i = 0; i < hours; i++) {
+    int64_t h = h0 + int64_t(i) * 3600;
+    std::string sep = i ? "," : "";
+    t += sep + std::to_string(h);
+    r += sep + "0";
+    tc += sep + "30";
+    w += sep + std::to_string(wind_kmh(h));
+    e += sep + std::to_string(et0_day_mm / 24);
+  }
+  return "{\"hourly\":{\"time\":[" + t + "],\"precipitation\":[" + r + "],\"temperature_2m\":[" + tc + "],\"wind_speed_10m\":[" + w +
+         "],\"et0_fao_evapotranspiration\":[" + e + "]}}";
+}
+
+static void test_smart() {
+  CHECK(std::fabs(wind_loss(0) - 0.02) < 1e-9 && wind_loss(30) == 0.5, "wind loss: small when calm, capped when blowing");
+  CHECK(wind_loss(10) > 0.08 && wind_loss(10) < 0.15, "wind loss at 10 mph: about a tenth");
+  double hg = hargreaves_in(20, 40, 35.37, 196);
+  CHECK(hg > 0.25 && hg < 0.40, "Hargreaves: a Bakersfield July day uses about 0.3 in");
+  // Bakersfield, 2026-06-21: sunrise about 5:41 PDT = 12:41 UTC
+  int64_t jun21 = 1782043200;   // 2026-06-21 12:00 UTC
+  int64_t sr = sunrise_utc(35.37, -119.02, jun21);
+  CHECK(std::llabs(sr - (jun21 + 41 * 60)) < 10 * 60, "sunrise in Bakersfield on the longest day");
+
+  SmartZone z;
+  z.zone = 1, z.on = true, z.rate_in_hr = 1.5, z.plant = "tall_fescue", z.soil = "loam";
+  CHECK(std::fabs(bucket_in(z) - 1.2) < 1e-9, "tall fescue in loam holds 1.2 in (8 in of roots)");
+  z.deficit_in = 0.5;
+  update_deficit(z, 0.3, 0.05, 0);   // a hot day, a sprinkle that doesn't count
+  CHECK(std::fabs(z.deficit_in - 0.74) < 1e-9, "water use: ET0 x 0.8, light rain ignored");
+  update_deficit(z, 0, 0, 2);
+  CHECK(z.deficit_in == 0, "a watering refills it, never past full");
+
+  // Planning: UTC days so local time doesn't matter here; wind calm only 6-8 am on day 1
+  int64_t d1 = 1782000000 - 1782000000 % 86400;   // a UTC midnight
+  Forecast f;
+  auto calm7 = [&](int64_t h) { int hr = int((h % 86400) / 3600); return (h >= d1 && h < d1 + 86400 && hr >= 6 && hr < 8) ? 5.0 : 30.0; };
+  CHECK(parse_open_meteo(smart_meteo(d1 - 86400, 96, 7.6, calm7), f) && f.et0_mm.size() == 96, "forecast with hourly ET0 parsed");
+  SmartConfig c;
+  z.deficit_in = 0.7;   // past half of 1.2: due
+  c.zones = {z};
+  SmartZone shrubs = z;
+  shrubs.zone = 2, shrubs.plant = "shrubs", shrubs.deficit_in = 0.2;   // 1.8 in bucket: not due
+  c.zones.push_back(shrubs);
+  Plan p = make_plan(c, f, 35.37, -119.02, {d1, true}, {d1 + 86400, true}, 1, -1, -1);
+  CHECK(p.ok && p.water && p.start_min >= 6 * 60 && p.start_min < 8 * 60, "starts in the calm hours");
+  CHECK(p.zones.size() == 2 && p.zones[0].seconds > 0 && p.zones[1].seconds == 0, "only the due zone runs");
+  CHECK(p.zones[0].seconds >= 28 * 60 && p.zones[0].seconds <= 32 * 60, "0.7 in at 1.5 in/hr, plus a little for the wind: about half an hour");
+  CHECK(p.zones[1].why.find("not yet") == 0, "says why a zone waits");
+
+  // Windy all of tomorrow, calm the day after: a hot day can't wait (tall fescue in July)...
+  auto windy1 = [&](int64_t h) { return (h >= d1 && h < d1 + 86400) ? 35.0 : 5.0; };
+  parse_open_meteo(smart_meteo(d1 - 86400, 96, 7.6, windy1), f);
+  c.zones[0].deficit_in = 0.6;
+  p = make_plan(c, f, 35.37, -119.02, {d1, true}, {d1 + 86400, true}, 1, -1, -1);
+  CHECK(p.water && !p.deferred, "July: the lawn can't wait out the wind, so it waters at the least bad time");
+  // ...but a spring day can
+  parse_open_meteo(smart_meteo(d1 - 86400, 96, 2.5, windy1), f);
+  p = make_plan(c, f, 35.37, -119.02, {d1, true}, {d1 + 86400, true}, 1, -1, -1);
+  CHECK(p.ok && !p.water && p.deferred && p.summary.find("Waiting a day") == 0, "spring: waits a day for calmer wind");
+  p = make_plan(c, f, 35.37, -119.02, {d1, true}, {d1 + 86400, false}, 1, -1, -1);
+  CHECK(p.water && !p.deferred, "doesn't wait into a day the rules don't allow");
+  p = make_plan(c, f, 35.37, -119.02, {d1, false}, {d1 + 86400, true}, 1, -1, -1);
+  CHECK(p.ok && !p.water && p.summary.find("isn't a watering day") != std::string::npos, "not an allowed day: nothing runs");
+  // the rules' no-watering window
+  parse_open_meteo(smart_meteo(d1 - 86400, 96, 7.6, calm7), f);
+  c.zones[0].deficit_in = 0.7;
+  p = make_plan(c, f, 35.37, -119.02, {d1, true}, {d1 + 86400, true}, 1, 6 * 60, 8 * 60);
+  CHECK(p.water && (p.start_min < 6 * 60 - 30 || p.start_min >= 8 * 60), "keeps the run out of the no-watering window");
+
+  // On the module, against the simulated controller: a nightly run writes program D
+  SimLink sim;
+  Controller ctl(sim);
+  std::thread th([&] { ctl.run(); });
+  CHECK(wait_for([&] { return ctl.status().connected && !ctl.status().programs.empty(); }), "smart: sim connected");
+  struct tm ev{};
+  ev.tm_year = 2026 - 1900; ev.tm_mon = 5; ev.tm_mday = 20; ev.tm_hour = 20; ev.tm_min = 5; ev.tm_isdst = -1;
+  int64_t now = int64_t(mktime(&ev));
+  struct tm tom = ev;
+  tom.tm_mday += 1; tom.tm_hour = 0; tom.tm_min = 0; tom.tm_isdst = -1;
+  int64_t mid = int64_t(mktime(&tom));
+  std::string store, wx = smart_meteo(now - now % 3600 - 24 * 3600, 96, 7.6, [&](int64_t h) {
+    return (h >= mid + 7 * 3600 && h < mid + 8 * 3600) ? 4.0 : 28.0;   // calm 7-8 local
+  });
+  Api a(ctl, [] { return std::string(); }, [&](const std::string& x) { store = x; }, "<html>", "lb-test01");
+  a.set_clock([&] { return now; });
+  a.set_history_store([] { return std::string(); }, [](const std::string&) {});
+  a.set_weather_fetch([&](const std::string& host, const std::string&, std::string& body, std::string& err) {
+    if (host != "api.open-meteo.com") { err = "offline"; return false; }
+    body = wx;
+    return true;
+  });
+  CHECK(a.handle("PUT", "/api/smart", "{\"enabled\":true}").status == 400, "smart: needs a zone first");
+  CHECK(a.handle("PUT", "/api/smart", "{\"zones\":[{\"zone\":1,\"on\":true}]}").status == 400, "smart: a zone needs its rate");
+  CHECK(a.handle("PUT", "/api/smart", "{\"zones\":[{\"zone\":1,\"plant\":\"astroturf\"}]}").status == 400, "smart: unknown plant refused");
+  Response r = a.handle("PUT", "/api/smart",
+                        "{\"program\":\"D\",\"zones\":[{\"zone\":1,\"on\":true,\"rate_in_hr\":1.5,\"plant\":\"tall_fescue\",\"deficit_in\":0.7},"
+                        "{\"zone\":2,\"on\":true,\"rate_in_hr\":0.5,\"plant\":\"tall_fescue\",\"sun\":\"shade\"}],\"enabled\":true}");
+  CHECK(r.status == 400 && r.body.find("location") != std::string::npos, "smart: needs the location");
+  a.handle("PUT", "/api/weather", "{\"lat\":35.37,\"lon\":-119.02}");
+  r = a.handle("PUT", "/api/smart",
+               "{\"program\":\"D\",\"zones\":[{\"zone\":1,\"on\":true,\"rate_in_hr\":1.5,\"plant\":\"tall_fescue\",\"deficit_in\":0.7},"
+               "{\"zone\":2,\"on\":true,\"rate_in_hr\":0.5,\"plant\":\"tall_fescue\",\"sun\":\"shade\"}],\"enabled\":true}");
+  CHECK(r.status == 200 && r.body.find("\"enabled\":true,\"program\":\"D\"") != std::string::npos, "smart: turned on for program D");
+  CHECK(store.find("szone\t1\t1\t1.500\ttall_fescue\tloam\tfull\t1.00\t0.700\n") != std::string::npos, "smart: zones saved");
+  r = a.handle("POST", "/api/smart/preview", "");
+  CHECK(r.status == 200 && r.body.find("\"water\":true") != std::string::npos && r.body.find("\"start_min\":420") != std::string::npos,
+        "smart: preview plans 7:00, the calm hour");
+  CHECK(sim.obj[0x1D].v[18] != 420, "smart: the preview wrote nothing");
+  a.smart_tick();
+  CHECK(sim.obj[0x1D].v[18] == 420 && sim.obj[0x1D].v[19] == 1440, "smart: the nightly run set D to start at 7:00, once");
+  CHECK(sim.obj[0x15].v[66] >= 28 * 60 && sim.obj[0x15].v[66] <= 32 * 60 && sim.obj[0x15].v[67] == 0,
+        "smart: zone 1 about half an hour, zone 2 (not due) none");
+  CHECK(sim.obj[0x18].v[3] == 100, "smart: seasonal adjust at 100% so the minutes mean what they say");
+  r = a.handle("GET", "/api/smart", "");
+  CHECK(r.body.find("\"summary\":\"Watering 1 zone at 7:00") != std::string::npos, "smart: the plan explained");
+  CHECK(a.handle("GET", "/api/activity", "").body.find("Smart watering") != std::string::npos, "smart: logged");
+  // the next night: the run happened (history), a day of ET passed
+  Api b(ctl, [&] { return store; }, [&](const std::string& x) { store = x; }, "<html>", "lb-test01");
+  CHECK(b.handle("GET", "/api/smart", "").body.find("\"deficit_in\":0.70") != std::string::npos, "smart: the balance survives a restart");
+  // the next evening: zone 1 ran 28 minutes at 7:00 (in the run history), and a day of ET0 (7.6 mm) passed
+  int64_t now2 = now + 86400;
+  std::string hist = std::to_string(mid + 7 * 3600) + "\t1680\t1\tD\tschedule\t\n";
+  Api c2(ctl, [&] { return store; }, [&](const std::string& x) { store = x; }, "<html>", "lb-test01");
+  c2.set_clock([&] { return now2; });
+  c2.set_history_store([&] { return hist; }, [](const std::string&) {});
+  c2.set_weather_fetch([&](const std::string&, const std::string&, std::string& body, std::string&) { body = wx; return true; });
+  c2.smart_tick();
+  r = c2.handle("GET", "/api/smart", "");
+  // zone 1: 0.70 + 7.6/25.4 x 0.8 (0.24) - 28 min at 1.5 in/hr less 2% (0.69) = 0.25; zone 2 (shade): 0 + 0.30 x 0.48 = 0.14
+  CHECK(r.body.find("\"zone\":1,\"on\":true,\"rate_in_hr\":1.50,\"plant\":\"tall_fescue\",\"soil\":\"loam\",\"sun\":\"full\",\"adjust\":1.00,\"deficit_in\":0.25") != std::string::npos,
+        "smart: next night, what ran is credited and the day's use added");
+  CHECK(r.body.find("\"sun\":\"shade\",\"adjust\":1.00,\"deficit_in\":0.14") != std::string::npos, "smart: shade uses less");
+  CHECK(r.body.find("Nothing needs water tomorrow") != std::string::npos && sim.obj[0x10].v[size_t(21 + (tom.tm_wday + 1) % 7)] == 0,
+        "smart: nothing due, so D is off tomorrow");
+  ctl.stop();
+  th.join();
+}
+
 int main() {
   test_proto();
   test_manchester();
   test_controller_and_api();
   test_compatibility();
+  test_smart();
 
   // A deaf controller (the 2026-11-25 outage): after 10 unanswered attempts the module goes quiet for a
   // minute, and a port that only recovers after a quiet spell connects again by itself.

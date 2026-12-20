@@ -146,6 +146,7 @@ Api::Api(Controller& c, std::function<std::string()> load, std::function<void(co
       if (f.size() >= 6) weather_ = {f[0] == "1", std::atof(f[1].c_str()), std::atof(f[2].c_str()), std::atof(f[3].c_str()),
                                      std::atof(f[4].c_str()), std::atof(f[5].c_str())};
     }
+    else if (line.compare(0, tab, "smart") == 0 || line.compare(0, tab, "szone") == 0) smart_load(line);
     else if (line.compare(0, tab, "dry") == 0) {   // dry \t id \t start \t end \t before_s \t after_s \t zones \t label
       std::vector<std::string> f;
       size_t a = tab + 1;
@@ -303,6 +304,7 @@ void Api::save_state() {
                weather_.rain_mm, weather_.freeze_c, weather_.wind_kmh);
       blob += b;
     }
+    blob += smart_line();
     for (auto& kv : flow_lpm_) {
       char b[32];
       snprintf(b, sizeof b, "%.2f", kv.second);
@@ -546,6 +548,7 @@ Response Api::serve(const std::string& method, const std::string& path, const st
   }
 
   if (p.size() >= 2 && p[1] == "weather") return weather_route(method, p, body);
+  if (p.size() >= 2 && p[1] == "smart") return smart_route(method, p, body);
   if (p.size() == 2 && p[1] == "clock") return clock_route(method, body);
   if (p.size() >= 2 && p[1] == "dry") return dry_route(method, p, body);
   if (p.size() == 2 && p[1] == "rules") return rules_route(method, body);
@@ -1646,6 +1649,7 @@ void Api::start_weather() {
     for (;;) {
       std::this_thread::sleep_for(std::chrono::seconds(30));
       weather_tick();
+      smart_tick();
     }
   }).detach();
 }
@@ -1684,13 +1688,14 @@ Need need_for(const std::string& m, const std::vector<std::string>& p) {
   if (r == "programs" && p.size() == 4 && p[3] == "run") { n.perm = Perm::Operate; n.zone = -1; return n; }
   if (r == "programs" && p.size() == 3 && p[2] == "refresh") return n;
   if (r == "weather" && p.size() == 3 && p[2] == "check") return n;   // a dry run: changes nothing
+  if (r == "smart" && p.size() == 3 && p[2] == "preview") return n;   // a dry run: changes nothing
   if (r == "dry" && p.size() == 3 && p[2] == "preview") return n;      // changes nothing either
   if (r == "alerts") return n;   // anyone with access signs their own phone up (or off) for alerts
   if (r == "calendar") { n.perm = Perm::Manage; return n; }
   if (r == "debug") { n.perm = Perm::Manage; return n; }   // talking to the controller directly (core/api_debug.cpp)   // resetting the calendar's key
   if (r == "web" && p.size() == 3 && (p[2] == "login" || p[2] == "logout" || p[2] == "setup" || p[2] == "reset" || p[2] == "unclaim")) { n.open = true; return n; }
   if (r == "web") { n.perm = Perm::Owner; return n; }   // setting or removing the web password from the app
-  if (r == "zones" || r == "programs" || r == "order" || r == "weather" || r == "rules" || r == "clock" || r == "dry") { n.perm = Perm::Manage; n.zone = -1; return n; }
+  if (r == "zones" || r == "programs" || r == "order" || r == "weather" || r == "smart" || r == "rules" || r == "clock" || r == "dry") { n.perm = Perm::Manage; n.zone = -1; return n; }
   n.perm = Perm::Owner;   // info (rename), grants, invites
   return n;
 }
@@ -1713,6 +1718,8 @@ std::string Api::describe(const std::string& m, const std::vector<std::string>& 
   if (r == "esphome") return json::get_bool(body, "new_key", b) && b ? "Made a new Home Assistant key" : json::get_bool(body, "enabled", b) ? (b ? "Turned on Home Assistant discovery" : "Turned off Home Assistant discovery") : "Changed what Home Assistant may do";
   if (r == "mqtt") return json::get_bool(body, "enabled", b) && !b ? "Turned Home Assistant off" : "Changed the Home Assistant settings";
   if (r == "rules") return json::get_string(body, "days", s) && s == "any" && body.find("\"no_from\":-1") != std::string::npos ? "Cleared the watering rules" : "Changed the watering rules";
+  if (r == "smart" && p.size() == 2) return json::get_bool(body, "enabled", b) && !b ? "Turned smart watering off" : "Changed the smart watering settings";
+  if (r == "smart" && p.size() == 3 && p[2] == "run") return "Ran smart watering's nightly plan";
   if (r == "weather" && p.size() == 2) return json::get_bool(body, "enabled", b) && !b ? "Turned weather skip off" : "Changed the weather skip settings";
   if (r == "zones" && p.size() == 3 && json::get_string(body, "name", s)) return "Renamed zone " + p[2] + (s.empty() ? " back to its number" : " to " + s);
   if (r == "programs" && p.size() == 4 && p[3] == "run") return "Ran Program " + p[2];

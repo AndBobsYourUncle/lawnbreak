@@ -11,8 +11,8 @@ namespace rb {
 std::string open_meteo_path(const WeatherConfig& c) {
   char b[256];
   snprintf(b, sizeof b,
-           "/v1/forecast?latitude=%.2f&longitude=%.2f&hourly=precipitation,temperature_2m,wind_speed_10m"
-           "&past_days=1&forecast_days=2&timeformat=unixtime&timezone=UTC",
+           "/v1/forecast?latitude=%.2f&longitude=%.2f&hourly=precipitation,temperature_2m,wind_speed_10m,et0_fao_evapotranspiration"
+           "&past_days=1&forecast_days=3&timeformat=unixtime&timezone=UTC",
            c.lat, c.lon);
   return b;
 }
@@ -83,6 +83,9 @@ bool parse_open_meteo(const std::string& body, Forecast& out) {
     out.temp_c.push_back(tc->arr[i].type == json::Value::Number ? tc->arr[i].num : 99);
     out.wind_kmh.push_back(w->arr[i].type == json::Value::Number ? w->arr[i].num : 0);
   }
+  const json::Value* et = h->get("et0_fao_evapotranspiration");   // optional: smart watering's water use
+  if (et && et->type == json::Value::Array && et->arr.size() == n)
+    for (size_t i = 0; i < n; i++) out.et0_mm.push_back(et->arr[i].type == json::Value::Number ? et->arr[i].num : 0);
   return n > 0;
 }
 

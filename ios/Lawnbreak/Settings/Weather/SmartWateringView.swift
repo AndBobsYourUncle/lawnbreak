@@ -1,0 +1,226 @@
+import SwiftUI
+import LawnbreakKit
+
+/// Settings → Water by the weather: each zone gets what it used, in inches, from the forecast's evapotranspiration
+/// and rain, at the calmest time in the window. The module plans every evening and writes one program
+/// (firmware core/api_smart.cpp); the controller runs it by itself.
+struct SmartWateringView: View {
+    let controller: ControllerStore
+    @State private var s: SmartState?
+    @State private var working = false
+    @State private var error: String?
+
+    private var zones: [Int] {
+        (controller.status?.zones ?? []).filter { !$0.isHidden }.map(\.zone)
+    }
+    private func zoneName(_ z: Int) -> String { controller.status?.zones.first { $0.zone == z }?.name ?? "Zone \(z)" }
+
+    var body: some View {
+        Form {
+            if let s {
+                Section {
+                    Toggle("Water by the weather", isOn: Binding(get: { s.enabled }, set: { save(["enabled": $0]) }))
+                        .disabled(working || !s.zones.contains { $0.on })
+                } footer: {
+                    FootText(s.zones.contains { $0.on }
+                             ? "Every evening the controller works out what each zone used that day (heat, sun, wind and rain, from the forecast), and sets program \(s.program) to give it back tomorrow at the calmest time in your window. If it's windy and the lawn can wait, it waits a day."
+                             : "Set up at least one zone below first: its plants and how fast its sprinklers water.")
+                }
+                planSection(s)
+                Section {
+                    ForEach(zones, id: \.self) { z in
+                        NavigationLink {
+                            SmartZoneView(controller: controller, zone: z, name: zoneName(z), state: $s)
+                        } label: {
+                            zoneRow(z, s.zones.first { $0.zone == z })
+                        }
+                    }
+                } header: { Text("Zones") } footer: {
+                    FootText("Each zone needs how fast it waters, in inches an hour. Measure it once with a few cups: it's what turns inches into minutes.")
+                }
+                Section {
+                    Picker("Program", selection: Binding(get: { s.program }, set: { save(["program": $0]) })) {
+                        ForEach(["A", "B", "C", "D"], id: \.self) { Text("Program \($0)").tag($0) }
+                    }
+                    DatePicker("Start no earlier than", selection: timeBinding(s.win_from, "win_from"), displayedComponents: .hourAndMinute)
+                    DatePicker("Start no later than", selection: timeBinding(s.win_to, "win_to"), displayedComponents: .hourAndMinute)
+                } header: { Text("When") } footer: {
+                    FootText("Lawnbreak rewrites this program's start time and minutes every evening, so keep it for these zones only. Your watering rules (days and hours) are always kept. If the module is ever unplugged, the controller keeps running the last plan.")
+                }
+            } else if let error {
+                Section { Text(error).foregroundStyle(Theme.alert) }
+            } else {
+                Section { HStack { ProgressView(); Text("Reading the settings…").foregroundStyle(.secondary) } }
+            }
+            if let error, s != nil { Section { Text(error).foregroundStyle(Theme.alert) } }
+        }
+        .navigationTitle("Water by the weather")
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await load() }
+    }
+
+    @ViewBuilder private func planSection(_ s: SmartState) -> some View {
+        Section {
+            if let p = s.plan, p.at > 0 {
+                Label {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(p.summary).font(.lbStrong)
+                        ForEach(p.zones.filter { $0.seconds > 0 || $0.need_in > 0 }) { z in
+                            Text("\(zoneName(z.zone)): " + (z.seconds > 0
+                                 ? String(format: "%.2f in, %d min", z.need_in, (z.seconds + 59) / 60) + (z.wind_mph > 0 ? String(format: " (wind %.0f mph)", z.wind_mph) : "")
+                                 : z.why))
+                                .font(.lbCaption).foregroundStyle(.secondary)
+                        }
+                        Text("Planned " + Date(timeIntervalSince1970: TimeInterval(p.at)).formatted(.relative(presentation: .named)))
+                            .font(.lbCaption).foregroundStyle(.tertiary)
+                    }
+                } icon: {
+                    Image(systemName: p.water ? "drop.fill" : p.deferred ? "wind" : "checkmark.circle")
+                        .foregroundStyle(p.water ? Theme.water : Theme.sun)
+                }
+            }
+            if !s.error.isEmpty { Label(s.error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.sun) }
+            Button { preview() } label: {
+                if working { ProgressView() } else { Label("What would it do tomorrow?", systemImage: "wand.and.stars") }
+            }
+            .disabled(working || !s.zones.contains { $0.on })
+        } header: { Text("Tomorrow") } footer: {
+            FootText("This only shows the plan; the program changes in the evening.")
+        }
+    }
+
+    private func zoneRow(_ z: Int, _ cfg: SmartState.Zone?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(zoneName(z))
+            if let cfg, cfg.on {
+                Text(SmartState.plantName(cfg.plant) + String(format: " · %.2f in/hr · %.2f of %.2f in used", cfg.rate_in_hr, cfg.deficit_in, cfg.bucket_in))
+                    .font(.lbCaption).foregroundStyle(.secondary)
+            } else {
+                Text("Not set up").font(.lbCaption).foregroundStyle(.tertiary)
+            }
+        }
+    }
+
+    private func timeBinding(_ minutes: Int, _ key: String) -> Binding<Date> {
+        Binding(get: {
+            Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: .now) ?? .now
+        }, set: { d in
+            let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+            save([key: (c.hour ?? 0) * 60 + (c.minute ?? 0)])
+        })
+    }
+
+    private func load() async {
+        guard let api = controller.api else { error = "Not connected"; return }
+        do { s = try await api.smart() } catch { self.error = error.localizedDescription }
+    }
+
+    private func save(_ fields: [String: Any]) {
+        guard let api = controller.api else { return }
+        working = true
+        Task {
+            do { s = try await api.setSmart(fields); error = nil } catch { self.error = error.localizedDescription }
+            working = false
+        }
+    }
+
+    private func preview() {
+        guard let api = controller.api else { return }
+        working = true
+        Task {
+            do { s = try await api.previewSmart(); error = nil } catch { self.error = error.localizedDescription }
+            working = false
+        }
+    }
+}
+
+/// One zone: its plants, soil, sun and sprinkler rate, with the cup test explained.
+struct SmartZoneView: View {
+    let controller: ControllerStore
+    let zone: Int
+    let name: String
+    @Binding var state: SmartState?
+    @State private var rate = ""
+    @State private var error: String?
+    @FocusState private var rateFocused: Bool
+
+    private var z: SmartState.Zone? { state?.zones.first { $0.zone == zone } }
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Water by the weather", isOn: Binding(get: { z?.on ?? false }, set: { save(["on": $0]) }))
+                    .disabled((z?.rate_in_hr ?? 0) <= 0)
+            } footer: {
+                FootText((z?.rate_in_hr ?? 0) > 0 ? "Off: this zone gets nothing from the smart program." : "Enter the sprinkler rate below first.")
+            }
+            Section {
+                HStack {
+                    TextField("For example 1.5", text: $rate).keyboardType(.decimalPad).focused($rateFocused)
+                    Text("in/hr").foregroundStyle(.secondary)
+                }
+                .onSubmit { saveRate() }
+                .onChange(of: rateFocused) { _, f in if !f { saveRate() } }
+            } header: { Text("How fast it waters") } footer: {
+                FootText("Put 4–6 straight-sided cups (tuna cans work) around the zone, run it for 15 minutes on a calm morning, and measure the water in each. The average depth × 4 is the rate. Typical: spray heads about 1.5, rotors about 0.5, rotary nozzles about 0.4.")
+            }
+            Section {
+                Picker("Plants", selection: Binding(get: { z?.plant ?? "cool_grass" }, set: { save(["plant": $0]) })) {
+                    ForEach(SmartState.plants, id: \.id) { Text($0.name).tag($0.id) }
+                }
+                Picker("Soil", selection: Binding(get: { z?.soil ?? "loam" }, set: { save(["soil": $0]) })) {
+                    Text("Sandy").tag("sand"); Text("Loam").tag("loam"); Text("Clay").tag("clay")
+                }
+                Picker("Sun", selection: Binding(get: { z?.sun ?? "full" }, set: { save(["sun": $0]) })) {
+                    Text("Full sun").tag("full"); Text("Part shade").tag("part"); Text("Mostly shade").tag("shade")
+                }
+            } header: { Text("What's there") } footer: {
+                FootText("Plants set how much water it uses and how deep the roots reach; soil, how much those roots can hold.")
+            }
+            Section {
+                VStack(alignment: .leading) {
+                    Slider(value: Binding(get: { z?.adjust ?? 1 }, set: { save(["adjust": ($0 * 20).rounded() / 20]) }), in: 0.5...1.5, step: 0.05)
+                    HStack {
+                        Text("Less").font(.lbCaption)
+                        Spacer()
+                        Text(String(format: "%.0f%%", (z?.adjust ?? 1) * 100)).font(.lbCaption).monospacedDigit()
+                        Spacer()
+                        Text("More").font(.lbCaption)
+                    }.foregroundStyle(.secondary)
+                }
+            } header: { Text("Fine-tune") } footer: {
+                FootText("If it looks dry, nudge it up; soggy, down. A few percent at a time.")
+            }
+            if let z, z.on {
+                Section {
+                    Gauge(value: max(0, z.bucket_in - z.deficit_in), in: 0...max(z.bucket_in, 0.01)) {
+                        Text("Water in the roots")
+                    } currentValueLabel: {
+                        Text(String(format: "%.2f of %.2f in", max(0, z.bucket_in - z.deficit_in), z.bucket_in))
+                    }
+                } footer: {
+                    FootText("It waters when about half is used.")
+                }
+            }
+            if let error { Section { Text(error).foregroundStyle(Theme.alert) } }
+        }
+        .navigationTitle(name)
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { if let r = z?.rate_in_hr, r > 0 { rate = String(format: "%.2f", r) } }
+    }
+
+    private func saveRate() {
+        let v = Double(rate.replacingOccurrences(of: ",", with: ".")) ?? 0
+        guard v > 0, abs(v - (z?.rate_in_hr ?? 0)) > 0.001 else { return }
+        save(["rate_in_hr": v])
+    }
+
+    private func save(_ fields: [String: Any]) {
+        guard let api = controller.api else { return }
+        var zf = fields
+        zf["zone"] = zone
+        Task {
+            do { state = try await api.setSmart(["zones": [zf]]); error = nil } catch { self.error = error.localizedDescription }
+        }
+    }
+}

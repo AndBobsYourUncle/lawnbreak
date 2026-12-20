@@ -297,6 +297,61 @@ public struct WeatherState: Codable, Equatable {
     public var hasLocation: Bool { lat != 0 || lon != 0 }
 }
 
+/// GET /api/smart: smart watering's settings, each zone's water balance, and the last plan (firmware core/api_smart.cpp).
+public struct SmartState: Codable, Equatable {
+    public struct Zone: Codable, Equatable, Identifiable {
+        public var zone: Int
+        public var on: Bool
+        public var rate_in_hr: Double
+        public var plant: String
+        public var soil: String
+        public var sun: String
+        public var adjust: Double
+        public var deficit_in: Double
+        public var bucket_in: Double
+        public var kc: Double
+        public var id: Int { zone }
+    }
+    public struct PlanZone: Codable, Equatable, Identifiable {
+        public let zone: Int
+        public let need_in: Double
+        public let seconds: Int
+        public let wind_mph: Double
+        public let loss: Double
+        public let why: String
+        public var id: Int { zone }
+    }
+    public struct Plan: Codable, Equatable {
+        public let at: Int
+        public let ok: Bool
+        public let water: Bool
+        public let deferred: Bool
+        public let start: Int
+        public let start_min: Int
+        public let loss: Double
+        public let sunrise: Int
+        public let summary: String
+        public let zones: [PlanZone]
+    }
+    public var enabled: Bool
+    public var program: String
+    public var win_from: Int
+    public var win_to: Int
+    public let plan_at: Int
+    public var zones: [Zone]
+    public let error: String
+    public let plan: Plan?
+
+    /// The plants the module knows, in the order the app offers them.
+    public static let plants: [(id: String, name: String)] = [
+        ("tall_fescue", "Tall fescue"), ("kentucky_bluegrass", "Kentucky bluegrass"), ("perennial_ryegrass", "Perennial ryegrass"),
+        ("fine_fescue", "Fine fescue"), ("cool_grass", "Other cool-season grass"), ("bermuda", "Bermuda"), ("st_augustine", "St. Augustine"),
+        ("zoysia", "Zoysia"), ("buffalograss", "Buffalograss"), ("warm_grass", "Other warm-season grass"), ("shrubs", "Shrubs"),
+        ("trees", "Trees"), ("natives", "Natives and desert plants"), ("vegetables", "Vegetables"),
+    ]
+    public static func plantName(_ id: String) -> String { plants.first { $0.id == id }?.name ?? id }
+}
+
 /// Water amounts in the phone's own units.
 public enum WaterUnit {
     public static var gallons: Bool { Locale.current.measurementSystem == .us }

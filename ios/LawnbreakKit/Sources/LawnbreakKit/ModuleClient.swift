@@ -324,6 +324,10 @@ public struct ModuleAPI {
 
     public func weather() async throws -> WeatherState { try await call("GET", "api/weather", as: WeatherState.self) }
     public func setWeather(_ fields: [String: Any]) async throws -> WeatherState { try await call("PUT", "api/weather", json: fields, as: WeatherState.self) }
+    public func smart() async throws -> SmartState { try await call("GET", "api/smart", as: SmartState.self) }
+    public func setSmart(_ fields: [String: Any]) async throws -> SmartState { try await call("PUT", "api/smart", json: fields, as: SmartState.self) }
+    /// Tomorrow's plan from now, changing nothing.
+    public func previewSmart() async throws -> SmartState { try await call("POST", "api/smart/preview", as: SmartState.self) }
     /// What it would decide right now (changes nothing).
     public func checkWeather() async throws -> WeatherState { try await call("POST", "api/weather/check", as: WeatherState.self) }
 
