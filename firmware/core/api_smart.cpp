@@ -1,7 +1,7 @@
 // Smart watering on the module (docs/smart-watering.md, logic in core/smart.cpp). Each night at 20:00 it updates
 // every managed zone's water balance (the last day's ET0 and rain from the forecast, minus what actually ran,
-// less what the wind took), plans tomorrow, and writes the plan into the one program it manages: the start time
-// with the least wind in the owner's window, and each zone's minutes. The controller then runs it by itself; if
+// less what wind and evaporation took), plans tomorrow, and writes the plan into the one program it manages: the start time
+// with the least loss (wind, evaporation) and the shortest wet spell before sunrise in the owner's window, and each zone's minutes. The controller then runs it by itself; if
 // the module goes away, the controller keeps the last program it was given.
 //
 //   GET  /api/smart            settings, each zone's balance, the last plan
@@ -99,9 +99,7 @@ bool Api::run_smart(int64_t now, bool write, Plan& plan, std::string& err) {
         double given = 0;
         for (const RunEntry& e : runs) {
           if (e.zone != z.zone || e.t < a) continue;
-          double wind = -1;
-          for (size_t i = 0; i < f.t.size(); i++) if (e.t >= f.t[i] && e.t < f.t[i] + 3600) wind = f.wind_kmh[i] / 1.609344;
-          given += e.seconds / 3600.0 * z.rate_in_hr * (1 - wind_loss(wind < 0 ? 0 : wind));
+          given += e.seconds / 3600.0 * z.rate_in_hr * (1 - run_loss(f, e.t));
         }
         update_deficit(z, w.et0_in, w.rain_in, given);
       }

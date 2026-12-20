@@ -23,7 +23,7 @@ struct SmartWateringView: View {
                         .disabled(working || !s.zones.contains { $0.on })
                 } footer: {
                     FootText(s.zones.contains { $0.on }
-                             ? "Every evening the controller works out what each zone used that day (heat, sun, wind and rain, from the forecast), and sets program \(s.program) to give it back tomorrow at the calmest time in your window. If it's windy and the lawn can wait, it waits a day."
+                             ? "Every evening the controller works out what each zone used that day (heat, sun, wind and rain, from the forecast), and sets program \(s.program) to give it back tomorrow at the best time in your window: calm, cool, and finishing near sunrise so the grass doesn't sit wet. If it's windy and the lawn can wait, it waits a day."
                              : "Set up at least one zone below first: its plants and how fast its sprinklers water.")
                 }
                 planSection(s)
@@ -45,7 +45,13 @@ struct SmartWateringView: View {
                     DatePicker("Start no earlier than", selection: timeBinding(s.win_from, "win_from"), displayedComponents: .hourAndMinute)
                     DatePicker("Start no later than", selection: timeBinding(s.win_to, "win_to"), displayedComponents: .hourAndMinute)
                 } header: { Text("When") } footer: {
-                    FootText("Lawnbreak rewrites this program's start time and minutes every evening, so keep it for these zones only. Your watering rules (days and hours) are always kept. If the module is ever unplugged, the controller keeps running the last plan.")
+                    VStack(alignment: .leading, spacing: 6) {
+                        if s.win_to >= 15 * 60 {
+                            Label("Watering in the evening leaves the grass wet all night, which invites fungus like brown patch. Early morning is best; only keep evening hours if your water rules require them.", systemImage: "exclamationmark.triangle.fill")
+                                .font(.lbCaption).foregroundStyle(Theme.sun)
+                        }
+                        FootText("Within the window it picks the start that wastes least to wind and evaporation and leaves the grass wet for the shortest time before sunrise. Lawnbreak rewrites this program's start time and minutes every evening, so keep it for these zones only. Your watering rules (days and hours) are always kept. If the module is ever unplugged, the controller keeps running the last plan.")
+                    }
                 }
             } else if let error {
                 Section { Text(error).foregroundStyle(Theme.alert) }

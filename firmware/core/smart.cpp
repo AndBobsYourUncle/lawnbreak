@@ -23,6 +23,12 @@ double wind_mph_at(const Forecast& f, int64_t t) {
     if (t >= f.t[i] && t < f.t[i] + 3600) return f.wind_kmh[i] / 1.609344;
   return -1;
 }
+double et0_at(const Forecast& f, int64_t t) {   // mm in the hour covering t, or -1
+  if (f.et0_mm.size() != f.t.size()) return -1;
+  for (size_t i = 0; i < f.t.size(); i++)
+    if (t >= f.t[i] && t < f.t[i] + 3600) return f.et0_mm[i];
+  return -1;
+}
 std::string inches(double v) {
   char b[16];
   snprintf(b, sizeof b, "%.2f in", v);
@@ -74,6 +80,21 @@ double bucket_in(const SmartZone& z) { return soil_awc(z.soil) * root_in(z.plant
 double wind_loss(double wind10_mph) {
   double w2 = 0.75 * wind10_mph;   // FAO-56: 10 m wind to about nozzle height
   return clamp(0.02 + 0.03 * (w2 - 4), 0.02, 0.5);
+}
+
+double evap_loss(double et0_mm_hr) { return clamp(0.15 * et0_mm_hr, 0, 0.15); }
+
+double run_loss(const Forecast& f, int64_t t) {
+  double w = wind_mph_at(f, t), e = et0_at(f, t);
+  return clamp(wind_loss(w < 0 ? 0 : w) + evap_loss(e < 0 ? 0 : e), 0, 0.6);
+}
+
+double wet_hours(int64_t end, int64_t sunrise) {
+  if (!sunrise) return 0;
+  if (end <= sunrise) return (sunrise - end) / 3600.0;                // before dawn: wet until the sun's up
+  int64_t since = end - sunrise;
+  if (since > 9 * 3600) return (sunrise + 86400 - end) / 3600.0;    // late afternoon or evening: wet all night
+  return 0;
 }
 
 double hargreaves_in(double tmin_c, double tmax_c, double lat_deg, int j) {
@@ -134,12 +155,13 @@ bool in_no_window(int m, int no_from, int no_to) {
   return no_from < no_to ? (m >= no_from && m < no_to) : (m >= no_from || m < no_to);
 }
 
-// The best start in the day's window for these needs: the least water lost to wind, a little against the hours
-// after sunrise (the sun and heat take some too).
+// The best start in the day's window for these needs: the least water lost (wind, and evaporation from the
+// hourly ET0), plus a cost for each hour the leaves stay wet before the sun dries them.
 Slot best_slot(const SmartConfig& c, const std::vector<ZonePlan>& due, const Forecast& f, int64_t midnight, int64_t sunrise,
                int no_from, int no_to) {
   Slot best;
   double best_score = 1e9;
+  bool has_et = f.et0_mm.size() == f.t.size();
   for (int s = c.win_from; s <= c.win_to; s += 10) {
     Slot cand;
     cand.start_min = s;
@@ -151,7 +173,7 @@ Slot best_slot(const SmartConfig& c, const std::vector<ZonePlan>& due, const For
       if (w < 0) { ok = false; break; }
       const SmartZone* z = nullptr;
       for (const SmartZone& zz : c.zones) if (zz.zone == d.zone) z = &zz;
-      double l = wind_loss(w);
+      double l = run_loss(f, t);
       ZonePlan r = d;
       r.wind_mph = w, r.loss = l;
       r.seconds = int(std::ceil(d.need_in / (z->rate_in_hr * (1 - l)) * 3600 / 60.0)) * 60;   // whole minutes
@@ -166,9 +188,11 @@ Slot best_slot(const SmartConfig& c, const std::vector<ZonePlan>& due, const For
     cand.ok = true;
     cand.end = t;
     cand.loss = given > 0 ? lost / (given + lost) : 0;
-    int64_t mid = (midnight + int64_t(s) * 60 + t) / 2;
-    double after_sun = sunrise ? std::max<int64_t>(0, mid - sunrise) / 3600.0 : 0;
-    double score = cand.loss + 0.01 * after_sun;
+    double score = cand.loss + kWetCost * wet_hours(t, sunrise);
+    if (!has_et && sunrise) {   // no hourly ET0 (MET Norway): a little against the hours after sunrise instead
+      int64_t mid = (midnight + int64_t(s) * 60 + t) / 2;
+      score += 0.01 * std::max<int64_t>(0, mid - sunrise) / 3600.0;
+    }
     if (score < best_score - 1e-9) best_score = score, best = cand;
   }
   return best;
@@ -218,7 +242,7 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
     if (s2.ok && s2.loss + 0.05 < s1.loss) {
       p.deferred = true;
       char b[160];
-      snprintf(b, sizeof b, "Waiting a day: tomorrow's calmest start (%s) would lose about %.0f%% to wind; the day after, about %.0f%%",
+      snprintf(b, sizeof b, "Waiting a day: tomorrow's calmest start (%s) would lose about %.0f%% to wind and evaporation; the day after, about %.0f%%",
                hhmm(s1.start_min).c_str(), s1.loss * 100, s2.loss * 100);
       p.summary = b;
       for (ZonePlan& z : p.zones) if (z.need_in > 0) z.why += ", waiting for calmer wind";
@@ -236,7 +260,7 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
   double total = 0;
   for (const ZonePlan& r : s1.runs) total += r.need_in;
   char b[160];
-  snprintf(b, sizeof b, "Watering %zu zone%s at %s (%s in all), the calmest start in the window: about %.0f%% lost to wind",
+  snprintf(b, sizeof b, "Watering %zu zone%s at %s (%s in all), the best start in the window: about %.0f%% lost to wind and evaporation",
            s1.runs.size(), s1.runs.size() == 1 ? "" : "s", hhmm(s1.start_min).c_str(), inches(total).c_str(), s1.loss * 100);
   p.summary = b;
   return p;

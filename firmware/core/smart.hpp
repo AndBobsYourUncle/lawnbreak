@@ -45,6 +45,16 @@ constexpr double kMaxPerRun = 1.0;          // inches in one watering, at most
 // tests on a calm and a windy day will replace it.
 double wind_loss(double wind10_mph);
 
+// Share lost to evaporation while spraying, from the forecast's hourly ET0 at that hour (mm/hour): next to
+// nothing at night, about an eighth in the early-afternoon peak. An estimate, like wind_loss.
+double evap_loss(double et0_mm_hr);
+// Everything a run starting at t loses (wind + evaporation), from the hourly forecast; capped at 60%.
+double run_loss(const Forecast& f, int64_t t);
+// Hours a run ending at `end` leaves the leaves wet before the sun dries them (0 if it ends after sunrise and
+// before late afternoon). Long wet spells overnight invite fungus (brown patch in tall fescue).
+double wet_hours(int64_t end, int64_t sunrise);
+constexpr double kWetCost = 0.01;   // in the start-time score: one hour of wet leaves ~ 1% of the water
+
 // Daily ET0 (inches) by Hargreaves, from the day's min and max temperature, for when the forecast has no ET0.
 double hargreaves_in(double tmin_c, double tmax_c, double lat_deg, int day_of_year);
 // Sunrise (unix seconds) on the UTC day containing `noonish`, or 0 in polar day/night.

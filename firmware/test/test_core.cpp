@@ -1407,7 +1407,7 @@ static void test_smart() {
   Plan p = make_plan(c, f, 35.37, -119.02, {d1, true}, {d1 + 86400, true}, 1, -1, -1);
   CHECK(p.ok && p.water && p.start_min >= 6 * 60 && p.start_min < 8 * 60, "starts in the calm hours");
   CHECK(p.zones.size() == 2 && p.zones[0].seconds > 0 && p.zones[1].seconds == 0, "only the due zone runs");
-  CHECK(p.zones[0].seconds >= 28 * 60 && p.zones[0].seconds <= 32 * 60, "0.7 in at 1.5 in/hr, plus a little for the wind: about half an hour");
+  CHECK(p.zones[0].seconds >= 30 * 60 && p.zones[0].seconds <= 34 * 60, "0.76 in at 1.5 in/hr, plus a little for wind and evaporation: about half an hour");
   CHECK(p.zones[1].why.find("not yet") == 0, "says why a zone waits");
 
   // Windy all of tomorrow, calm the day after: a hot day can't wait (tall fescue in July)...
@@ -1429,6 +1429,32 @@ static void test_smart() {
   c.zones[0].deficit_in = 0.7;
   p = make_plan(c, f, 35.37, -119.02, {d1, true}, {d1 + 86400, true}, 1, 6 * 60, 8 * 60);
   CHECK(p.water && (p.start_min < 6 * 60 - 30 || p.start_min >= 8 * 60), "keeps the run out of the no-watering window");
+
+  // Evaporation and wet leaves: calm all day, water use only from 13:00 UTC (the sun up in Bakersfield, sunrise about
+  // 12:40 UTC in June). A wide window: it should finish around sunrise, not at 3:00 (wet for hours) nor mid-morning.
+  CHECK(evap_loss(0) == 0 && evap_loss(0.9) > 0.12 && evap_loss(5) == 0.15, "evaporation: none at night, about an eighth at the peak");
+  CHECK(wet_hours(1000, 1000 + 3 * 3600) == 3 && wet_hours(1000 + 3600, 1000) == 0, "wet leaves: hours until sunrise, none after");
+  CHECK(wet_hours(1000 + 12 * 3600, 1000) == 12, "an evening run: wet all night");
+  {
+    std::string t, r, tc, w, e;
+    for (int i = 0; i < 96; i++) {
+      int64_t h = d1 - 86400 + int64_t(i) * 3600;
+      int hr = int((h % 86400) / 3600);
+      std::string sep = i ? "," : "";
+      t += sep + std::to_string(h); r += sep + "0"; tc += sep + "30"; w += sep + "5";
+      e += sep + std::string(hr >= 13 && hr < 24 ? "0.7" : "0");
+    }
+    Forecast fs;
+    parse_open_meteo("{\"hourly\":{\"time\":[" + t + "],\"precipitation\":[" + r + "],\"temperature_2m\":[" + tc + "],\"wind_speed_10m\":[" + w +
+                     "],\"et0_fao_evapotranspiration\":[" + e + "]}}", fs);
+    SmartConfig cs = c;
+    cs.win_from = 3 * 60, cs.win_to = 18 * 60;
+    cs.zones[0].deficit_in = 0.7;
+    Plan ps = make_plan(cs, fs, 35.37, -119.02, {d1, true}, {d1 + 86400, true}, 1, -1, -1);
+    int64_t end = ps.start + ps.zones[0].seconds;
+    CHECK(ps.water && std::llabs(end - ps.sunrise) <= 20 * 60, "finishes around sunrise: no long wet spell, no hot sun");
+    CHECK(ps.start_min > 6 * 60, "not at 3:00, which leaves the grass wet for hours");
+  }
 
   // On the module, against the simulated controller: a nightly run writes program D
   SimLink sim;
@@ -1471,7 +1497,7 @@ static void test_smart() {
   CHECK(sim.obj[0x1D].v[18] != 420, "smart: the preview wrote nothing");
   a.smart_tick();
   CHECK(sim.obj[0x1D].v[18] == 420 && sim.obj[0x1D].v[19] == 1440, "smart: the nightly run set D to start at 7:00, once");
-  CHECK(sim.obj[0x15].v[66] >= 28 * 60 && sim.obj[0x15].v[66] <= 32 * 60 && sim.obj[0x15].v[67] == 0,
+  CHECK(sim.obj[0x15].v[66] >= 30 * 60 && sim.obj[0x15].v[66] <= 34 * 60 && sim.obj[0x15].v[67] == 0,
         "smart: zone 1 about half an hour, zone 2 (not due) none");
   CHECK(sim.obj[0x18].v[3] == 100, "smart: seasonal adjust at 100% so the minutes mean what they say");
   r = a.handle("GET", "/api/smart", "");
@@ -1489,8 +1515,9 @@ static void test_smart() {
   c2.set_weather_fetch([&](const std::string&, const std::string&, std::string& body, std::string&) { body = wx; return true; });
   c2.smart_tick();
   r = c2.handle("GET", "/api/smart", "");
-  // zone 1: 0.70 + 7.6/25.4 x 0.8 (0.24) - 28 min at 1.5 in/hr less 2% (0.69) = 0.25; zone 2 (shade): 0 + 0.30 x 0.48 = 0.14
-  CHECK(r.body.find("\"zone\":1,\"on\":true,\"rate_in_hr\":1.50,\"plant\":\"tall_fescue\",\"soil\":\"loam\",\"sun\":\"full\",\"adjust\":1.00,\"deficit_in\":0.25") != std::string::npos,
+  // zone 1: 0.70 + 7.6/25.4 x 0.8 (0.24) - 28 min at 1.5 in/hr less 2% wind and 4.75% evaporation (the test's flat
+  // 0.32 mm/hour) (0.65) = 0.29; zone 2 (shade): 0 + 0.30 x 0.48 = 0.14
+  CHECK(r.body.find("\"zone\":1,\"on\":true,\"rate_in_hr\":1.50,\"plant\":\"tall_fescue\",\"soil\":\"loam\",\"sun\":\"full\",\"adjust\":1.00,\"deficit_in\":0.29") != std::string::npos,
         "smart: next night, what ran is credited and the day's use added");
   CHECK(r.body.find("\"sun\":\"shade\",\"adjust\":1.00,\"deficit_in\":0.14") != std::string::npos, "smart: shade uses less");
   CHECK(r.body.find("Nothing needs water tomorrow") != std::string::npos && sim.obj[0x10].v[size_t(21 + (tom.tm_wday + 1) % 7)] == 0,
