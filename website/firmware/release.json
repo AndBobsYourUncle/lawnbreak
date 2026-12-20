@@ -1,8 +1,8 @@
 {
- "version": "0.1.2+e56f4f5",
- "url": "https://nicks-org.tessryxusermedia.com/lawnbreak/site/firmware/0.1.2-e56f4f5/lawnbreak.bin",
- "size": 1905120,
- "sha256": "c1fb6911d8a1fac13560b85af64050e8f39ce9beee675cbb2988cd30fdfd63f1",
- "notes": "Works out which board it's on by itself, so one firmware runs on the module kit and the coming module v1. Lists its features for the app and Home Assistant.",
+ "version": "0.1.3+6176e91",
+ "url": "https://nicks-org.tessryxusermedia.com/lawnbreak/site/firmware/0.1.3-6176e91/lawnbreak.bin",
+ "size": 1905136,
+ "sha256": "57241d634917bc85b08398fcf737d5b930e32b9dc776d3b0062f27751d8bfabb",
+ "notes": "Keeps the line to the controller quietly released while it rests, on every board (needed by the coming module v1).",
  "page": "https://github.com/AndBobsYourUncle/lawnbreak/commits/main/firmware"
 }

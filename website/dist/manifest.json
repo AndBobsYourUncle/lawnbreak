@@ -139,7 +139,7 @@
   {
    "slug": "build__flash",
    "path": "/build/flash",
-   "sha": "9aa03291c21463fd"
+   "sha": "8427323ab8f6c325"
   },
   {
    "slug": "build",
@@ -245,28 +245,28 @@
   },
   {
    "file": "website/dist/firmware/manifest.json",
-   "slug": "lawnbreak/site/firmware/0.1.2-e56f4f5/manifest.json",
-   "sha": "cc3f80df7c9524ba"
+   "slug": "lawnbreak/site/firmware/0.1.3-6176e91/manifest.json",
+   "sha": "417c89ff948f69f9"
   },
   {
    "file": "website/firmware/bootloader.bin",
-   "slug": "lawnbreak/site/firmware/0.1.2-e56f4f5/bootloader.bin",
+   "slug": "lawnbreak/site/firmware/0.1.3-6176e91/bootloader.bin",
    "sha": "cb54704e68f7a616"
   },
   {
    "file": "website/firmware/partition-table.bin",
-   "slug": "lawnbreak/site/firmware/0.1.2-e56f4f5/partition-table.bin",
+   "slug": "lawnbreak/site/firmware/0.1.3-6176e91/partition-table.bin",
    "sha": "800cf048fe4da14d"
   },
   {
    "file": "website/firmware/ota_data_initial.bin",
-   "slug": "lawnbreak/site/firmware/0.1.2-e56f4f5/ota-data-initial.bin",
+   "slug": "lawnbreak/site/firmware/0.1.3-6176e91/ota-data-initial.bin",
    "sha": "7d2c7ac4888bfd75"
   },
   {
    "file": "website/firmware/lawnbreak.bin",
-   "slug": "lawnbreak/site/firmware/0.1.2-e56f4f5/lawnbreak.bin",
-   "sha": "c1fb6911d8a1fac1"
+   "slug": "lawnbreak/site/firmware/0.1.3-6176e91/lawnbreak.bin",
+   "sha": "57241d634917bc85"
   }
  ]
 }
