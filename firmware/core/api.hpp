@@ -333,7 +333,8 @@ class Api {
   bool dial_alerted_ = false, unreachable_alerted_ = false;
   int missed_checked_day_ = 0, missed_checked_start_ = -1;
   int64_t last_run_start_ = 0;
-  void alert(const std::string& kind, const std::string& title, const std::string& body, int64_t ends = 0);   // a visible notification
+  void alert(const std::string& kind, const std::string& title, const std::string& body, int64_t ends = 0,
+             const std::map<std::string, std::string>& extra = {});   // a visible notification
   void tick_card(const Status& s, bool running, bool skipped = false);                                         // a silent card update
   void enqueue(const AlertMsg& m);
   Response alerts_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const std::string& who_id);
@@ -356,8 +357,18 @@ class Api {
   int smart_day_ = 0;               // yyyymmdd of the last nightly run
   int64_t smart_try_ = 0;
   std::string smart_error_;
+  std::map<int, double> smart_use_;      // each zone's forecast water use for the day being planned (for check-ins)
+  std::map<int, int64_t> smart_asked_;   // when each zone was last asked how it looks
+  struct SmartAsk { int zone = 0; int64_t at = 0; std::string reason; };
+  SmartAsk smart_ask_;                   // the question waiting for an answer (zone 0: none)
+  int smart_ask_day_ = 0;
+  void smart_ask_tick(int64_t now);
   bool fetch_forecast(Forecast& f, std::string& err);
   bool run_smart(int64_t now, bool write, Plan& plan, std::string& err);
+  // Bring every managed zone's balance in `c` up to `now` from the forecast and the run history; false if the
+  // forecast doesn't cover the stretch.
+  bool smart_advance(int64_t now, const Forecast& f, SmartConfig& c, int64_t from);
+  Response smart_report(const std::string& body);
   std::string smart_json(const Plan* preview = nullptr, int64_t preview_at = 0);
   std::string smart_line();         // for save_state
   void smart_load(const std::string& line);

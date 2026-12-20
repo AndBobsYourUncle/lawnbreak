@@ -310,7 +310,21 @@ public struct SmartState: Codable, Equatable {
         public var deficit_in: Double
         public var bucket_in: Double
         public var kc: Double
+        public var use_k: Double?
+        public var hold_k: Double?
+        public var looks: Int?
         public var id: Int { zone }
+
+        /// What it has learned from your looks, in plain words (nil: nothing yet, or just as the tables say).
+        public var learnedText: String? {
+            let u = use_k ?? 1, h = hold_k ?? 1
+            var parts: [String] = []
+            if h < 0.9 { parts.append("holds a bit less water than I expected (sandier soil or shallower roots), so it gets smaller drinks more often") }
+            if h > 1.1 { parts.append("holds more water than I expected (deeper roots or heavier soil), so it gets deeper drinks less often") }
+            if u > 1.1 { parts.append("gets thirsty faster than I expected (more sun or heat), so it gets more") }
+            if u < 0.9 { parts.append("stays moist longer than I expected, so it gets less") }
+            return parts.isEmpty ? nil : "It " + parts.joined(separator: ", and ") + "."
+        }
     }
     public struct PlanZone: Codable, Equatable, Identifiable {
         public let zone: Int
@@ -319,6 +333,7 @@ public struct SmartState: Codable, Equatable {
         public let wind_mph: Double
         public let loss: Double
         public let why: String
+        public var cycle_seconds: Int?
         public var id: Int { zone }
     }
     public struct Plan: Codable, Equatable {
@@ -328,6 +343,7 @@ public struct SmartState: Codable, Equatable {
         public let deferred: Bool
         public let start: Int
         public let start_min: Int
+        public var starts_min: [Int]?
         public let loss: Double
         public let sunrise: Int
         public let summary: String
@@ -341,6 +357,9 @@ public struct SmartState: Codable, Equatable {
     public var zones: [Zone]
     public let error: String
     public let plan: Plan?
+    /// A check-in waiting for an answer: "how does this zone look?"
+    public struct Ask: Codable, Equatable { public let zone: Int; public let at: Int; public let reason: String }
+    public var ask: Ask?
 
     /// The plants the module knows, in the order the app offers them.
     public static let plants: [(id: String, name: String)] = [
@@ -351,6 +370,9 @@ public struct SmartState: Codable, Equatable {
     ]
     public static func plantName(_ id: String) -> String { plants.first { $0.id == id }?.name ?? id }
 }
+
+/// POST /api/smart/report: what the zone learned from a look, and the new state.
+public struct SmartReport: Codable { public let learned: String; public let smart: SmartState }
 
 /// Water amounts in the phone's own units.
 public enum WaterUnit {

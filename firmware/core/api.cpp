@@ -1172,7 +1172,8 @@ void Api::enqueue(const AlertMsg& m) {
   while (outbox_.size() > 200) outbox_.pop_front();
 }
 
-void Api::alert(const std::string& kind, const std::string& title, const std::string& body, int64_t ends) {
+void Api::alert(const std::string& kind, const std::string& title, const std::string& body, int64_t ends,
+                const std::map<std::string, std::string>& extra) {
   int64_t now = clock_ ? clock_() : int64_t(time(nullptr));
   AlertMsg m;
   m.type = "Alert";
@@ -1181,6 +1182,7 @@ void Api::alert(const std::string& kind, const std::string& title, const std::st
   m.text = {{"kind", kind}, {"title", cname + ": " + title}, {"body", body}, {"controllerID", id_}, {"controllerName", cname}};
   m.num = {{"at", now}};
   if (ends) m.num["ends"] = ends;
+  for (auto& kv : extra) m.text[kv.first] = kv.second;
   {
     std::lock_guard<std::mutex> g(mu_);
     recent_alerts_.push_back({now, m});
@@ -1720,6 +1722,7 @@ std::string Api::describe(const std::string& m, const std::vector<std::string>& 
   if (r == "rules") return json::get_string(body, "days", s) && s == "any" && body.find("\"no_from\":-1") != std::string::npos ? "Cleared the watering rules" : "Changed the watering rules";
   if (r == "smart" && p.size() == 2) return json::get_bool(body, "enabled", b) && !b ? "Turned smart watering off" : "Changed the smart watering settings";
   if (r == "smart" && p.size() == 3 && p[2] == "run") return "Ran smart watering's nightly plan";
+  if (r == "smart" && p.size() == 3 && p[2] == "report") return "Said how a zone looks";
   if (r == "weather" && p.size() == 2) return json::get_bool(body, "enabled", b) && !b ? "Turned weather skip off" : "Changed the weather skip settings";
   if (r == "zones" && p.size() == 3 && json::get_string(body, "name", s)) return "Renamed zone " + p[2] + (s.empty() ? " back to its number" : " to " + s);
   if (r == "programs" && p.size() == 4 && p[3] == "run") return "Ran Program " + p[2];

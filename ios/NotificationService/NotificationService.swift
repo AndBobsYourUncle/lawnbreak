@@ -28,6 +28,10 @@ final class NotificationService: UNNotificationServiceExtension {
             c.threadIdentifier = id                                  // one stack per controller
             c.userInfo["controllerID"] = (m["controllerID"] as? String) ?? id   // tapping opens that controller
             c.userInfo["kind"] = m["kind"] as? String ?? ""
+            if m["kind"] as? String == "look", let zone = m["zone"] as? String {   // "how does it look?": answer from the notification
+                c.categoryIdentifier = LookCheck.category
+                c.userInfo["zone"] = zone
+            }
         }
         contentHandler(c)
     }

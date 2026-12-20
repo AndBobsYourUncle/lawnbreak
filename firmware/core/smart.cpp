@@ -63,7 +63,23 @@ bool known_plant(const std::string& p) {
   for (const PlantRow& r : kPlants) if (p == r.name) return true;
   return false;
 }
-double plant_kc(const std::string& p) { return plant_row(p).kc; }
+namespace {
+// UC turf coefficients by month (Meyer & Gibeault, as used with CIMIS), as factors of their yearly average.
+const double kCoolMonth[12] = {0.61, 0.64, 0.75, 1.04, 0.95, 0.88, 0.94, 0.86, 0.74, 0.75, 0.69, 0.60};   // mean 0.7875
+const double kWarmMonth[12] = {0.55, 0.54, 0.76, 0.72, 0.79, 0.68, 0.71, 0.71, 0.62, 0.54, 0.58, 0.55};   // mean 0.6458
+bool is_cool(const std::string& p) {
+  return p == "tall_fescue" || p == "kentucky_bluegrass" || p == "perennial_ryegrass" || p == "fine_fescue" || p == "cool_grass";
+}
+bool is_warm(const std::string& p) { return p == "bermuda" || p == "st_augustine" || p == "zoysia" || p == "buffalograss" || p == "warm_grass"; }
+}  // namespace
+
+double plant_kc(const std::string& p, int month) {
+  double kc = plant_row(p).kc;
+  if (month < 1 || month > 12) return kc;
+  if (is_cool(p)) return kc * kCoolMonth[month - 1] / 0.7875;
+  if (is_warm(p)) return kc * kWarmMonth[month - 1] / 0.6458;
+  return kc;
+}
 double root_in(const std::string& p) { return plant_row(p).root; }
 double soil_awc(const std::string& s) {
   if (s == "sand") return 0.06;
@@ -75,7 +91,25 @@ double sun_factor(const std::string& s) {
   if (s == "shade") return 0.6;
   return 1.0;
 }
-double bucket_in(const SmartZone& z) { return soil_awc(z.soil) * root_in(z.plant); }
+double bucket_in(const SmartZone& z) { return soil_awc(z.soil) * root_in(z.plant) * z.hold_k; }
+double zone_kc(const SmartZone& z, int month) { return plant_kc(z.plant, month) * sun_factor(z.sun) * z.adjust * z.use_k; }
+
+double soil_intake(const std::string& s) {
+  if (s == "sand") return 0.8;
+  if (s == "clay") return 0.15;
+  return 0.4;
+}
+double cycle_max_in(const SmartZone& z) {
+  if (z.rate_in_hr <= soil_intake(z.soil)) return 9;   // the soil keeps up: no need to split
+  if (z.soil == "sand") return 0.5;
+  if (z.soil == "clay") return 0.15;
+  return 0.25;
+}
+int soak_min(const std::string& s) {
+  if (s == "sand") return 15;
+  if (s == "clay") return 60;
+  return 30;
+}
 
 double wind_loss(double wind10_mph) {
   double w2 = 0.75 * wind10_mph;   // FAO-56: 10 m wind to about nozzle height
@@ -87,6 +121,14 @@ double evap_loss(double et0_mm_hr) { return clamp(0.15 * et0_mm_hr, 0, 0.15); }
 double run_loss(const Forecast& f, int64_t t) {
   double w = wind_mph_at(f, t), e = et0_at(f, t);
   return clamp(wind_loss(w < 0 ? 0 : w) + evap_loss(e < 0 ? 0 : e), 0, 0.6);
+}
+
+// Average loss over a run of `seconds` from t, sampled every 10 minutes (a long rotor run can drift into wind).
+double loss_over(const Forecast& f, int64_t t, int seconds) {
+  double sum = 0;
+  int n = 0;
+  for (int64_t u = t; u < t + std::max(seconds, 1); u += 600) sum += run_loss(f, u), n++;
+  return sum / n;
 }
 
 double wet_hours(int64_t end, int64_t sunrise) {
@@ -132,7 +174,7 @@ Weather24 sum_weather(const Forecast& f, int64_t from, int64_t to, double lat) {
     if (has_et) et += f.et0_mm[i];
     if (f.temp_c[i] < 90) tmin = std::min(tmin, f.temp_c[i]), tmax = std::max(tmax, f.temp_c[i]);
   }
-  if (hours < 18) return w;   // not enough of the day to say
+  if (hours < 1 || hours < 0.75 * double(to - from) / 3600) return w;   // the forecast doesn't cover enough of it
   w.et_known = true;
   if (has_et) w.et0_in = et / 25.4;
   else if (tmax > -99) w.et0_in = hargreaves_in(tmin, tmax, lat, doy_utc((from + to) / 2)) * (to - from) / 86400.0;
@@ -140,14 +182,68 @@ Weather24 sum_weather(const Forecast& f, int64_t from, int64_t to, double lat) {
   return w;
 }
 
-void update_deficit(SmartZone& z, double et0_in, double rain_in, double given_in) {
-  double use = et0_in * plant_kc(z.plant) * sun_factor(z.sun) * z.adjust;
-  double rain = rain_in < 0.1 ? 0 : rain_in * 0.8;   // light rain mostly doesn't reach the roots
-  z.deficit_in = clamp(z.deficit_in + use - rain - given_in, 0, bucket_in(z));
+double effective_rain(double rain_in) { return rain_in < 0.1 ? 0 : rain_in * 0.8; }   // light rain mostly doesn't reach the roots
+
+void update_deficit(SmartZone& z, double et0_in, double rain_in, double given_in, int month) {
+  z.deficit_in = clamp(z.deficit_in + et0_in * zone_kc(z, month) - effective_rain(rain_in) - given_in, 0, bucket_in(z));
+}
+
+std::string learn(SmartZone& z, const std::string& looks, double hours_since, double last_given_in) {
+  double b = bucket_in(z), f = b > 0 ? z.deficit_in / b : 0;
+  bool soon = hours_since >= 0 && hours_since < 48;
+  char m[200];
+  std::string out;
+  auto bound = [](double& k) { k = clamp(k, 0.5, 1.6); };
+  if (looks == "dry") {
+    if (f < 0.55) {
+      double step = clamp(1 + 0.3 * (0.6 / std::max(f, 0.15) - 1), 1.05, 1.25);
+      if (soon) {
+        z.hold_k /= step, bound(z.hold_k);
+        snprintf(m, sizeof m, "Dry within %.0f hours of watering: it holds less than expected (sandier soil or shallower roots), so it'll get less at a time, more often", hours_since);
+      } else {
+        z.use_k *= step, bound(z.use_k);
+        snprintf(m, sizeof m, "Dry with only %.0f%% of its water used by the model: it uses water faster than expected, so it'll get more", f * 100);
+      }
+      out = m;
+    } else {
+      out = "Dry, as expected: it's due for water";
+    }
+    z.deficit_in = std::max(z.deficit_in, 0.6 * bucket_in(z));
+  } else if (looks == "fine") {
+    if (f > 0.7) {
+      if (!soon) z.hold_k *= 1.1, bound(z.hold_k);
+      else z.use_k /= 1.1, bound(z.use_k);
+      snprintf(m, sizeof m, "Still fine with %.0f%% of its water used by the model: it copes better than expected (%s)", f * 100,
+               soon ? "uses less" : "deeper roots or heavier soil");
+      out = m;
+    } else {
+      out = "Fine, as expected";
+    }
+  } else {   // soggy
+    if (hours_since >= 0 && hours_since < 30 && last_given_in > 0) {
+      z.hold_k /= 1.1, bound(z.hold_k);
+      snprintf(m, sizeof m, "Soggy %.0f hours after %.2f in: more than it can take at once, so it'll get less at a time (in cycles if it runs off)",
+               hours_since, last_given_in);
+    } else {
+      z.use_k /= 1.15, bound(z.use_k);
+      snprintf(m, sizeof m, "Soggy: it dries slower than expected, so it'll get less");
+    }
+    out = m;
+    z.deficit_in = 0;
+  }
+  z.deficit_in = clamp(z.deficit_in, 0, bucket_in(z));
+  return out;
 }
 
 namespace {
-struct Slot { bool ok = false; int start_min = -1; double loss = 1; std::vector<ZonePlan> runs; int64_t end = 0; };
+struct Slot {
+  bool ok = false;
+  int start_min = -1;
+  std::vector<int> starts;
+  double loss = 1;
+  std::vector<ZonePlan> runs;
+  int64_t end = 0;
+};
 
 bool in_no_window(int m, int no_from, int no_to) {
   if (no_from < 0) return false;
@@ -155,47 +251,97 @@ bool in_no_window(int m, int no_from, int no_to) {
   return no_from < no_to ? (m >= no_from && m < no_to) : (m >= no_from || m < no_to);
 }
 
+const SmartZone* find_zone(const SmartConfig& c, int zone) {
+  for (const SmartZone& z : c.zones) if (z.zone == zone) return &z;
+  return nullptr;
+}
+
 // The best start in the day's window for these needs: the least water lost (wind, and evaporation from the
-// hourly ET0), plus a cost for each hour the leaves stay wet before the sun dries them.
+// hourly ET0), plus a cost for each hour the leaves stay wet before the sun dries them. Zones that would run off
+// are split into cycles (every zone in each, as the controller repeats the whole program at each start), with a
+// soak between them.
 Slot best_slot(const SmartConfig& c, const std::vector<ZonePlan>& due, const Forecast& f, int64_t midnight, int64_t sunrise,
                int no_from, int no_to) {
+  int cycles = 1, soak = 0;
+  for (const ZonePlan& d : due) {
+    const SmartZone* z = find_zone(c, d.zone);
+    int n = int(std::ceil(d.need_in / cycle_max_in(*z) - 1e-9));
+    if (n > 1) soak = std::max(soak, soak_min(z->soil));
+    cycles = std::max(cycles, std::min(n, kMaxCycles));
+  }
   Slot best;
   double best_score = 1e9;
   bool has_et = f.et0_mm.size() == f.t.size();
   for (int s = c.win_from; s <= c.win_to; s += 10) {
+    // Each zone runs the same time in every cycle (one run time per zone on the controller), sized for its
+    // average loss over the cycles: a first pass guesses the times, the second uses the losses it found.
+    std::vector<double> avg_loss(due.size(), 0.1);
     Slot cand;
-    cand.start_min = s;
-    int64_t t = midnight + int64_t(s) * 60;
-    double lost = 0, given = 0;
     bool ok = true;
-    for (const ZonePlan& d : due) {
-      double w = wind_mph_at(f, t);
-      if (w < 0) { ok = false; break; }
-      const SmartZone* z = nullptr;
-      for (const SmartZone& zz : c.zones) if (zz.zone == d.zone) z = &zz;
-      double l = run_loss(f, t);
-      ZonePlan r = d;
-      r.wind_mph = w, r.loss = l;
-      r.seconds = int(std::ceil(d.need_in / (z->rate_in_hr * (1 - l)) * 3600 / 60.0)) * 60;   // whole minutes
-      for (int m = int((t - midnight) / 60); m < int((t - midnight + r.seconds) / 60); m += 5)
-        if (in_no_window(m, no_from, no_to)) ok = false;
-      t += r.seconds;
-      lost += d.need_in * l / (1 - l);
-      given += d.need_in;
-      cand.runs.push_back(r);
+    for (int pass = 0; pass < 2 && ok; pass++) {
+      cand = Slot();
+      cand.start_min = s;
+      std::vector<double> sum_loss(due.size(), 0);
+      std::vector<int> per(due.size());
+      for (size_t i = 0; i < due.size(); i++) {
+        const SmartZone* z = find_zone(c, due[i].zone);
+        per[i] = int(std::ceil(due[i].need_in / cycles / (z->rate_in_hr * (1 - avg_loss[i])) * 60 - 1e-9)) * 60;   // whole minutes
+      }
+      int64_t t = midnight + int64_t(s) * 60;
+      for (int k = 0; k < cycles && ok; k++) {
+        if (k) t += int64_t(soak) * 60;
+        int m0 = int((t - midnight) / 60);
+        if (m0 >= 1440) { ok = false; break; }   // a cycle would start after midnight
+        cand.starts.push_back(m0);
+        for (size_t i = 0; i < due.size(); i++) {
+          if (wind_mph_at(f, t) < 0 || wind_mph_at(f, t + per[i] - 1) < 0) { ok = false; break; }
+          sum_loss[i] += loss_over(f, t, per[i]);
+          for (int m = int((t - midnight) / 60); m < int((t - midnight + per[i]) / 60); m += 5)
+            if (in_no_window(m, no_from, no_to)) ok = false;
+          t += per[i];
+        }
+      }
+      if (!ok) break;
+      cand.end = t;
+      double lost = 0, given = 0;
+      for (size_t i = 0; i < due.size(); i++) {
+        double l = sum_loss[i] / cycles;
+        if (pass == 0) { avg_loss[i] = l; continue; }
+        ZonePlan r = due[i];
+        r.loss = l;
+        r.wind_mph = wind_mph_at(f, midnight + int64_t(s) * 60);
+        r.cycle_seconds = per[i];
+        r.seconds = per[i] * cycles;
+        lost += r.need_in * l / (1 - l);
+        given += r.need_in;
+        cand.runs.push_back(r);
+      }
+      cand.loss = given > 0 ? lost / (given + lost) : 0;
     }
     if (!ok) continue;
     cand.ok = true;
-    cand.end = t;
-    cand.loss = given > 0 ? lost / (given + lost) : 0;
-    double score = cand.loss + kWetCost * wet_hours(t, sunrise);
+    double score = cand.loss + kWetCost * wet_hours(cand.end, sunrise);
     if (!has_et && sunrise) {   // no hourly ET0 (MET Norway): a little against the hours after sunrise instead
-      int64_t mid = (midnight + int64_t(s) * 60 + t) / 2;
+      int64_t mid = (midnight + int64_t(s) * 60 + cand.end) / 2;
       score += 0.01 * std::max<int64_t>(0, mid - sunrise) / 3600.0;
     }
     if (score < best_score - 1e-9) best_score = score, best = cand;
   }
   return best;
+}
+
+int month_of(int64_t t) {
+  time_t tt = time_t(t);
+  struct tm g;
+  gmtime_r(&tt, &g);
+  return g.tm_mon + 1;
+}
+
+double max_temp(const Forecast& f, int64_t from, int64_t to) {
+  double m = -99;
+  for (size_t i = 0; i < f.t.size(); i++)
+    if (f.t[i] >= from && f.t[i] < to && f.temp_c[i] < 90) m = std::max(m, f.temp_c[i]);
+  return m;
 }
 }  // namespace
 
@@ -206,6 +352,13 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
   if (!w1.et_known) { p.summary = "No forecast for tomorrow, so the program stays as it is"; return p; }
   p.ok = true;
   p.sunrise = sunrise_utc(lat, lon, day1.midnight + 12 * 3600);
+  int month = month_of(day1.midnight + 12 * 3600);
+  // rain from this evening through tomorrow, and the heat over the next two days
+  double rain_next = 0;
+  for (size_t i = 0; i < f.t.size(); i++)
+    if (f.t[i] >= day1.midnight - 6 * 3600 && f.t[i] < day1.midnight + 86400) rain_next += f.rain_mm[i] / 25.4;
+  double eff_rain = effective_rain(rain_next);
+  double heat_c = max_temp(f, day1.midnight, day1.midnight + 2 * 86400);
   std::vector<ZonePlan> due;
   bool all_can_wait = true;
   for (const SmartZone& z : c.zones) {
@@ -213,14 +366,25 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
     ZonePlan zp;
     zp.zone = z.zone;
     double b = bucket_in(z);
-    double use1 = w1.et0_in * plant_kc(z.plant) * sun_factor(z.sun) * z.adjust;   // tomorrow's use
+    double use1 = w1.et0_in * zone_kc(z, month);   // tomorrow's use
     bool trigger = z.deficit_in >= kTrigger * b;
     bool cant_wait = z.deficit_in + use1 * std::max(1, days_to_next) > kHardLimit * b;
-    char why[96];
-    if (day1.allowed && (trigger || cant_wait)) {
-      zp.need_in = std::min(z.deficit_in + use1 * 0.25, kMaxPerRun);   // what's used, plus the morning so far
+    bool heat = heat_c >= 38 && z.deficit_in >= 0.3 * b;   // 100 °F or more coming: start it full
+    bool can_wait_a_day = z.deficit_in + use1 <= kHardLimit * b;
+    char why[128];
+    if (!day1.allowed) {
       snprintf(why, sizeof why, "%s used of %s", inches(z.deficit_in).c_str(), inches(b).c_str());
-      if (z.deficit_in + use1 > kHardLimit * b) all_can_wait = false;
+    } else if ((trigger || cant_wait) && can_wait_a_day && !heat && eff_rain >= 0.5 * std::min(z.deficit_in, kMaxPerRun)) {
+      snprintf(why, sizeof why, "waiting for rain: %s forecast, %s used of %s", inches(rain_next).c_str(), inches(z.deficit_in).c_str(),
+               inches(b).c_str());
+    } else if (trigger || cant_wait || heat) {
+      zp.need_in = std::min(z.deficit_in + use1 * 0.25, kMaxPerRun);   // what's used, plus the morning so far
+      if (heat && !trigger && !cant_wait)
+        snprintf(why, sizeof why, "topping up before the heat (%.0f °F): %s used of %s", heat_c * 9 / 5 + 32, inches(z.deficit_in).c_str(),
+                 inches(b).c_str());
+      else
+        snprintf(why, sizeof why, "%s used of %s", inches(z.deficit_in).c_str(), inches(b).c_str());
+      if (!can_wait_a_day || heat) all_can_wait = false;
       due.push_back(zp);
     } else {
       snprintf(why, sizeof why, "not yet: %s used of %s", inches(z.deficit_in).c_str(), inches(b).c_str());
@@ -229,7 +393,12 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
     p.zones.push_back(zp);
   }
   if (!day1.allowed) { p.summary = "Tomorrow isn't a watering day under your rules"; return p; }
-  if (due.empty()) { p.summary = "Nothing needs water tomorrow"; return p; }
+  if (due.empty()) {
+    bool rain = false;
+    for (const ZonePlan& z : p.zones) rain |= z.why.compare(0, 16, "waiting for rain") == 0;
+    p.summary = rain ? "Waiting for the rain that's forecast" : "Nothing needs water tomorrow";
+    return p;
+  }
 
   Slot s1 = best_slot(c, due, f, day1.midnight, p.sunrise, no_from, no_to);
   if (!s1.ok) { p.ok = false; p.summary = "No start time fits the window and the rules, so the program stays as it is"; return p; }
@@ -241,8 +410,8 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
     Slot s2 = best_slot(c, due, f, day2.midnight, sr2, no_from, no_to);
     if (s2.ok && s2.loss + 0.05 < s1.loss) {
       p.deferred = true;
-      char b[160];
-      snprintf(b, sizeof b, "Waiting a day: tomorrow's calmest start (%s) would lose about %.0f%% to wind and evaporation; the day after, about %.0f%%",
+      char b[200];
+      snprintf(b, sizeof b, "Waiting a day: tomorrow's best start (%s) would lose about %.0f%% to wind and evaporation; the day after, about %.0f%%",
                hhmm(s1.start_min).c_str(), s1.loss * 100, s2.loss * 100);
       p.summary = b;
       for (ZonePlan& z : p.zones) if (z.need_in > 0) z.why += ", waiting for calmer wind";
@@ -252,16 +421,18 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
 
   p.water = true;
   p.start_min = s1.start_min;
+  p.starts_min = s1.starts;
   p.start = day1.midnight + int64_t(s1.start_min) * 60;
   p.loss = s1.loss;
   for (ZonePlan& z : p.zones)
     for (const ZonePlan& r : s1.runs)
-      if (r.zone == z.zone) z.seconds = r.seconds, z.wind_mph = r.wind_mph, z.loss = r.loss, z.need_in = r.need_in;
+      if (r.zone == z.zone) z.seconds = r.seconds, z.cycle_seconds = r.cycle_seconds, z.wind_mph = r.wind_mph, z.loss = r.loss, z.need_in = r.need_in;
   double total = 0;
   for (const ZonePlan& r : s1.runs) total += r.need_in;
-  char b[160];
-  snprintf(b, sizeof b, "Watering %zu zone%s at %s (%s in all), the best start in the window: about %.0f%% lost to wind and evaporation",
-           s1.runs.size(), s1.runs.size() == 1 ? "" : "s", hhmm(s1.start_min).c_str(), inches(total).c_str(), s1.loss * 100);
+  char b[220], cyc[48] = "";
+  if (s1.starts.size() > 1) snprintf(cyc, sizeof cyc, " in %zu cycles to soak in", s1.starts.size());
+  snprintf(b, sizeof b, "Watering %zu zone%s at %s (%s in all)%s, the best start in the window: about %.0f%% lost to wind and evaporation",
+           s1.runs.size(), s1.runs.size() == 1 ? "" : "s", hhmm(s1.start_min).c_str(), inches(total).c_str(), cyc, s1.loss * 100);
   p.summary = b;
   return p;
 }

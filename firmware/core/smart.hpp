@@ -20,6 +20,10 @@ struct SmartZone {
   std::string sun = "full";      // full, part, shade
   double adjust = 1.0;           // the owner's "a bit more / a bit less" (0.5-1.5)
   double deficit_in = 0;         // state: water used since the root zone was last full
+  // Learned from the owner's looks ("dry", "fine", "soggy"; learn() below), 0.5-1.6, 1 = as the tables say:
+  double use_k = 1.0;            // how fast it uses water
+  double hold_k = 1.0;           // how much its roots hold
+  int looks = 0;                 // how many times the owner has said how it looks (fewer check-ins as it grows)
 };
 
 struct SmartConfig {
@@ -31,11 +35,20 @@ struct SmartConfig {
 
 // Numbers behind the names, and the model's own constants.
 bool known_plant(const std::string& plant);
-double plant_kc(const std::string& plant);
+// The plant's coefficient; for grasses, month by month (1-12; 0 = the year's average), from UC's turf
+// coefficients (Meyer & Gibeault): cool-season grass uses relatively more in spring, less in winter.
+double plant_kc(const std::string& plant, int month = 0);
+double zone_kc(const SmartZone& z, int month);   // plant x sun x the owner's adjust x what's been learned
 double root_in(const std::string& plant);
 double soil_awc(const std::string& soil);   // available water, inches per inch of soil
 double sun_factor(const std::string& sun);
-double bucket_in(const SmartZone& z);       // inches the root zone holds between full and wilting
+double bucket_in(const SmartZone& z);       // inches the root zone holds between full and wilting (x hold_k)
+// Cycle and soak: how much water a cycle can put down before it runs off (inches; large when the sprinklers are
+// slower than the soil soaks it up), and how long to let it soak in before the next cycle (minutes).
+double soil_intake(const std::string& soil);   // inches per hour
+double cycle_max_in(const SmartZone& z);
+int soak_min(const std::string& soil);
+constexpr int kMaxCycles = 6;               // the controller's start times per program
 constexpr double kTrigger = 0.5;            // water when half the bucket is used (management allowed depletion)
 constexpr double kHardLimit = 0.65;         // never let it get past this while waiting out the wind
 constexpr double kMaxPerRun = 1.0;          // inches in one watering, at most
@@ -50,6 +63,7 @@ double wind_loss(double wind10_mph);
 double evap_loss(double et0_mm_hr);
 // Everything a run starting at t loses (wind + evaporation), from the hourly forecast; capped at 60%.
 double run_loss(const Forecast& f, int64_t t);
+double loss_over(const Forecast& f, int64_t t, int seconds);   // averaged over a run, every 10 minutes
 // Hours a run ending at `end` leaves the leaves wet before the sun dries them (0 if it ends after sunrise and
 // before late afternoon). Long wet spells overnight invite fungus (brown patch in tall fescue).
 double wet_hours(int64_t end, int64_t sunrise);
@@ -65,12 +79,19 @@ struct Weather24 { double et0_in = 0, rain_in = 0; bool et_known = false; };
 Weather24 sum_weather(const Forecast& f, int64_t from, int64_t to, double lat);
 
 // Update one zone's deficit: crop water use minus rain that soaks in, minus water given (already net of wind).
-void update_deficit(SmartZone& z, double et0_in, double rain_in, double given_in);
+void update_deficit(SmartZone& z, double et0_in, double rain_in, double given_in, int month = 0);
+double effective_rain(double rain_in);   // what soaks in: none under 0.1 in, then 80%
+
+// The owner looked at the zone: "dry", "fine" or "soggy". z.deficit_in must be the model's estimate right now;
+// `hours_since` is the time since it was last watered (-1: unknown) and `last_given_in` how much that gave.
+// Nudges use_k / hold_k a capped step, corrects the balance, and says what it learned in plain words.
+std::string learn(SmartZone& z, const std::string& looks, double hours_since, double last_given_in);
 
 struct ZonePlan {
   int zone = 0;
   double need_in = 0;            // what it'll be given (lands on the lawn)
-  int seconds = 0;               // how long it runs, including what the wind will take
+  int seconds = 0;               // how long it runs in all, including what wind and evaporation will take
+  int cycle_seconds = 0;         // per cycle (the controller's run time for this zone)
   double wind_mph = 0, loss = 0;
   std::string why;               // "0.46 in used of 0.90", "not yet: 0.21 of 0.90"
 };
@@ -81,6 +102,7 @@ struct Plan {
   bool deferred = false;         // due, but waiting a day for calmer weather
   int64_t start = 0;             // unix seconds of the planned start (when water)
   int start_min = -1;            // the same, minutes after local midnight
+  std::vector<int> starts_min;   // every cycle's start (cycle and soak), the first being start_min
   double loss = 0;               // average share lost to wind at the chosen time
   int64_t sunrise = 0;
   std::vector<ZonePlan> zones;   // every managed zone, due or not

@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        UNUserNotificationCenter.current().setNotificationCategories([LookCheck.notificationCategory])
         BackgroundRefresh.register()
         application.registerForRemoteNotifications()   // silent iCloud pushes: alerts' ticks, and device pairing
         return true
@@ -41,6 +42,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         // the notification service extension put the (decrypted) controller id in userInfo
         guard let id = response.notification.request.content.userInfo["controllerID"] as? String else { return }
+        if let looks = LookCheck.looks(for: response.actionIdentifier),
+           let zone = Int(response.notification.request.content.userInfo["zone"] as? String ?? "") {
+            await LookCheck.answer(fleet: fleet, controllerID: id, zone: zone, looks: looks)
+            return
+        }
         await MainActor.run { fleet?.open(id) }
     }
 }

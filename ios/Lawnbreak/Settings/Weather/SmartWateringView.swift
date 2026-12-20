@@ -9,6 +9,7 @@ struct SmartWateringView: View {
     @State private var s: SmartState?
     @State private var working = false
     @State private var error: String?
+    @State private var thanks: String?
 
     private var zones: [Int] {
         (controller.status?.zones ?? []).filter { !$0.isHidden }.map(\.zone)
@@ -18,6 +19,21 @@ struct SmartWateringView: View {
     var body: some View {
         Form {
             if let s {
+                if let ask = s.ask {
+                    Section {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("How's the \(zoneName(ask.zone)) looking?").font(.lbStrong)
+                            Text(ask.reason == "due" ? "I think it's getting thirsty. A quick look helps me learn your yard."
+                                                     : "It had a good drink lately. A quick look helps me learn your yard.")
+                                .font(.lbCaption).foregroundStyle(.secondary)
+                            LookButtons { report(ask.zone, $0) }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+                if let thanks {
+                    Section { Label(thanks, systemImage: "leaf.fill").foregroundStyle(Theme.water) }
+                }
                 Section {
                     Toggle("Water by the weather", isOn: Binding(get: { s.enabled }, set: { save(["enabled": $0]) }))
                         .disabled(working || !s.zones.contains { $0.on })
@@ -130,6 +146,20 @@ struct SmartWateringView: View {
         }
     }
 
+    private func report(_ zone: Int, _ looks: String) {
+        guard let api = controller.api else { return }
+        working = true
+        Task {
+            do {
+                let r = try await api.reportSmart(zone: zone, looks: looks)
+                s = r.smart
+                thanks = "Thanks! " + r.learned
+                error = nil
+            } catch { self.error = error.localizedDescription }
+            working = false
+        }
+    }
+
     private func preview() {
         guard let api = controller.api else { return }
         working = true
@@ -148,6 +178,7 @@ struct SmartZoneView: View {
     @Binding var state: SmartState?
     @State private var rate = ""
     @State private var error: String?
+    @State private var learned: String?
     @FocusState private var rateFocused: Bool
 
     private var z: SmartState.Zone? { state?.zones.first { $0.zone == zone } }
@@ -199,6 +230,13 @@ struct SmartZoneView: View {
             }
             if let z, z.on {
                 Section {
+                    LookButtons { report($0) }
+                    if let learned { Text(learned).font(.lbCaption).foregroundStyle(.secondary) }
+                    else if let t = z.learnedText { Text(t).font(.lbCaption).foregroundStyle(.secondary) }
+                } header: { Text("How does it look today?") } footer: {
+                    FootText("Every look teaches it something about this spot: how much water the soil holds and how fast the plants drink it. It'll ask you now and then too, less often as it learns.")
+                }
+                Section {
                     Gauge(value: max(0, z.bucket_in - z.deficit_in), in: 0...max(z.bucket_in, 0.01)) {
                         Text("Water in the roots")
                     } currentValueLabel: {
@@ -215,6 +253,18 @@ struct SmartZoneView: View {
         .onAppear { if let r = z?.rate_in_hr, r > 0 { rate = String(format: "%.2f", r) } }
     }
 
+    private func report(_ looks: String) {
+        guard let api = controller.api else { return }
+        Task {
+            do {
+                let r = try await api.reportSmart(zone: zone, looks: looks)
+                state = r.smart
+                learned = "Thanks! " + r.learned
+                error = nil
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
     private func saveRate() {
         let v = Double(rate.replacingOccurrences(of: ",", with: ".")) ?? 0
         guard v > 0, abs(v - (z?.rate_in_hr ?? 0)) > 0.001 else { return }
@@ -228,5 +278,24 @@ struct SmartZoneView: View {
         Task {
             do { state = try await api.setSmart(["zones": [zf]]); error = nil } catch { self.error = error.localizedDescription }
         }
+    }
+}
+
+/// Dry / Fine / Soggy: how a zone looks to you today.
+struct LookButtons: View {
+    let answer: (String) -> Void
+    var body: some View {
+        HStack(spacing: 8) {
+            look("Dry", "sun.max.fill", "dry", Theme.sun)
+            look("Fine", "leaf.fill", "fine", Theme.water)
+            look("Soggy", "drop.triangle.fill", "soggy", .blue)
+        }
+    }
+    private func look(_ title: String, _ icon: String, _ id: String, _ tint: Color) -> some View {
+        Button { answer(id) } label: {
+            Label(title, systemImage: icon).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.bordered)
+        .tint(tint)
     }
 }
