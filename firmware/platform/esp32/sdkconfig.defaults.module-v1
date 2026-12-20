@@ -1,0 +1,14 @@
+# Module v1 (hardware/module-v1 in the private design repo until it's proven): ESP32-S3-WROOM-1-N8R8, the same chip,
+# flash and PSRAM as the XIAO, so everything in sdkconfig.defaults applies. Only the pins and the LED differ.
+# Build: idf.py -B build-module-v1 -D SDKCONFIG=build-module-v1/sdkconfig \
+#            -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.module-v1" build
+CONFIG_LB_BOARD="module-v1"
+# U2's collector (pulled up by R1; the line arrives inverted, which the link matches by itself)
+CONFIG_LB_PIN_RX=14
+# U3's LED cathode through R2 from 3.3 V: low lights it and pulls the controller's pin 4 low (as on the kit)
+CONFIG_LB_PIN_TX=10
+# S1 to ground (the internal pull-up holds it high)
+CONFIG_LB_PIN_BUTTON=16
+# D3 through R8 to ground: lit when high
+CONFIG_LB_PIN_LED=6
+CONFIG_LB_LED_ACTIVE_HIGH=y

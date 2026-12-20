@@ -8,10 +8,26 @@ menu "Lawnbreak"
     config LB_DEV_WIFI_PASSWORD
         string "Bench Wi-Fi password (development only)"
         default ""
+    config LB_BOARD
+        string "Board (empty: the XIAO kit and breadboard builds)"
+        default ""
+        help
+            Picks the release file modules check for updates: empty uses website/firmware/release.json (the XIAO
+            builds); "module-v1" uses website/firmware/module-v1/release.json. Each board only ever offers its own
+            images. Set by sdkconfig.defaults.<board>.
     config LB_PIN_RX
-        int "GPIO: controller TX (U2's collector, XIAO D0)"
+        int "GPIO: controller TX (U2's collector; XIAO D0, module v1 GPIO14)"
         default 1
     config LB_PIN_TX
-        int "GPIO: drives controller RX (U3's LED, XIAO D1)"
+        int "GPIO: drives controller RX (U3's LED, low = pin 4 low; XIAO D1, module v1 GPIO10)"
         default 2
+    config LB_PIN_BUTTON
+        int "GPIO: the reset-to-defaults button, to ground (XIAO BOOT GPIO0, module v1 GPIO16)"
+        default 0
+    config LB_PIN_LED
+        int "GPIO: the status LED (XIAO GPIO21, module v1 GPIO6)"
+        default 21
+    config LB_LED_ACTIVE_HIGH
+        bool "The status LED lights when its GPIO is high (module v1; the XIAO's lights when low)"
+        default n
 endmenu

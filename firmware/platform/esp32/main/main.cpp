@@ -174,6 +174,10 @@ extern "C" void app_main() {
   relay.start();
   api.set_local_name(std::string(host) + ".local");
   api.set_version(lbota::version());
+  // each board checks its own release file, so a module never offers another board's image (Kconfig LB_BOARD)
+  if (CONFIG_LB_BOARD[0])
+    api.set_release_source("raw.githubusercontent.com",
+                           std::string("/AndBobsYourUncle/lawnbreak/main/website/firmware/") + CONFIG_LB_BOARD + "/release.json");
   // Home Assistant's ESPHome integration (docs/home-assistant.md): found by itself over mDNS, added with the key
   {
     char machex[13];
