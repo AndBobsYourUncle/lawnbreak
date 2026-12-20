@@ -24,16 +24,6 @@ cd firmware/platform/esp32
 idf.py build
 ```
 
-Module v1 (the WROOM-1 board) is the same chip with different pins and LED polarity, built into its own folder:
-
-```
-idf.py -B build-module-v1 -D SDKCONFIG=build-module-v1/sdkconfig \
-       -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.defaults.module-v1" build
-```
-
-Its modules check `website/firmware/module-v1/release.json` for updates, never the XIAO builds' file (Kconfig
-`LB_BOARD`), so neither board is ever offered the other's image.
-
 For bench testing before Wi-Fi setup exists: `idf.py menuconfig` → Lawnbreak → bench Wi-Fi network and password.
 They land in `sdkconfig`, which isn't committed.
 
