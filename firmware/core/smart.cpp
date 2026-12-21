@@ -191,7 +191,7 @@ void update_deficit(SmartZone& z, double et0_in, double rain_in, double given_in
 std::string learn(SmartZone& z, const std::string& looks, double hours_since, double last_given_in) {
   double b = bucket_in(z), f = b > 0 ? z.deficit_in / b : 0;
   bool soon = hours_since >= 0 && hours_since < 48;
-  char m[200];
+  char m[260];
   std::string out;
   auto bound = [](double& k) { k = clamp(k, 0.5, 1.6); };
   if (looks == "dry") {
@@ -199,34 +199,34 @@ std::string learn(SmartZone& z, const std::string& looks, double hours_since, do
       double step = clamp(1 + 0.3 * (0.6 / std::max(f, 0.15) - 1), 1.05, 1.25);
       if (soon) {
         z.hold_k /= step, bound(z.hold_k);
-        snprintf(m, sizeof m, "Dry within %.0f hours of watering: it holds less than expected (sandier soil or shallower roots), so it'll get less at a time, more often", hours_since);
+        snprintf(m, sizeof m, "It dried out within %.0f hours of watering, so I think this spot holds less water than I assumed (sandier soil or shallower roots). I'll give it smaller drinks, more often", hours_since);
       } else {
         z.use_k *= step, bound(z.use_k);
-        snprintf(m, sizeof m, "Dry with only %.0f%% of its water used by the model: it uses water faster than expected, so it'll get more", f * 100);
+        snprintf(m, sizeof m, "I thought it had plenty left (only %.0f%% used), so it must be drinking faster than I assumed. I'll give it more", f * 100);
       }
       out = m;
     } else {
-      out = "Dry, as expected: it's due for water";
+      out = "That matches what I expected. It's due for water, and I'll take care of it";
     }
     z.deficit_in = std::max(z.deficit_in, 0.6 * bucket_in(z));
   } else if (looks == "fine") {
     if (f > 0.7) {
       if (!soon) z.hold_k *= 1.1, bound(z.hold_k);
       else z.use_k /= 1.1, bound(z.use_k);
-      snprintf(m, sizeof m, "Still fine with %.0f%% of its water used by the model: it copes better than expected (%s)", f * 100,
-               soon ? "uses less" : "deeper roots or heavier soil");
+      snprintf(m, sizeof m, "Good to hear! I thought it had used %.0f%% of its water, so it copes better than I assumed (%s). I'll ease off a little", f * 100,
+               soon ? "it drinks less" : "deeper roots or heavier soil");
       out = m;
     } else {
-      out = "Fine, as expected";
+      out = "Good, that's what I expected. No changes needed";
     }
   } else {   // soggy
     if (hours_since >= 0 && hours_since < 30 && last_given_in > 0) {
       z.hold_k /= 1.1, bound(z.hold_k);
-      snprintf(m, sizeof m, "Soggy %.0f hours after %.2f in: more than it can take at once, so it'll get less at a time (in cycles if it runs off)",
+      snprintf(m, sizeof m, "Soggy %.0f hours after a %.2f in drink: that was more than it can take at once. I'll give it less at a time (in short rounds if it runs off)",
                hours_since, last_given_in);
     } else {
       z.use_k /= 1.15, bound(z.use_k);
-      snprintf(m, sizeof m, "Soggy: it dries slower than expected, so it'll get less");
+      snprintf(m, sizeof m, "Soggy: it stays wet longer than I assumed, so I'll give it less");
     }
     out = m;
     z.deficit_in = 0;
@@ -349,7 +349,7 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
                int no_from, int no_to) {
   Plan p;
   Weather24 w1 = sum_weather(f, day1.midnight, day1.midnight + 86400, lat);
-  if (!w1.et_known) { p.summary = "No forecast for tomorrow, so the program stays as it is"; return p; }
+  if (!w1.et_known) { p.summary = "I couldn't get tomorrow's forecast, so I've left the program as it was"; return p; }
   p.ok = true;
   p.sunrise = sunrise_utc(lat, lon, day1.midnight + 12 * 3600);
   int month = month_of(day1.midnight + 12 * 3600);
@@ -371,37 +371,37 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
     bool cant_wait = z.deficit_in + use1 * std::max(1, days_to_next) > kHardLimit * b;
     bool heat = heat_c >= 38 && z.deficit_in >= 0.3 * b;   // 100 °F or more coming: start it full
     bool can_wait_a_day = z.deficit_in + use1 <= kHardLimit * b;
-    char why[128];
+    char why[160];
     if (!day1.allowed) {
-      snprintf(why, sizeof why, "%s used of %s", inches(z.deficit_in).c_str(), inches(b).c_str());
+      snprintf(why, sizeof why, "it has used %s of its %s", inches(z.deficit_in).c_str(), inches(b).c_str());
     } else if ((trigger || cant_wait) && can_wait_a_day && !heat && eff_rain >= 0.5 * std::min(z.deficit_in, kMaxPerRun)) {
-      snprintf(why, sizeof why, "waiting for rain: %s forecast, %s used of %s", inches(rain_next).c_str(), inches(z.deficit_in).c_str(),
+      snprintf(why, sizeof why, "holding off: %s of rain is forecast, and it has used %s of its %s", inches(rain_next).c_str(), inches(z.deficit_in).c_str(),
                inches(b).c_str());
     } else if (trigger || cant_wait || heat) {
       zp.need_in = std::min(z.deficit_in + use1 * 0.25, kMaxPerRun);   // what's used, plus the morning so far
       if (heat && !trigger && !cant_wait)
-        snprintf(why, sizeof why, "topping up before the heat (%.0f °F): %s used of %s", heat_c * 9 / 5 + 32, inches(z.deficit_in).c_str(),
+        snprintf(why, sizeof why, "topping up before the heat (%.0f °F is coming): it has used %s of its %s", heat_c * 9 / 5 + 32, inches(z.deficit_in).c_str(),
                  inches(b).c_str());
       else
-        snprintf(why, sizeof why, "%s used of %s", inches(z.deficit_in).c_str(), inches(b).c_str());
+        snprintf(why, sizeof why, "thirsty: it has used %s of its %s", inches(z.deficit_in).c_str(), inches(b).c_str());
       if (!can_wait_a_day || heat) all_can_wait = false;
       due.push_back(zp);
     } else {
-      snprintf(why, sizeof why, "not yet: %s used of %s", inches(z.deficit_in).c_str(), inches(b).c_str());
+      snprintf(why, sizeof why, "fine for now: it has used %s of its %s", inches(z.deficit_in).c_str(), inches(b).c_str());
     }
     zp.why = why;
     p.zones.push_back(zp);
   }
-  if (!day1.allowed) { p.summary = "Tomorrow isn't a watering day under your rules"; return p; }
+  if (!day1.allowed) { p.summary = "Tomorrow isn't one of your watering days, so nothing runs"; return p; }
   if (due.empty()) {
     bool rain = false;
-    for (const ZonePlan& z : p.zones) rain |= z.why.compare(0, 16, "waiting for rain") == 0;
-    p.summary = rain ? "Waiting for the rain that's forecast" : "Nothing needs water tomorrow";
+    for (const ZonePlan& z : p.zones) rain |= z.why.compare(0, 12, "holding off:") == 0;
+    p.summary = rain ? "Rain is on the way, so I'm letting it do the watering" : "Everything still has plenty of water. Nothing to do tomorrow";
     return p;
   }
 
   Slot s1 = best_slot(c, due, f, day1.midnight, p.sunrise, no_from, no_to);
-  if (!s1.ok) { p.ok = false; p.summary = "No start time fits the window and the rules, so the program stays as it is"; return p; }
+  if (!s1.ok) { p.ok = false; p.summary = "I couldn't fit the watering into your window and watering rules, so I've left the program as it was. A wider window would help"; return p; }
 
   // Waiting out the wind: only when every due zone can go another day, the day after is allowed, and it's
   // clearly calmer then.
@@ -410,11 +410,11 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
     Slot s2 = best_slot(c, due, f, day2.midnight, sr2, no_from, no_to);
     if (s2.ok && s2.loss + 0.05 < s1.loss) {
       p.deferred = true;
-      char b[200];
-      snprintf(b, sizeof b, "Waiting a day: tomorrow's best start (%s) would lose about %.0f%% to wind and evaporation; the day after, about %.0f%%",
+      char b[260];
+      snprintf(b, sizeof b, "I'm holding off a day: even tomorrow's best time (%s) would lose about %.0f%% to wind and evaporation, and the day after looks calmer (about %.0f%%). The lawn can wait",
                hhmm(s1.start_min).c_str(), s1.loss * 100, s2.loss * 100);
       p.summary = b;
-      for (ZonePlan& z : p.zones) if (z.need_in > 0) z.why += ", waiting for calmer wind";
+      for (ZonePlan& z : p.zones) if (z.need_in > 0) z.why += ", waiting a day for calmer wind";
       return p;
     }
   }
@@ -429,10 +429,10 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
       if (r.zone == z.zone) z.seconds = r.seconds, z.cycle_seconds = r.cycle_seconds, z.wind_mph = r.wind_mph, z.loss = r.loss, z.need_in = r.need_in;
   double total = 0;
   for (const ZonePlan& r : s1.runs) total += r.need_in;
-  char b[220], cyc[48] = "";
-  if (s1.starts.size() > 1) snprintf(cyc, sizeof cyc, " in %zu cycles to soak in", s1.starts.size());
-  snprintf(b, sizeof b, "Watering %zu zone%s at %s (%s in all)%s, the best start in the window: about %.0f%% lost to wind and evaporation",
-           s1.runs.size(), s1.runs.size() == 1 ? "" : "s", hhmm(s1.start_min).c_str(), inches(total).c_str(), cyc, s1.loss * 100);
+  char b[260], cyc[48] = "";
+  if (s1.starts.size() > 1) snprintf(cyc, sizeof cyc, ", in %zu short rounds so it soaks in", s1.starts.size());
+  snprintf(b, sizeof b, "Tomorrow at %s I'll water %zu zone%s, %s in all%s. That's the best time in your window: only about %.0f%% should blow away or evaporate",
+           hhmm(s1.start_min).c_str(), s1.runs.size(), s1.runs.size() == 1 ? "" : "s", inches(total).c_str(), cyc, s1.loss * 100);
   p.summary = b;
   return p;
 }

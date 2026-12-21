@@ -14,7 +14,8 @@ namespace rb {
 struct SmartZone {
   int zone = 0;                  // 1-based
   bool on = false;               // managed by smart watering
-  double rate_in_hr = 0;         // measured with the cup test
+  double rate_in_hr = 0;         // measured with the cup test, or typical for the heads below
+  std::string heads;             // spray, rotor, rotary, drip, bubbler; "measured" after a cup test ("" = not said)
   std::string plant = "cool_grass";   // a grass species (tall_fescue, bermuda, ...) or shrubs, trees, natives, vegetables
   std::string soil = "loam";     // sand, loam, clay
   std::string sun = "full";      // full, part, shade

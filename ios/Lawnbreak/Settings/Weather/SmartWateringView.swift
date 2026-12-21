@@ -10,6 +10,7 @@ struct SmartWateringView: View {
     @State private var working = false
     @State private var error: String?
     @State private var thanks: String?
+    @State private var setup: Int?
 
     private var zones: [Int] {
         (controller.status?.zones ?? []).filter { !$0.isHidden }.map(\.zone)
@@ -31,6 +32,19 @@ struct SmartWateringView: View {
                         .padding(.vertical, 4)
                     }
                 }
+                if !s.zones.contains(where: { $0.on }) {
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("Let's get your yard set up", systemImage: "leaf.circle.fill").font(.lbStrong).foregroundStyle(Theme.water)
+                            Text("I'll ask a few easy questions about each zone: what grows there, what the sprinklers look like, sun and soil. No lawn know-how needed, and \"not sure\" is always an answer. About a minute a zone.")
+                                .font(.lbCaption).foregroundStyle(.secondary)
+                            if let first = zones.first {
+                                Button("Start with \(zoneName(first))") { setup = first }.buttonStyle(.borderedProminent)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
                 if let thanks {
                     Section { Label(thanks, systemImage: "leaf.fill").foregroundStyle(Theme.water) }
                 }
@@ -45,14 +59,19 @@ struct SmartWateringView: View {
                 planSection(s)
                 Section {
                     ForEach(zones, id: \.self) { z in
-                        NavigationLink {
-                            SmartZoneView(controller: controller, zone: z, name: zoneName(z), state: $s)
-                        } label: {
-                            zoneRow(z, s.zones.first { $0.zone == z })
+                        if let cfg = s.zones.first(where: { $0.zone == z }), cfg.rate_in_hr > 0 {
+                            NavigationLink {
+                                SmartZoneView(controller: controller, zone: z, name: zoneName(z), state: $s)
+                            } label: { zoneRow(z, cfg) }
+                        } else {
+                            Button { setup = z } label: {
+                                HStack { zoneRow(z, nil); Spacer(); Text("Set up").foregroundStyle(Theme.water) }
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                 } header: { Text("Zones") } footer: {
-                    FootText("Each zone needs how fast it waters, in inches an hour. Measure it once with a few cups: it's what turns inches into minutes.")
+                    FootText("Turn off any zone you'd rather water yourself. Everything can be changed later.")
                 }
                 Section {
                     Picker("Program", selection: Binding(get: { s.program }, set: { save(["program": $0]) })) {
@@ -79,6 +98,9 @@ struct SmartWateringView: View {
         .navigationTitle("Water by the weather")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
+        .sheet(item: Binding(get: { setup.map { SetupZone(id: $0) } }, set: { setup = $0?.id })) { z in
+            SmartZoneSetup(controller: controller, zone: z.id, name: zoneName(z.id), state: $s)
+        }
     }
 
     @ViewBuilder private func planSection(_ s: SmartState) -> some View {
@@ -192,6 +214,14 @@ struct SmartZoneView: View {
                 FootText((z?.rate_in_hr ?? 0) > 0 ? "Off: this zone gets nothing from the smart program." : "Enter the sprinkler rate below first.")
             }
             Section {
+                Picker("Sprinklers", selection: Binding(get: { z?.heads ?? "" }, set: { h in
+                    let typical = ["spray": 1.5, "rotor": 0.5, "rotary": 0.4, "drip": 0.5, "bubbler": 1.0]
+                    if let r = typical[h] { rate = String(format: "%.2f", r); save(["heads": h, "rate_in_hr": r]) } else { save(["heads": h]) }
+                })) {
+                    Text("Spray heads").tag("spray"); Text("Rotors").tag("rotor"); Text("Rotary nozzles").tag("rotary")
+                    Text("Drip").tag("drip"); Text("Bubblers").tag("bubbler"); Text("Measured (cup test)").tag("measured")
+                    if (z?.heads ?? "").isEmpty { Text("Not set").tag("") }
+                }
                 HStack {
                     TextField("For example 1.5", text: $rate).keyboardType(.decimalPad).focused($rateFocused)
                     Text("in/hr").foregroundStyle(.secondary)
@@ -268,7 +298,7 @@ struct SmartZoneView: View {
     private func saveRate() {
         let v = Double(rate.replacingOccurrences(of: ",", with: ".")) ?? 0
         guard v > 0, abs(v - (z?.rate_in_hr ?? 0)) > 0.001 else { return }
-        save(["rate_in_hr": v])
+        save(["rate_in_hr": v, "heads": "measured"])
     }
 
     private func save(_ fields: [String: Any]) {
@@ -280,6 +310,8 @@ struct SmartZoneView: View {
         }
     }
 }
+
+private struct SetupZone: Identifiable { let id: Int }
 
 /// Dry / Fine / Soggy: how a zone looks to you today.
 struct LookButtons: View {

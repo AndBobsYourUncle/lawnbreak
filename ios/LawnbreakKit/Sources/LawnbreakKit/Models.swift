@@ -303,6 +303,7 @@ public struct SmartState: Codable, Equatable {
         public var zone: Int
         public var on: Bool
         public var rate_in_hr: Double
+        public var heads: String?
         public var plant: String
         public var soil: String
         public var sun: String
