@@ -153,10 +153,11 @@ extern "C" void app_main() {
   std::thread(flash_worker).detach();
   thread_cfg("controller", 1, 20, 12288);   // core 1, above the network tasks: the Manchester timing
   std::thread([] { ctl.run(); }).detach();
-  // everything else on core 0, with Wi-Fi: stacks in PSRAM (each used under 3 KB of 10 KB in internal RAM, measured
-  // 2026-12-04), and passed on to the threads these start (the relay's remote requests run the same handlers as
-  // web requests). None of them writes flash itself: that goes through on_flash_task.
-  thread_cfg("lb", 0, 5, 16384, true, true);
+  // everything else on core 0, with Wi-Fi: stacks in PSRAM, and passed on to the threads these start (the relay's
+  // remote requests run the same handlers as web requests). None of them writes flash itself: that goes through
+  // on_flash_task. 32 KB: a smart watering check from a web request (the request, the plan, then the forecast's
+  // download and TLS handshake on top) overflowed 16 KB and restarted the module (2026-12-20).
+  thread_cfg("lb", 0, 5, 32768, true, true);
 
   static rb::Api api(ctl, [] { return read_file(kState); }, [](const std::string& s) { on_flash_task([&] { write_file(kState, s); }); }, kWebPage, id);
   api.set_activity_store([] { return read_file(kActivity); }, [](const std::string& line) { on_flash_task([&] { append_file(kActivity, line); }); });
