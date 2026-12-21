@@ -1558,6 +1558,7 @@ static void test_smart() {
                "{\"program\":\"D\",\"zones\":[{\"zone\":1,\"on\":true,\"rate_in_hr\":0.4,\"plant\":\"tall_fescue\",\"deficit_in\":0.7},"
                "{\"zone\":2,\"on\":true,\"rate_in_hr\":0.5,\"plant\":\"tall_fescue\",\"sun\":\"shade\"}],\"enabled\":true}");
   CHECK(r.status == 200 && r.body.find("\"enabled\":true,\"program\":\"D\"") != std::string::npos, "smart: turned on for program D");
+  CHECK(r.body.find("\"also_in\":[]") != std::string::npos, "smart: no zone watered twice");
   CHECK(store.find("szone\t1\t1\t0.400\ttall_fescue\tloam\tfull\t1.00\t0.700\t1.000\t1.000\t0\t\n") != std::string::npos, "smart: zones saved");
   r = a.handle("POST", "/api/smart/preview", "");
   CHECK(r.status == 200 && r.body.find("\"water\":true") != std::string::npos && r.body.find("\"start_min\":360") != std::string::npos,
@@ -1606,6 +1607,12 @@ static void test_smart() {
   CHECK(r.body.find("\"ask\":null") != std::string::npos && r.body.find("\"use_k\":0.87") != std::string::npos &&
         r.body.find("\"looks\":1") != std::string::npos, "smart: the question answered, the zone a little slower to dry");
   CHECK(store.find("\t0.870\t1.000\t1\t\n") != std::string::npos, "smart: what it learned is saved");
+  CHECK(c2.handle("PUT", "/api/programs/A", "{\"run_times\":[{\"zone\":1,\"minutes\":10}]}").status == 200, "smart: zone 1 put in A too");
+  r = c2.handle("GET", "/api/smart", "");
+  CHECK(r.body.find("\"also_in\":[{\"zone\":1,\"program\":\"A\",\"seconds\":600}]") != std::string::npos,
+        "smart: warns that zone 1 is also in program A (it would get watered twice)");
+  c2.handle("PUT", "/api/programs/A", "{\"run_times\":[{\"zone\":1,\"seconds\":0}]}");
+  CHECK(c2.handle("GET", "/api/smart", "").body.find("\"also_in\":[]") != std::string::npos, "smart: and the warning goes once it's out");
   CHECK(r.body.find("Everything still has plenty of water") != std::string::npos && sim.obj[0x10].v[size_t(21 + (tom.tm_wday + 1) % 7)] == 0,
         "smart: nothing due, so D is off tomorrow");
   ctl.stop();

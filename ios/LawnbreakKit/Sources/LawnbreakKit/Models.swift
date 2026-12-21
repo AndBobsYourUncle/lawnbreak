@@ -361,6 +361,9 @@ public struct SmartState: Codable, Equatable {
     /// A check-in waiting for an answer: "how does this zone look?"
     public struct Ask: Codable, Equatable { public let zone: Int; public let at: Int; public let reason: String }
     public var ask: Ask?
+    /// Zones it waters that another program waters too: they'd get water twice.
+    public struct AlsoIn: Codable, Equatable, Hashable { public let zone: Int; public let program: String; public let seconds: Int }
+    public var also_in: [AlsoIn]?
 
     /// The plants the module knows, in the order the app offers them.
     public static let plants: [(id: String, name: String)] = [

@@ -353,6 +353,7 @@ void Api::smart_tick() {
 }
 
 std::string Api::smart_json(const Plan* preview, int64_t preview_at) {
+  Status st = c_.status();   // for zones that another program waters too (they'd get it twice)
   int month;
   {
     time_t tt = time_t(clock_ ? clock_() : int64_t(time(nullptr)));
@@ -374,6 +375,20 @@ std::string Api::smart_json(const Plan* preview, int64_t preview_at) {
       << ",\"kc\":" << num(zone_kc(z, month)) << ",\"use_k\":" << num(z.use_k) << ",\"hold_k\":" << num(z.hold_k)
       << ",\"looks\":" << z.looks << "}";
     first = false;
+  }
+  o << "],\"also_in\":[";
+  first = true;
+  for (const Program& pr : st.programs) {
+    if (pr.index == smart_.program) continue;
+    bool starts = false;
+    for (int t : pr.starts) starts |= t < kNoStart;
+    if (!starts) continue;
+    for (const SmartZone& z : smart_.zones)
+      if (z.on && z.zone >= 1 && z.zone <= kZoneSlots && pr.run_s[z.zone - 1] > 0) {
+        o << (first ? "" : ",") << "{\"zone\":" << z.zone << ",\"program\":" << json::str(letter(pr.index))
+          << ",\"seconds\":" << pr.run_s[z.zone - 1] << "}";
+        first = false;
+      }
   }
   o << "],\"error\":" << json::str(smart_error_) << ",\"ask\":";
   if (smart_ask_.zone) o << "{\"zone\":" << smart_ask_.zone << ",\"at\":" << smart_ask_.at << ",\"reason\":" << json::str(smart_ask_.reason) << "}";

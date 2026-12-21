@@ -194,6 +194,12 @@ public struct ModuleAPI {
         return progs
     }
 
+    /// Takes one zone out of a program (its run time to 0), leaving the rest as it is.
+    public func removeZone(_ zone: Int, fromProgram letter: String) async throws {
+        let reply = try await call("PUT", "api/programs/\(letter)", json: ["run_times": [["zone": zone, "seconds": 0]]], as: ProgramWriteReply.self)
+        guard reply.ok else { throw ModuleError.refused(reply.error ?? "Refused") }
+    }
+
     /// Pauses a program: the module keeps its start times and clears them on the controller.
     /// `starts` is for a program whose times were already removed by hand.
     public func pause(_ letter: String, note: String, starts: [String]? = nil) async throws -> ProgramsReply {

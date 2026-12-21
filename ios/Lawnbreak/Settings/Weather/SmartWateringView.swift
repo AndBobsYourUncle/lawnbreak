@@ -45,6 +45,18 @@ struct SmartWateringView: View {
                         .padding(.vertical, 4)
                     }
                 }
+                ForEach(s.also_in ?? [], id: \.self) { a in
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("\(zoneName(a.zone)) would get watered twice", systemImage: "exclamationmark.triangle.fill")
+                                .font(.lbStrong).foregroundStyle(Theme.sun)
+                            Text("It's also in program \(a.program) (\((a.seconds + 59) / 60) min). Now that I'm looking after it, take it out of \(a.program) and I'll give it just what it needs.")
+                                .font(.lbCaption).foregroundStyle(.secondary)
+                            Button("Take it out of program \(a.program)") { removeDouble(a) }.buttonStyle(.bordered).disabled(working)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
                 if let thanks {
                     Section { Label(thanks, systemImage: "leaf.fill").foregroundStyle(Theme.water) }
                 }
@@ -164,6 +176,20 @@ struct SmartWateringView: View {
         working = true
         Task {
             do { s = try await api.setSmart(fields); error = nil } catch { self.error = error.localizedDescription }
+            working = false
+        }
+    }
+
+    private func removeDouble(_ a: SmartState.AlsoIn) {
+        guard let api = controller.api else { return }
+        working = true
+        Task {
+            do {
+                try await api.removeZone(a.zone, fromProgram: a.program)
+                s = try await api.smart()
+                thanks = "Done: \(zoneName(a.zone)) is out of program \(a.program). I've got it from here."
+                error = nil
+            } catch { self.error = error.localizedDescription }
             working = false
         }
     }
