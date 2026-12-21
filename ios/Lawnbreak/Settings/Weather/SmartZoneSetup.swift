@@ -84,7 +84,7 @@ struct SmartZoneSetup: View {
                 if nameTaken { Text("Already taken. Try Front lawn or Back lawn.").font(.lbCaption).foregroundStyle(Theme.sun) }
             }
             Button("Next") { step = kind == "lawn" ? .grass : .sun }
-                .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout)
+                .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout).font(.lbStrong)
                 .disabled(members.isEmpty || cleanName.isEmpty || nameTaken)
         case .grass:
             question("What kind of grass?", "Not sure is fine.")
@@ -141,7 +141,7 @@ struct SmartZoneSetup: View {
                 if let v = Double(measured.replacingOccurrences(of: ",", with: ".")), v >= 0.05, v <= 5 { pick(i, "measured", v) }
                 else { error = "That should be between 0.05 and 5." }
             }
-            .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout)
+            .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout).font(.lbStrong)
         case .done:
             VStack(alignment: .leading, spacing: 12) {
                 Image(systemName: "checkmark.seal.fill").font(.system(size: 44)).foregroundStyle(Theme.water)
@@ -150,7 +150,7 @@ struct SmartZoneSetup: View {
                      ? "Its watering is worked out each day from the weather. Saying how it looks now and then fine-tunes it."
                      : "It starts from what those sprinklers usually put down; a cup test makes it more accurate. Saying how it looks now and then fine-tunes it.")
                     .foregroundStyle(.secondary)
-                Button("Done") { dismiss() }.buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout)
+                Button("Done") { dismiss() }.buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout).font(.lbStrong)
             }
         }
     }

@@ -244,7 +244,7 @@ struct DemoButton: View {
             } label: {
                 if working { ProgressView().tint(Theme.onSprout) } else { Text("Try the demo") }
             }
-            .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout)
+            .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout).font(.lbStrong)
             .disabled(working)
             Text(error ?? "No module yet? A pretend garden with six zones and two programs, run inside the app. Remove it in Settings any time.")
                 .font(.footnote).foregroundStyle(error == nil ? .secondary : Theme.alert).multilineTextAlignment(.center)
