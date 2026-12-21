@@ -112,14 +112,16 @@ public struct ModuleAPI {
     }
 
     /// Sends and decodes; a refusal ({"ok":false,"error":...} or a 4xx) becomes ModuleError.refused.
-    private func call<T: Decodable>(_ method: String, _ path: String, json: Any? = nil, as type: T.Type) async throws -> T {
+    private func call<T: Decodable>(_ method: String, _ path: String, json: Any? = nil, timeout: TimeInterval? = nil, as type: T.Type) async throws -> T {
         let data: Data, code: Int
         if let tunnel {
             let body = try json.map { try JSONSerialization.data(withJSONObject: $0) }
             (code, data) = try await tunnel.request(method: method, path: "/" + path, body: body,
                                                     headers: DeviceKey.headers(method: method, path: "/" + path, body: body))
         } else {
-            let (d, resp) = try await Self.session.data(for: try request(method, path, json: json))
+            var req = try request(method, path, json: json)
+            if let timeout { req.timeoutInterval = timeout }
+            let (d, resp) = try await Self.session.data(for: req)
             data = d
             code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         }
@@ -334,10 +336,10 @@ public struct ModuleAPI {
     public func setSmart(_ fields: [String: Any]) async throws -> SmartState { try await call("PUT", "api/smart", json: fields, as: SmartState.self) }
     /// How a zone looks today: "dry", "fine" or "soggy". The zone learns from it.
     public func reportSmart(zone: Int, looks: String) async throws -> SmartReport {
-        try await call("POST", "api/smart/report", json: ["zone": zone, "looks": looks], as: SmartReport.self)
+        try await call("POST", "api/smart/report", json: ["zone": zone, "looks": looks], timeout: 30, as: SmartReport.self)
     }
     /// Tomorrow's plan from now, changing nothing.
-    public func previewSmart() async throws -> SmartState { try await call("POST", "api/smart/preview", as: SmartState.self) }
+    public func previewSmart() async throws -> SmartState { try await call("POST", "api/smart/preview", timeout: 30, as: SmartState.self) }
     /// What it would decide right now (changes nothing).
     public func checkWeather() async throws -> WeatherState { try await call("POST", "api/weather/check", as: WeatherState.self) }
 
