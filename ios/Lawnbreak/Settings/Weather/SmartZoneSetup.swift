@@ -34,7 +34,7 @@ struct SmartZoneSetup: View {
                         choice("Vegetable garden", "Veggies and herbs", "carrot.fill") { plant = "vegetables"; step = .heads }
                         choice("Desert or native plants", "Cactus, succulents, natives that need little water", "sun.dust.fill") { plant = "natives"; step = .heads }
                     case .grass:
-                        question("What kind of grass?", "If you're not sure, that's fine: I'll ask something easier.")
+                        question("What kind of grass?", "Not sure is fine.")
                         choice("Tall fescue", "Coarse, dark green blades. Stays green through summer heat. Very common in the West.", "leaf") { plant = "tall_fescue"; step = .heads }
                         choice("Kentucky bluegrass", "Soft, fine, blue-green blades that spread. Thirsty in summer.", "leaf") { plant = "kentucky_bluegrass"; step = .heads }
                         choice("Perennial ryegrass", "Fine, shiny blades. Often part of a seed mix.", "leaf") { plant = "perennial_ryegrass"; step = .heads }
@@ -42,12 +42,12 @@ struct SmartZoneSetup: View {
                         choice("St. Augustine", "Wide, flat blades in a thick carpet.", "leaf") { plant = "st_augustine"; step = .heads }
                         choice("Zoysia", "Dense and a bit stiff. Turns tan in winter.", "leaf") { plant = "zoysia"; step = .heads }
                         choice("Buffalograss", "Low, soft, gray-green. Needs little water.", "leaf") { plant = "buffalograss"; step = .heads }
-                        choice("Not sure", "I'll ask one easy question instead.", "questionmark.circle") { step = .winter }
+                        choice("Not sure", "One easier question instead.", "questionmark.circle") { step = .winter }
                     case .winter:
                         question("Does it stay green all winter?", "That's the big difference between the two families of grass.")
                         choice("Yes, it stays green", "A cool-season grass, like fescue or bluegrass.", "snowflake") { plant = "cool_grass"; step = .heads }
                         choice("No, it goes brown or tan", "A warm-season grass, like Bermuda or zoysia.", "sun.max") { plant = "warm_grass"; step = .heads }
-                        choice("Not sure", "I'll start with cool-season grass. You can change it later.", "questionmark.circle") { plant = "cool_grass"; step = .heads }
+                        choice("Not sure", "Starts as cool-season grass. You can change it later.", "questionmark.circle") { plant = "cool_grass"; step = .heads }
                     case .heads:
                         question("What do the sprinklers look like when they run?", "Run the zone for a minute and watch one.")
                         choice("Spray heads", "Pop up and spray a steady fan of water.", "fan.fill") { pick("spray", 1.5) }
@@ -77,14 +77,14 @@ struct SmartZoneSetup: View {
                         choice("Gritty, falls apart", "Sandy soil: water drains through fast.", "circle.grid.3x3") { soil = "sand"; save() }
                         choice("Holds its shape, crumbles when poked", "Loam: the in-between most yards have.", "square.grid.3x3.fill") { soil = "loam"; save() }
                         choice("Sticky, makes a ribbon", "Clay: holds lots of water, soaks it up slowly.", "rectangle.fill") { soil = "clay"; save() }
-                        choice("Not sure", "I'll start with loam, and learn the rest from how it looks.", "questionmark.circle") { soil = "loam"; save() }
+                        choice("Not sure", "Starts as loam, and adjusts from how it looks.", "questionmark.circle") { soil = "loam"; save() }
                     case .done:
                         VStack(alignment: .leading, spacing: 12) {
                             Image(systemName: "checkmark.seal.fill").font(.system(size: 44)).foregroundStyle(Theme.water)
-                            Text("All set! I'll look after \(name).").font(.title2.bold())
+                            Text("\(name) is set up").font(.title2.bold())
                             Text(heads == "measured"
-                                 ? "I'll work out what it needs each day from the weather, and you can tell me now and then how it looks."
-                                 : "I'm starting from what \(headsName) usually put down. If you ever do the cup test, it gets even more accurate. Tell me now and then how it looks, and I'll fine-tune it.")
+                                 ? "Its watering is worked out each day from the weather. Saying how it looks now and then fine-tunes it."
+                                 : "It starts from what \(headsName) usually put down; a cup test makes it more accurate. Saying how it looks now and then fine-tunes it.")
                                 .foregroundStyle(.secondary)
                             Button("Done") { dismiss() }.buttonStyle(.borderedProminent)
                         }

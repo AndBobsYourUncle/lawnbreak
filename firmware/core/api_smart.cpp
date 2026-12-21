@@ -311,8 +311,8 @@ void Api::smart_ask_tick(int64_t now) {
     smart_asked_[best] = now;
   }
   alert("look", "How's the " + name + " looking?",
-        reason == "due" ? "I think it's getting thirsty. Is it looking dry, fine, or soggy? A quick look helps me learn your yard."
-                        : "It had a good drink lately. Is it looking dry, fine, or soggy? A quick look helps me learn your yard.",
+        reason == "due" ? "It should be due for water soon. Dry, fine or soggy? Your answer tunes its watering."
+                        : "It was watered recently. Dry, fine or soggy? Your answer tunes its watering.",
         0, {{"zone", std::to_string(best)}});
 }
 

@@ -1414,7 +1414,7 @@ static void test_smart() {
   CHECK(p.starts_min.size() == 1, "rotors in loam: no need for cycles");
   CHECK(p.zones.size() == 2 && p.zones[0].seconds > 0 && p.zones[1].seconds == 0, "only the due zone runs");
   CHECK(p.zones[0].seconds >= 115 * 60 && p.zones[0].seconds <= 135 * 60, "0.77 in at 0.4 in/hr, plus a little for wind and evaporation: about two hours");
-  CHECK(p.zones[1].why.find("fine for now") == 0, "says why a zone waits");
+  CHECK(p.zones[1].why.find("not yet") == 0, "says why a zone waits");
 
   // Windy all of tomorrow, calm the day after: a hot day can't wait (tall fescue in July)...
   auto windy1 = [&](int64_t h) { return (h >= d1 && h < d1 + 86400) ? 35.0 : 5.0; };
@@ -1425,7 +1425,7 @@ static void test_smart() {
   // ...but a spring day can
   parse_open_meteo(smart_meteo(d1 - 86400, 96, 2.5, windy1), f);
   p = make_plan(c, f, 35.37, -119.02, {d1, true}, {d1 + 86400, true}, 1, -1, -1);
-  CHECK(p.ok && !p.water && p.deferred && p.summary.find("I'm holding off a day") == 0, "spring: waits a day for calmer wind");
+  CHECK(p.ok && !p.water && p.deferred && p.summary.find("Waiting a day for calmer weather") == 0, "spring: waits a day for calmer wind");
   p = make_plan(c, f, 35.37, -119.02, {d1, true}, {d1 + 86400, false}, 1, -1, -1);
   CHECK(p.water && !p.deferred, "doesn't wait into a day the rules don't allow");
   p = make_plan(c, f, 35.37, -119.02, {d1, false}, {d1 + 86400, true}, 1, -1, -1);
@@ -1450,7 +1450,7 @@ static void test_smart() {
     for (size_t i = 1; i < pc.starts_min.size(); i++)
       spaced &= pc.starts_min[i] - pc.starts_min[i - 1] >= pc.zones[0].cycle_seconds / 60 + 30;
     CHECK(spaced && pc.zones[0].seconds == 4 * pc.zones[0].cycle_seconds, "each cycle the same length, then half an hour to soak in");
-    CHECK(pc.summary.find("in 4 short rounds so it soaks in") != std::string::npos, "says so");
+    CHECK(pc.summary.find("in 4 rounds to soak in") != std::string::npos, "says so");
     CHECK(cycle_max_in(z) == 9, "rotors on loam aren't split");
   }
   // Rain on the way: a zone that can wait, waits for it; heat on the way: top up first
@@ -1461,29 +1461,29 @@ static void test_smart() {
     cr.zones = {z};
     cr.zones[0].deficit_in = 0.62;
     Plan pr = make_plan(cr, f, 35.37, -119.02, {d1, true}, {d1 + 86400, true}, 1, -1, -1);
-    CHECK(pr.ok && !pr.water && pr.summary == "Rain is on the way, so I'm letting it do the watering" && pr.zones[0].why.find("holding off: 0.59 in of rain") == 0,
+    CHECK(pr.ok && !pr.water && pr.summary == "Rain is forecast, so no watering tomorrow" && pr.zones[0].why.find("waiting for 0.59 in of rain") == 0,
           "rain coming and the lawn can wait: wait for it");
     auto hot = [&](int64_t h) { return h == d1 + 86400 + 22 * 3600 ? 42.0 : 30.0; };   // 108 °F the day after
     parse_open_meteo(smart_meteo(d1 - 86400, 96, 7.6, [](int64_t) { return 5.0; }, nullptr, hot), f);
     cr.zones[0].deficit_in = 0.4;   // a third used: normally not yet
     Plan ph = make_plan(cr, f, 35.37, -119.02, {d1, true}, {d1 + 86400, true}, 1, -1, -1);
-    CHECK(ph.water && ph.zones[0].why.find("topping up before the heat (108 °F is coming)") == 0, "heat coming: start it full");
+    CHECK(ph.water && ph.zones[0].why.find("topping up before 108 °F") == 0, "heat coming: start it full");
   }
   // Learning from looks
   {
     SmartZone l = z;
     l.deficit_in = 0.24;   // the model says 20% used
     std::string m = learn(l, "dry", 30, 0.7);
-    CHECK(l.hold_k < 1 && l.use_k == 1 && m.find("holds less water than I assumed") != std::string::npos, "dry soon after watering: it holds less");
+    CHECK(l.hold_k < 1 && l.use_k == 1 && m.find("holds less than expected") != std::string::npos, "dry soon after watering: it holds less");
     CHECK(l.deficit_in >= 0.6 * bucket_in(l) - 1e-9, "and it's now due for water");
     SmartZone u = z;
     u.deficit_in = 0.3;
     m = learn(u, "dry", 96, 0.7);
-    CHECK(u.use_k > 1 && u.hold_k == 1 && m.find("drinking faster than I assumed") != std::string::npos, "dry long after watering: it uses more");
+    CHECK(u.use_k > 1 && u.hold_k == 1 && m.find("uses water faster than expected") != std::string::npos, "dry long after watering: it uses more");
     SmartZone d = z;
     d.deficit_in = 0.75;
     m = learn(d, "dry", 96, 0.7);
-    CHECK(d.use_k == 1 && d.hold_k == 1 && m.find("matches what I expected") != std::string::npos, "dry when the model says so: nothing to learn");
+    CHECK(d.use_k == 1 && d.hold_k == 1 && m.find("as expected") != std::string::npos, "dry when the model says so: nothing to learn");
     SmartZone s2 = z;
     s2.deficit_in = 0.1;
     m = learn(s2, "soggy", 12, 1.0);
@@ -1570,7 +1570,7 @@ static void test_smart() {
         "smart: zone 1 about two hours, zone 2 (not due) none");
   CHECK(sim.obj[0x18].v[3] == 100, "smart: seasonal adjust at 100% so the minutes mean what they say");
   r = a.handle("GET", "/api/smart", "");
-  CHECK(r.body.find("\"summary\":\"Tomorrow at 6:00 I'll water 1 zone") != std::string::npos, "smart: the plan explained");
+  CHECK(r.body.find("\"summary\":\"Watering 1 zone at 6:00") != std::string::npos, "smart: the plan explained");
   CHECK(a.handle("GET", "/api/activity", "").body.find("Smart watering") != std::string::npos, "smart: logged");
   // the next night: the run happened (history), a day of ET passed
   Api b(ctl, [&] { return store; }, [&](const std::string& x) { store = x; }, "<html>", "lb-test01");
@@ -1603,7 +1603,7 @@ static void test_smart() {
   CHECK(c2.handle("POST", "/api/smart/report", "{\"zone\":1,\"looks\":\"purple\"}").status == 400, "smart: dry, fine or soggy only");
   CHECK(c2.handle("POST", "/api/smart/report", "{\"zone\":5,\"looks\":\"dry\"}").status == 400, "smart: only zones it waters");
   r = c2.handle("POST", "/api/smart/report", "{\"zone\":1,\"looks\":\"soggy\"}");
-  CHECK(r.status == 200 && r.body.find("\"learned\":\"Soggy: it stays wet longer than I assumed") != std::string::npos, "smart: a look teaches it");
+  CHECK(r.status == 200 && r.body.find("\"learned\":\"Soggy, so it stays wet longer than expected") != std::string::npos, "smart: a look teaches it");
   CHECK(r.body.find("\"ask\":null") != std::string::npos && r.body.find("\"use_k\":0.87") != std::string::npos &&
         r.body.find("\"looks\":1") != std::string::npos, "smart: the question answered, the zone a little slower to dry");
   CHECK(store.find("\t0.870\t1.000\t1\t\n") != std::string::npos, "smart: what it learned is saved");
@@ -1613,7 +1613,7 @@ static void test_smart() {
         "smart: warns that zone 1 is also in program A (it would get watered twice)");
   c2.handle("PUT", "/api/programs/A", "{\"run_times\":[{\"zone\":1,\"seconds\":0}]}");
   CHECK(c2.handle("GET", "/api/smart", "").body.find("\"also_in\":[]") != std::string::npos, "smart: and the warning goes once it's out");
-  CHECK(r.body.find("Everything still has plenty of water") != std::string::npos && sim.obj[0x10].v[size_t(21 + (tom.tm_wday + 1) % 7)] == 0,
+  CHECK(r.body.find("Nothing needs water tomorrow") != std::string::npos && sim.obj[0x10].v[size_t(21 + (tom.tm_wday + 1) % 7)] == 0,
         "smart: nothing due, so D is off tomorrow");
   ctl.stop();
   th.join();

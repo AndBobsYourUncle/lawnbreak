@@ -24,8 +24,8 @@ struct SmartWateringView: View {
                     Section {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("How's the \(zoneName(ask.zone)) looking?").font(.lbStrong)
-                            Text(ask.reason == "due" ? "I think it's getting thirsty. A quick look helps me learn your yard."
-                                                     : "It had a good drink lately. A quick look helps me learn your yard.")
+                            Text(ask.reason == "due" ? "It should be due for water soon. Your answer tunes its watering."
+                                                     : "It was watered recently. Your answer tunes its watering.")
                                 .font(.lbCaption).foregroundStyle(.secondary)
                             LookButtons { report(ask.zone, $0) }
                         }
@@ -35,8 +35,8 @@ struct SmartWateringView: View {
                 if !s.zones.contains(where: { $0.on }) {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
-                            Label("Let's get your yard set up", systemImage: "leaf.circle.fill").font(.lbStrong).foregroundStyle(Theme.water)
-                            Text("I'll ask a few easy questions about each zone: what grows there, what the sprinklers look like, sun and soil. No lawn know-how needed, and \"not sure\" is always an answer. About a minute a zone.")
+                            Label("Set up your zones", systemImage: "leaf.circle.fill").font(.lbStrong).foregroundStyle(Theme.water)
+                            Text("A few quick questions per zone: what grows there, the sprinklers, sun and soil. \"Not sure\" is always an answer.")
                                 .font(.lbCaption).foregroundStyle(.secondary)
                             if let first = zones.first {
                                 Button("Start with \(zoneName(first))") { setup = first }.buttonStyle(.borderedProminent)
@@ -50,7 +50,7 @@ struct SmartWateringView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Label("\(zoneName(a.zone)) would get watered twice", systemImage: "exclamationmark.triangle.fill")
                                 .font(.lbStrong).foregroundStyle(Theme.sun)
-                            Text("It's also in program \(a.program) (\((a.seconds + 59) / 60) min). Now that I'm looking after it, take it out of \(a.program) and I'll give it just what it needs.")
+                            Text("It's also in program \(a.program) (\((a.seconds + 59) / 60) min). Take it out of \(a.program) and this gives it just what it needs.")
                                 .font(.lbCaption).foregroundStyle(.secondary)
                             Button("Take it out of program \(a.program)") { removeDouble(a) }.buttonStyle(.bordered).disabled(working)
                         }
@@ -187,7 +187,7 @@ struct SmartWateringView: View {
             do {
                 try await api.removeZone(a.zone, fromProgram: a.program)
                 s = try await api.smart()
-                thanks = "Done: \(zoneName(a.zone)) is out of program \(a.program). I've got it from here."
+                thanks = "\(zoneName(a.zone)) is out of program \(a.program)."
                 error = nil
             } catch { self.error = error.localizedDescription }
             working = false
@@ -201,7 +201,7 @@ struct SmartWateringView: View {
             do {
                 let r = try await api.reportSmart(zone: zone, looks: looks)
                 s = r.smart
-                thanks = "Thanks! " + r.learned
+                thanks = r.learned
                 error = nil
             } catch { self.error = error.localizedDescription }
             working = false
@@ -315,7 +315,7 @@ struct SmartZoneView: View {
             do {
                 let r = try await api.reportSmart(zone: zone, looks: looks)
                 state = r.smart
-                learned = "Thanks! " + r.learned
+                learned = r.learned
                 error = nil
             } catch { self.error = error.localizedDescription }
         }

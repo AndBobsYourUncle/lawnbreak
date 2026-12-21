@@ -11,7 +11,7 @@ extension LookCheck {
         do {
             guard let api else { throw URLError(.notConnectedToInternet) }
             let r = try await api.reportSmart(zone: zone, looks: looks)
-            n.title = "Thanks for looking!"
+            n.title = "Got it"
             n.body = r.learned
         } catch {
             n.title = "Couldn't reach the controller"
