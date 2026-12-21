@@ -28,7 +28,10 @@
 #include "mdns.h"
 #include "mqtt_client.hpp"
 #include "esphome_server.hpp"
+#include <cstring>
 #include "nvs_flash.h"
+#include "esp_system.h"
+#include "esp_attr.h"
 #include "relay_client.hpp"
 #include "board.hpp"
 #include "button.hpp"
@@ -108,6 +111,24 @@ void thread_cfg(const char* name, int core, int prio, size_t stack, bool psram =
 }
 }  // namespace
 
+// The last smart step reached, kept across a restart (not across power loss): what a crash was doing.
+RTC_NOINIT_ATTR static char g_crumb[200];
+RTC_NOINIT_ATTR static uint32_t g_crumb_magic;
+
+static const char* reset_name(esp_reset_reason_t r) {
+  switch (r) {
+    case ESP_RST_POWERON: return "power on";
+    case ESP_RST_SW: return "restarted on purpose";
+    case ESP_RST_PANIC: return "crash";
+    case ESP_RST_INT_WDT: return "interrupt watchdog";
+    case ESP_RST_TASK_WDT: return "task watchdog";
+    case ESP_RST_WDT: return "watchdog";
+    case ESP_RST_BROWNOUT: return "brownout (power dipped)";
+    case ESP_RST_DEEPSLEEP: return "deep sleep";
+    default: return "other";
+  }
+}
+
 extern "C" void app_main() {
   if (nvs_flash_init() != ESP_OK) { nvs_flash_erase(); nvs_flash_init(); }
   esp_vfs_fat_mount_config_t fat{};
@@ -167,6 +188,19 @@ extern "C" void app_main() {
   api.set_history_store([] { return read_file(kHistory); }, [](const std::string& line) { on_flash_task([&] { append_file(kHistory, line); }); });
   api.start_history();
   api.set_weather_fetch(rb::https_get);
+  {
+    const uint32_t kMagic = 0x4C42434Eu;   // "LBCN": the crumb survived a restart (RTC memory is random after power on)
+    esp_reset_reason_t why = esp_reset_reason();
+    std::string last = g_crumb_magic == kMagic ? std::string(g_crumb, strnlen(g_crumb, sizeof g_crumb)) : "";
+    api.set_trace(std::string("restarted: ") + reset_name(why) + (last.empty() ? "" : "; the last smart step: " + last));
+    g_crumb_magic = kMagic;
+    g_crumb[0] = 0;
+    api.set_crumb([](const std::string& t) {
+      size_t n = std::min(t.size(), sizeof g_crumb - 1);
+      memcpy(g_crumb, t.data(), n);
+      g_crumb[n] = 0;
+    });
+  }
   api.start_weather();
   api.set_alert_post(rb::https_post);
   api.start_alerts();

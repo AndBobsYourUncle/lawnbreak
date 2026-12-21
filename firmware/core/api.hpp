@@ -47,6 +47,10 @@ class Api {
   // Weather skip: how to fetch (https_get on the Pi), and the check before the day's first watering.
   using Fetch = std::function<bool(const std::string& host, const std::string& path, std::string& body, std::string& err)>;
   void set_weather_fetch(Fetch f) { fetch_ = std::move(f); }
+  // Where a smart run or preview got to, kept by the platform somewhere a restart doesn't clear; and, at boot,
+  // why the module last restarted and the step it was on (shown as the smart trace until the next run).
+  void set_crumb(std::function<void(const std::string&)> f) { crumb_ = std::move(f); }
+  void set_trace(const std::string& t) { std::lock_guard<std::mutex> g(mu_); smart_trace_ = t; }
 
   // Wi-Fi, on platforms where the module runs it (the ESP32; on the Pi the operating system does). See api_wifi.cpp.
   struct WifiHooks {
@@ -357,6 +361,7 @@ class Api {
   int smart_day_ = 0;               // yyyymmdd of the last nightly run
   int64_t smart_try_ = 0;
   std::string smart_error_;
+  std::function<void(const std::string&)> crumb_;
   std::string smart_trace_;   // the last run or preview: each step and the ms it took (finding slow steps on a module)
   std::map<int, double> smart_use_;      // each zone's forecast water use for the day being planned (for check-ins)
   std::map<int, int64_t> smart_asked_;   // when each zone was last asked how it looks

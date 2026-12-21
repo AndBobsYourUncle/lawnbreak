@@ -80,12 +80,14 @@ bool Api::run_smart(int64_t now, bool write, Plan& plan, std::string& err) {
     long ms = long(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count());
     std::lock_guard<std::mutex> g(mu_);
     smart_trace_ += std::string(smart_trace_.empty() ? "" : ", ") + step + " " + std::to_string(ms);
+    if (crumb_) crumb_(smart_trace_);
   };
   {
     std::lock_guard<std::mutex> g(mu_);
     smart_trace_.clear();
   }
   mark(write ? "run" : "preview");
+  mark("fetching");
   Forecast f;
   bool fetched = fetch_forecast(f, err);
   mark(fetched ? "forecast" : "forecast failed");
@@ -460,6 +462,7 @@ Response Api::smart_route(const std::string& method, const std::vector<std::stri
       {
         std::lock_guard<std::mutex> g(mu_);
         smart_trace_ += ", reply built";
+        if (crumb_) crumb_(smart_trace_);
       }
       return {200, "application/json", out};
     }
