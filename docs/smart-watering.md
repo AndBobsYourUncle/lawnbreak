@@ -147,5 +147,7 @@ runs each lawn forward day by day with the forecast (its use, rain, and the wate
 next few waterings. The program gets just those days, with the next watering's start time and minutes (a program
 has one set for all its days; each evening refines them as the forecast firms up). So the controller, and the app
 ("Then likely Sat 26, Tue 29"), always show when it really expects to water, and nothing else. The controller is
-only written when something changed. If the module goes away, the program runs those days and then stops. The app warns you when a zone is also in another program (it would get watered
+only written when something changed. The controller knows weekdays, not dates: the 6 days ahead are 6 different
+weekdays, so each is one date. If the module goes away, the controller keeps that weekly pattern (say every
+Saturday and Tuesday) with the last minutes until it's back. The app warns you when a zone is also in another program (it would get watered
 twice) and can take it out.

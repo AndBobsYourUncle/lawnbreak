@@ -183,7 +183,8 @@ bool Api::run_smart(int64_t now, bool write, Plan& plan, std::string& err) {
       p.mode = 0;   // custom days; the cycle length stays as read (our ME3 refuses 1, 2026-12-20)
       p.seasonal_pct = 100;
       // Only the days it expects to water: the controller (and the app) then show the real next waterings, not one
-      // every day that the evening plan takes back. If the module goes away, the program stops after them.
+      // every day that the evening plan takes back. Weekdays, not dates: 6 days ahead are 6 different weekdays. If the
+      // module goes away, the controller repeats that weekly pattern with the last minutes.
       // A check after midnight, before the window ends, leaves this morning's watering as it was.
       struct tm t0;
       time_t tt0 = time_t(now);
