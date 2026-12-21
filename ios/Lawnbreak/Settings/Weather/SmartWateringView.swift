@@ -92,9 +92,13 @@ struct SmartWateringView: View {
                     Toggle("Water by the weather", isOn: Binding(get: { s.enabled }, set: { save(["enabled": $0]) }))
                         .disabled(working || lawns.isEmpty)
                 } footer: {
-                    FootText(!lawns.isEmpty
-                             ? "Every evening the controller works out what each lawn and bed used that day (heat, sun, wind and rain, from the forecast), and sets program \(s.program) to give it back tomorrow at the best time in your window: calm, cool, and finishing near sunrise so the grass doesn't sit wet. If it's windy and the lawn can wait, it waits a day."
-                             : "Add at least one lawn or bed first.")
+                    VStack(alignment: .leading, spacing: 4) {
+                        FootText(!lawns.isEmpty
+                                 ? "Waters each lawn when about half the water in its roots is used, then refills it: deep, every few days. It rewrites program \(s.program) each evening."
+                                 : "Add at least one lawn or bed first.")
+                        Link("How it works", destination: URL(string: "https://github.com/AndBobsYourUncle/lawnbreak/blob/main/docs/smart-watering.md")!)
+                            .font(.lbCaption)
+                    }
                 }
                 if !lawns.isEmpty {
                     Section {
@@ -122,16 +126,16 @@ struct SmartWateringView: View {
                 } header: { Text("When") } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         if s.win_to >= 15 * 60 {
-                            Label("Watering in the evening leaves the grass wet all night, which invites fungus like brown patch. Early morning is best; only keep evening hours if your water rules require them.", systemImage: "exclamationmark.triangle.fill")
+                            Label("Evening watering leaves grass wet all night, which invites fungus.", systemImage: "exclamationmark.triangle.fill")
                                 .font(.lbCaption).foregroundStyle(Theme.sun)
                         }
-                        FootText("Within the window it picks the start that wastes least to wind and evaporation and leaves the grass wet for the shortest time before sunrise. Lawnbreak rewrites this program's start time and minutes every evening, so keep it for these zones only. Your watering rules (days and hours) are always kept. If the module is ever unplugged, the controller keeps running the last plan.")
+                        FootText("It starts at the calmest, coolest time in this window. Use a program for nothing else.")
                     }
                 }
                 Section {
                     Toggle("Ask how they look", isOn: Binding(get: { s.check_ins ?? true }, set: { save(["check_ins": $0]) }))
                 } footer: {
-                    FootText("Now and then, in the late afternoon, a notification asks whether a lawn or bed looks dry, fine or soggy. The answers tune its watering. At most one a day, and less often as it learns. You can still tell it any time from its page.")
+                    FootText("Now and then a notification asks how a lawn looks. At most once a day.")
                 }
             } else if let error {
                 Section { Text(error).foregroundStyle(Theme.alert) }
@@ -188,7 +192,7 @@ struct SmartWateringView: View {
             }
             .disabled(working || lawns.isEmpty)
         } header: { Text("Tomorrow") } footer: {
-            FootText("This only shows the plan; the program changes in the evening.")
+            FootText("Only shows the plan. Nothing changes until evening.")
         }
     }
 
@@ -282,7 +286,7 @@ struct SmartLawnView: View {
                     if let learned { Text(learned).font(.lbCaption).foregroundStyle(.secondary) }
                     else if let t = l.lead.learnedText { Text(t).font(.lbCaption).foregroundStyle(.secondary) }
                 } header: { Text("How does it look today?") } footer: {
-                    FootText("Every look teaches it something about this spot: how much water the soil holds and how fast the plants drink it.")
+                    FootText("Each answer tunes its watering.")
                 }
                 Section {
                     Picker("Plants", selection: Binding(get: { l.lead.plant }, set: { shared(l, ["plant": $0]) })) {
@@ -308,7 +312,7 @@ struct SmartLawnView: View {
                         .font(.lbCaption).foregroundStyle(.secondary)
                     }
                 } header: { Text("What's there") } footer: {
-                    FootText("Plants set how much water it uses and how deep the roots reach; soil, how much those roots hold. Sun can differ by zone, down to when shade reaches each one: set it on the zone.")
+                    FootText("Sun can differ by zone: set it on the zone.")
                 }
                 Section {
                     ForEach(l.zones) { z in
@@ -328,7 +332,7 @@ struct SmartLawnView: View {
                         } label: { Label("Add a zone", systemImage: "plus") }
                     }
                 } header: { Text("Zones") } footer: {
-                    FootText("Each zone keeps its own sprinklers and sun, and gets its own minutes.")
+                    FootText("Each zone has its own sprinklers and sun.")
                 }
                 Section {
                     TextField("Name", text: $name).focused($nameFocused)
@@ -338,7 +342,7 @@ struct SmartLawnView: View {
                 Section {
                     Button("Stop watering \(l.name) by the weather", role: .destructive) { confirmRemove = true }
                 } footer: {
-                    FootText("Its zones leave the smart program; their setup and what it learned are kept if you add them back.")
+                    FootText("Its setup is kept if you add it back.")
                 }
             }
             if let error { Section { Text(error).foregroundStyle(Theme.alert) } }
@@ -455,7 +459,7 @@ struct SmartZoneView: View {
             Section {
                 Toggle("Water by the weather", isOn: Binding(get: { z?.on ?? false }, set: { save(["on": $0]) }))
             } footer: {
-                FootText("Off: this zone gets nothing from the smart program, but stays part of \(lawn).")
+                FootText("Off: it stays in \(lawn) but isn't watered.")
             }
             Section {
                 Picker("Sprinklers", selection: Binding(get: { z?.heads ?? "" }, set: { h in
@@ -473,7 +477,7 @@ struct SmartZoneView: View {
                 .onSubmit { saveRate() }
                 .onChange(of: rateFocused) { _, f in if !f { saveRate() } }
             } header: { Text("How fast it waters") } footer: {
-                FootText("Put 4–6 straight-sided cups (tuna cans work) around the zone, run it for 15 minutes on a calm morning, and measure the water in each. The average depth × 4 is the rate. Typical: spray heads about 1.5, rotors about 0.5, rotary nozzles about 0.4.")
+                FootText("Cup test: a few cups out, 15 minutes on a calm morning, average depth × 4.")
             }
             Section {
                 Picker("Sun", selection: Binding(get: { z?.sunByHour == true ? "hours" : (z?.sun ?? "full") }, set: { v in
@@ -495,8 +499,8 @@ struct SmartZoneView: View {
                 }
             } footer: {
                 FootText(z?.sunByHour == true
-                         ? "Set the times as you see them today. From your location, it works out how high the house or trees reach in the sky, so the shade comes earlier in winter and later in summer by itself. Afternoon shade counts most: those are the hottest hours."
-                         : "Just this zone's part of \(lawn). If a house or tree shades it part of the day, pick By the hour.")
+                         ? "As you see it today. It follows the sun through the year."
+                         : "Shaded part of the day by a house or tree? Pick By the hour.")
             }
             if let z, z.on {
                 Section {
