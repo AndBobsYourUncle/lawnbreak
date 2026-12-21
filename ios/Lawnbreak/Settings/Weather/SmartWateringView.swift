@@ -69,7 +69,7 @@ struct SmartWateringView: View {
                             Label("Add your lawns and beds", systemImage: "leaf.circle.fill").font(.lbStrong).foregroundStyle(Theme.water)
                             Text("What it is, which zones water it, and a few quick questions. \"Not sure\" is always an answer.")
                                 .font(.lbCaption).foregroundStyle(.secondary)
-                            Button("Add a lawn or bed") { adding = true }.buttonStyle(.borderedProminent)
+                            Button("Add a lawn or bed") { adding = true }.buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout)
                         }
                         .padding(.vertical, 4)
                     }
