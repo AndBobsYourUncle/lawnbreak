@@ -359,6 +359,13 @@ class Api {
   int64_t smart_plan_at_ = 0;
   int64_t smart_from_ = 0;          // the water balance is up to date to here
   int smart_day_ = 0;               // yyyymmdd of the last nightly run
+  // The extras the module runs itself (smart.hpp): what's done today, and the zones waiting their turn
+  int smart_cool_day_ = 0;          // yyyymmdd the afternoon cooling was decided
+  int smart_new_slot_ = 0;          // yyyymmdd * 10 + the new-lawn slot last decided
+  std::vector<std::pair<int, int>> extra_queue_;   // {zone, minutes}, one at a time when the controller is idle
+  Forecast fc_;                     // the last forecast fetched, and when (the extras reuse it for 6 hours)
+  int64_t fc_at_ = 0;
+  void smart_extras_tick(int64_t now, const struct tm& lt);
   int64_t smart_try_ = 0;
   std::string smart_error_;
   std::function<void(const std::string&)> crumb_;

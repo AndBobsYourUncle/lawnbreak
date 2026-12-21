@@ -31,6 +31,7 @@ struct SmartZone {
   // the shade times for every other day of the year. Both -1: the `sun` preset.
   int sun_from = -1, sun_to = -1;
   int64_t sun_at = 0;
+  int64_t new_until = 0;         // a new lawn (seed or sod) until then: kept damp with short waterings, out of the morning plan
   std::string area;              // the lawn or bed it's part of ("Front lawn"); zones in one area share all but sprinklers and sun                 // how many times the owner has said how it looks (fewer check-ins as it grows)
 };
 
@@ -39,8 +40,21 @@ struct SmartConfig {
   int program = 3;               // the controller program smart watering manages (0 = A, 3 = D)
   int win_from = 3 * 60, win_to = 9 * 60;   // allowed start window, minutes after local midnight
   bool check_ins = true;         // may it ask now and then how a zone looks
+  bool cool = false;             // a short afternoon spray on cool-season grass when 100 °F or more is forecast
   std::vector<SmartZone> zones;
 };
+
+// The extras the module runs itself, outside the program (it holds one run time per zone for all its starts):
+// a new lawn's short waterings, and cooling cool-season grass on a very hot afternoon.
+constexpr int kNewLawnSlots[] = {9 * 60, 12 * 60 + 30, 16 * 60};   // minutes after local midnight; each good for 90 min
+constexpr double kNewLawnIn = 0.1;       // each: enough to keep the top half inch damp
+constexpr double kCoolIn = 0.08;         // a syringe: wets the blades, cools them as it dries
+constexpr double kCoolAtC = 38;          // 100 °F
+bool cool_season(const std::string& plant);
+int extra_minutes(double inches, double rate_in_hr, int lo, int hi);   // whole minutes for a light watering
+struct DayWeather { double max_c = -99, min_c = 99, rain_in = 0, wind_now_mph = -1; };
+DayWeather day_weather(const Forecast& f, int64_t from, int64_t to, int64_t now);
+bool no_watering_at(int minute, int no_from, int no_to);
 
 // Numbers behind the names, and the model's own constants.
 bool known_plant(const std::string& plant);
@@ -76,6 +90,7 @@ double loss_over(const Forecast& f, int64_t t, int seconds);   // averaged over 
 // Hours a run ending at `end` leaves the leaves wet before the sun dries them (0 if it ends after sunrise and
 // before late afternoon). Long wet spells overnight invite fungus (brown patch in tall fescue).
 double wet_hours(int64_t end, int64_t sunrise);
+constexpr double kFreezeC = 1;     // no watering while it's this cold or colder (34 °F): ice on grass, walks and pipes
 constexpr double kWetCost = 0.01;   // in the start-time score: one hour of wet leaves ~ 1% of the water
 
 // Daily ET0 (inches) by Hargreaves, from the day's min and max temperature, for when the forecast has no ET0.

@@ -136,6 +136,11 @@ struct SmartWateringView: View {
                     }
                 }
                 Section {
+                    Toggle("Cool hot afternoons", isOn: Binding(get: { s.cool ?? false }, set: { save(["cool": $0]) }))
+                } footer: {
+                    FootText("A short spray on 100 °F afternoons.")
+                }
+                Section {
                     Toggle("Ask how they look", isOn: Binding(get: { s.check_ins ?? true }, set: { save(["check_ins": $0]) }))
                 } footer: {
                     FootText("Now and then it asks how a lawn looks.")
@@ -320,11 +325,22 @@ struct SmartLawnView: View {
                     FootText("Each answer tunes its watering.")
                 }
                 Section {
-                    Picker("Right now", selection: Binding(get: { level(l) }, set: { setLevel(l, $0) })) {
-                        Text("Full").tag(0.0); Text("Some used").tag(0.35); Text("Due for water").tag(0.6)
+                    Toggle("New seed or sod", isOn: Binding(get: { l.zones.contains(where: \.isNew) }, set: { shared(l, ["new_days": $0 ? 21 : 0]) }))
+                } footer: {
+                    if let until = l.zones.compactMap(\.new_until).max(), l.zones.contains(where: \.isNew) {
+                        FootText("Kept damp until \(Date(timeIntervalSince1970: TimeInterval(until)).formatted(.dateTime.month().day())).")
+                    } else {
+                        FootText("Short waterings for 3 weeks.")
                     }
-                } header: { Text("Water in the roots") } footer: {
-                    FootText("New ones start full. Dry now? Pick Due for water.")
+                }
+                if !l.zones.contains(where: \.isNew) {
+                    Section {
+                        Picker("Right now", selection: Binding(get: { level(l) }, set: { setLevel(l, $0) })) {
+                            Text("Full").tag(0.0); Text("Some used").tag(0.35); Text("Due for water").tag(0.6)
+                        }
+                    } header: { Text("Water in the roots") } footer: {
+                        FootText("New ones start full. Dry now? Pick Due for water.")
+                    }
                 }
                 Section {
                     Picker("Plants", selection: Binding(get: { l.lead.plant }, set: { shared(l, ["plant": $0]) })) {

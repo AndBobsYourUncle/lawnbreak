@@ -38,6 +38,9 @@ It also:
 - **Waits for rain** when a lawn can wait a day and the forecast rain covers at least half of what it needs.
   Light rain (under 0.1 in) doesn't count; it mostly doesn't reach the roots.
 - **Tops up before a heat wave** (100 °F or more in the next two days).
+- **Waits out a freeze.** It won't start while it's 34 °F or colder: water freezes on the grass, the walks and
+  the pipes. A cold early morning moves the start later in your window. Below freezing all through the window,
+  it doesn't water that day ("Too cold to water tomorrow") and waters on the next warmer morning.
 - **Waits out the wind**: if tomorrow is windy, the day after is clearly calmer, and every lawn due can wait a
   day, it waits.
 - Never puts down more than 1 in at once.
@@ -54,6 +57,27 @@ scores each possible start by:
 
 The best is usually early morning: cool, calm, and dry by mid-morning. If your water rules only allow evenings,
 it still works, but the app warns you.
+
+## Hot afternoons
+
+"Cool hot afternoons" (off by default) adds a short spray, about 0.08 in (2 to 5 minutes), between 1 and 3 pm on
+days forecast to reach 100 °F, for cool-season grass (tall fescue, bluegrass, ryegrass). Golf courses call it
+syringing: the water on the leaves evaporates and cools them through the worst of the heat. It wets the blades;
+it isn't the lawn's watering, which stays in the early morning.
+
+It skips the spray when it's windy (over 12 mph), when rain is on the way, during a rain delay, with the dial off,
+and on days or hours your watering rules don't allow.
+
+## New seed or sod
+
+New seed and sod need the top half inch kept damp, not a deep watering every few days. Turn on "New seed or sod"
+on the lawn's page and for 3 weeks it waters about 0.1 in (2 to 10 minutes per zone) three times a day, around
+9 am, 12:30 and 4 pm. It skips a watering for rain, near freezing, or the midday one on a cool day (under 70 °F).
+The lawn is out of the morning plan meanwhile. After 3 weeks it's back to its usual watering, starting full.
+
+The module starts these extras itself, one zone at a time, when nothing else is watering. The controller's
+program holds one run time per zone, and that's the morning watering's. If the module is unplugged, the extras
+stop and the morning program carries on.
 
 ## Lawns and beds
 

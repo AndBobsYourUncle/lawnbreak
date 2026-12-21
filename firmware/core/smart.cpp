@@ -327,7 +327,14 @@ struct Slot {
   double loss = 1;
   std::vector<ZonePlan> runs;
   int64_t end = 0;
+  double coldest_c = 99;   // the coldest hour a start was turned down for (99: none)
 };
+
+double temp_at(const Forecast& f, int64_t t) {   // °C in the hour covering t, or 99 if not known
+  for (size_t i = 0; i < f.t.size(); i++)
+    if (t >= f.t[i] && t < f.t[i] + 3600) return f.temp_c[i] < 90 ? f.temp_c[i] : 99;
+  return 99;
+}
 
 bool in_no_window(int m, int no_from, int no_to) {
   if (no_from < 0) return false;
@@ -354,7 +361,7 @@ Slot best_slot(const SmartConfig& c, const std::vector<ZonePlan>& due, const For
     cycles = std::max(cycles, std::min(n, kMaxCycles));
   }
   Slot best;
-  double best_score = 1e9;
+  double best_score = 1e9, coldest = 99;
   bool has_et = f.et0_mm.size() == f.t.size();
   for (int s = c.win_from; s <= c.win_to; s += 10) {
     // Each zone runs the same time in every cycle (one run time per zone on the controller), sized for its
@@ -379,6 +386,8 @@ Slot best_slot(const SmartConfig& c, const std::vector<ZonePlan>& due, const For
         cand.starts.push_back(m0);
         for (size_t i = 0; i < due.size(); i++) {
           if (wind_mph_at(f, t) < 0 || wind_mph_at(f, t + per[i] - 1) < 0) { ok = false; break; }
+          double cold = std::min(temp_at(f, t), temp_at(f, t + per[i] - 1));
+          if (cold <= kFreezeC) { coldest = std::min(coldest, cold); ok = false; break; }
           sum_loss[i] += loss_over(f, t, per[i]);
           for (int m = int((t - midnight) / 60); m < int((t - midnight + per[i]) / 60); m += 5)
             if (in_no_window(m, no_from, no_to)) ok = false;
@@ -411,6 +420,7 @@ Slot best_slot(const SmartConfig& c, const std::vector<ZonePlan>& due, const For
     }
     if (score < best_score - 1e-9) best_score = score, best = cand;
   }
+  if (!best.ok) best.coldest_c = coldest;
   return best;
 }
 
@@ -429,6 +439,28 @@ double max_temp(const Forecast& f, int64_t from, int64_t to) {
 }
 }  // namespace
 
+bool cool_season(const std::string& p) {
+  return p == "tall_fescue" || p == "kentucky_bluegrass" || p == "perennial_ryegrass" || p == "fine_fescue" || p == "cool_grass";
+}
+
+int extra_minutes(double inches, double rate, int lo, int hi) {
+  if (rate <= 0) return lo;
+  return std::max(lo, std::min(hi, int(std::lround(inches / rate * 60))));
+}
+
+DayWeather day_weather(const Forecast& f, int64_t from, int64_t to, int64_t now) {
+  DayWeather d;
+  for (size_t i = 0; i < f.t.size(); i++) {
+    if (f.t[i] < from || f.t[i] >= to) continue;
+    if (f.temp_c[i] < 90) d.max_c = std::max(d.max_c, f.temp_c[i]), d.min_c = std::min(d.min_c, f.temp_c[i]);
+    d.rain_in += f.rain_mm[i] / 25.4;
+  }
+  d.wind_now_mph = wind_mph_at(f, now);
+  return d;
+}
+
+bool no_watering_at(int m, int no_from, int no_to) { return in_no_window(m, no_from, no_to); }
+
 void share_area(SmartConfig& c, int from) {
   const SmartZone* src = nullptr;
   for (const SmartZone& z : c.zones) if (z.zone == from) src = &z;
@@ -436,7 +468,8 @@ void share_area(SmartConfig& c, int from) {
   SmartZone s = *src;
   for (SmartZone& z : c.zones)
     if (z.zone != from && z.area == s.area)
-      z.plant = s.plant, z.soil = s.soil, z.adjust = s.adjust, z.use_k = s.use_k, z.hold_k = s.hold_k, z.looks = s.looks;
+      z.plant = s.plant, z.soil = s.soil, z.adjust = s.adjust, z.use_k = s.use_k, z.hold_k = s.hold_k, z.looks = s.looks,
+      z.new_until = s.new_until;
 }
 
 Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, PlanDay day1, PlanDay day2, int days_to_next,
@@ -456,7 +489,7 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
   std::vector<ZonePlan> due;
   bool all_can_wait = true;
   for (const SmartZone& z : c.zones) {
-    if (!z.on || z.rate_in_hr <= 0) continue;
+    if (!z.on || z.rate_in_hr <= 0 || z.new_until > 0) continue;   // a new lawn gets its short waterings instead
     ZonePlan zp;
     zp.zone = z.zone;
     double b = bucket_in(z);
@@ -516,6 +549,13 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
   }
 
   Slot s1 = best_slot(c, due, f, day1.midnight, p.sunrise, no_from, no_to);
+  if (!s1.ok && s1.coldest_c < 90) {   // freezing all through the window: wait for a warmer morning
+    char b[160];
+    snprintf(b, sizeof b, "Too cold to water tomorrow (%.0f °F)", s1.coldest_c * 9 / 5 + 32);
+    p.summary = b;
+    for (ZonePlan& z : p.zones) if (z.need_in > 0) z.why += ", waiting out the cold";
+    return p;
+  }
   if (!s1.ok) { p.ok = false; p.summary = "The watering doesn't fit in the window and your rules, so the program is unchanged. A wider window would help"; return p; }
 
   // Waiting out the wind: only when every due zone can go another day, the day after is allowed, and it's

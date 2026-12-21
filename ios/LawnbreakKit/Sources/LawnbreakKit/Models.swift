@@ -312,6 +312,9 @@ public struct SmartState: Codable, Equatable {
         public var sun_from: Int?
         public var sun_to: Int?
         public var sun_at: Int?
+        /// A new lawn (seed or sod) until then (unix): kept damp with short waterings, out of the morning plan.
+        public var new_until: Int?
+        public var isNew: Bool { (new_until ?? 0) > Int(Date().timeIntervalSince1970) }
         public var sunByHour: Bool { (sun_from ?? -1) >= 0 || (sun_to ?? -1) >= 0 }
         public var adjust: Double
         public var deficit_in: Double
@@ -363,6 +366,8 @@ public struct SmartState: Codable, Equatable {
     public var win_from: Int
     public var win_to: Int
     public var check_ins: Bool?
+    /// A short afternoon spray on cool-season grass when 100 °F or more is forecast.
+    public var cool: Bool?
     public let plan_at: Int
     public var zones: [Zone]
     public let error: String
