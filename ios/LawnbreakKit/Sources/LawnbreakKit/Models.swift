@@ -314,6 +314,8 @@ public struct SmartState: Codable, Equatable {
         public var use_k: Double?
         public var hold_k: Double?
         public var looks: Int?
+        /// The lawn or bed it's part of ("" or nil: on its own). An area shares all but its sprinklers.
+        public var area: String?
         public var id: Int { zone }
 
         /// What it has learned from your looks, in plain words (nil: nothing yet, or just as the tables say).

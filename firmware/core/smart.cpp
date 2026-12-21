@@ -346,6 +346,16 @@ double max_temp(const Forecast& f, int64_t from, int64_t to) {
 }
 }  // namespace
 
+void share_area(SmartConfig& c, int from) {
+  const SmartZone* src = nullptr;
+  for (const SmartZone& z : c.zones) if (z.zone == from) src = &z;
+  if (!src || src->area.empty()) return;
+  SmartZone s = *src;
+  for (SmartZone& z : c.zones)
+    if (z.zone != from && z.area == s.area)
+      z.plant = s.plant, z.soil = s.soil, z.sun = s.sun, z.adjust = s.adjust, z.use_k = s.use_k, z.hold_k = s.hold_k, z.looks = s.looks;
+}
+
 Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, PlanDay day1, PlanDay day2, int days_to_next,
                int no_from, int no_to) {
   Plan p;
@@ -394,6 +404,27 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
     p.zones.push_back(zp);
   }
   if (!day1.allowed) { p.summary = "Tomorrow isn't one of your watering days, so nothing runs"; return p; }
+  // An area waters together: when one of its zones is due, the others that are at least a quarter used go
+  // too, so the lawn stays even.
+  bool added = false;
+  for (ZonePlan& zp : p.zones) {
+    const SmartZone* z = find_zone(c, zp.zone);
+    if (zp.need_in > 0 || !z || z->area.empty() || zp.why.compare(0, 12, "waiting for ") == 0) continue;
+    bool area_due = false;
+    for (const ZonePlan& d : due) {
+      const SmartZone* o = find_zone(c, d.zone);
+      area_due |= o && o->area == z->area;
+    }
+    double b = bucket_in(*z);
+    if (!area_due || z->deficit_in < 0.25 * b) continue;
+    zp.need_in = std::min(z->deficit_in + w1.et0_in * zone_kc(*z, month) * 0.25, kMaxPerRun);
+    char why[160];
+    snprintf(why, sizeof why, "with the rest of %s; %s of %s used", z->area.c_str(), inches(z->deficit_in).c_str(), inches(b).c_str());
+    zp.why = why;
+    due.push_back(zp);
+    added = true;
+  }
+  if (added) std::sort(due.begin(), due.end(), [](const ZonePlan& a, const ZonePlan& b) { return a.zone < b.zone; });
   if (due.empty()) {
     bool rain = false;
     for (const ZonePlan& z : p.zones) rain |= z.why.compare(0, 12, "waiting for ") == 0;

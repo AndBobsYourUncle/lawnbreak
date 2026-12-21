@@ -1453,6 +1453,27 @@ static void test_smart() {
     CHECK(pc.summary.find("in 4 rounds to soak in") != std::string::npos, "says so");
     CHECK(cycle_max_in(z) == 9, "rotors on loam aren't split");
   }
+  // An area waters together: zone 1 is due, zone 2 of the same lawn is a third used, zone 3 (its own) too
+  {
+    parse_open_meteo(smart_meteo(d1 - 86400, 96, 7.6, [](int64_t) { return 5.0; }), f);
+    SmartConfig ca;
+    ca.zones = {z, z, z};
+    ca.zones[0].deficit_in = 0.7, ca.zones[0].area = "Front lawn";
+    ca.zones[1].zone = 2, ca.zones[1].deficit_in = 0.4, ca.zones[1].area = "Front lawn";
+    ca.zones[2].zone = 3, ca.zones[2].deficit_in = 0.4;
+    ca.win_to = 12 * 60;
+    Plan pa = make_plan(ca, f, 35.37, -119.02, {d1, true}, {d1 + 86400, true}, 1, -1, -1);
+    CHECK(pa.water && pa.zones[0].seconds > 0 && pa.zones[1].seconds > 0 && pa.zones[2].seconds == 0,
+          "one zone of a lawn due: the rest of the lawn goes too, other zones don't");
+    CHECK(pa.zones[1].why.find("with the rest of Front lawn") == 0, "says why");
+    ca.zones[1].deficit_in = 0.2;   // barely used: no point
+    pa = make_plan(ca, f, 35.37, -119.02, {d1, true}, {d1 + 86400, true}, 1, -1, -1);
+    CHECK(pa.zones[1].seconds == 0, "but not a part that's barely used");
+    share_area(ca, 1);
+    ca.zones[0].plant = "bermuda", ca.zones[0].hold_k = 0.8;
+    share_area(ca, 1);
+    CHECK(ca.zones[1].plant == "bermuda" && ca.zones[1].hold_k == 0.8 && ca.zones[2].plant == "tall_fescue", "an area shares its settings");
+  }
   // Rain on the way: a zone that can wait, waits for it; heat on the way: top up first
   {
     auto rain = [&](int64_t h) { return h == d1 + 10 * 3600 ? 15.0 : 0.0; };   // 0.6 in tomorrow
@@ -1559,7 +1580,7 @@ static void test_smart() {
                "{\"zone\":2,\"on\":true,\"rate_in_hr\":0.5,\"plant\":\"tall_fescue\",\"sun\":\"shade\"}],\"enabled\":true}");
   CHECK(r.status == 200 && r.body.find("\"enabled\":true,\"program\":\"D\"") != std::string::npos, "smart: turned on for program D");
   CHECK(r.body.find("\"also_in\":[]") != std::string::npos, "smart: no zone watered twice");
-  CHECK(store.find("szone\t1\t1\t0.400\ttall_fescue\tloam\tfull\t1.00\t0.700\t1.000\t1.000\t0\t\n") != std::string::npos, "smart: zones saved");
+  CHECK(store.find("szone\t1\t1\t0.400\ttall_fescue\tloam\tfull\t1.00\t0.700\t1.000\t1.000\t0\t\t\n") != std::string::npos, "smart: zones saved");
   r = a.handle("POST", "/api/smart/preview", "");
   CHECK(r.status == 200 && r.body.find("\"water\":true") != std::string::npos && r.body.find("\"start_min\":360") != std::string::npos,
         "smart: preview plans 6:00, the start of the calm hours");
@@ -1607,7 +1628,20 @@ static void test_smart() {
   CHECK(r.status == 200 && r.body.find("\"learned\":\"Soggy, so it stays wet longer than expected") != std::string::npos, "smart: a look teaches it");
   CHECK(r.body.find("\"ask\":null") != std::string::npos && r.body.find("\"use_k\":0.87") != std::string::npos &&
         r.body.find("\"looks\":1") != std::string::npos, "smart: the question answered, the zone a little slower to dry");
-  CHECK(store.find("\t0.870\t1.000\t1\t\n") != std::string::npos, "smart: what it learned is saved");
+  CHECK(store.find("\t0.870\t1.000\t1\t\t\n") != std::string::npos, "smart: what it learned is saved");
+  // Areas: zone 2 joins zone 1's lawn and takes its settings; a look at one teaches both
+  r = c2.handle("PUT", "/api/smart", "{\"zones\":[{\"zone\":1,\"area\":\"Front lawn\"},{\"zone\":2,\"on\":true,\"rate_in_hr\":1.5,\"heads\":\"spray\",\"area\":\"Front lawn\"}]}");
+  CHECK(r.status == 200 && r.body.find("\"zone\":2,\"on\":true,\"rate_in_hr\":1.50,\"heads\":\"spray\",\"plant\":\"tall_fescue\",\"soil\":\"loam\",\"sun\":\"full\"") != std::string::npos &&
+        r.body.find("\"use_k\":0.87,\"hold_k\":1.00,\"looks\":1,\"area\":\"Front lawn\"}") != std::string::npos,
+        "smart: joining a lawn takes its settings and what it learned, not its sprinklers");
+  CHECK(c2.handle("PUT", "/api/smart", "{\"zones\":[{\"zone\":1,\"area\":\"bad\\tname\"}]}").status == 400, "smart: no tabs in an area name");
+  r = c2.handle("PUT", "/api/smart", "{\"zones\":[{\"zone\":2,\"sun\":\"part\"}]}");
+  CHECK(r.body.find("\"zone\":1,\"on\":true,\"rate_in_hr\":0.40,\"heads\":\"\",\"plant\":\"tall_fescue\",\"soil\":\"loam\",\"sun\":\"part\"") != std::string::npos,
+        "smart: a change on one zone of a lawn is the whole lawn's");
+  r = c2.handle("POST", "/api/smart/report", "{\"zone\":2,\"looks\":\"soggy\"}");
+  CHECK(r.status == 200 && r.body.find("\"looks\":2,\"area\":\"Front lawn\"},{\"zone\":2") != std::string::npos, "smart: a look at one part teaches the whole lawn");
+  CHECK(c2.handle("GET", "/api/activity", "").body.find("Front lawn looks soggy") != std::string::npos, "smart: logged by the lawn's name");
+  CHECK(store.find("\tspray\tFront lawn\n") != std::string::npos, "smart: the area is saved");
   // Check-ins off: none waiting, none asked, and it stays off after a restart
   now2 += 3 * 86400;   // a later late afternoon, when it would otherwise ask
   r = c2.handle("PUT", "/api/smart", "{\"check_ins\":false}");

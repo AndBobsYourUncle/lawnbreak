@@ -16,6 +16,12 @@ struct SmartWateringView: View {
         (controller.status?.zones ?? []).filter { !$0.isHidden }.map(\.zone)
     }
     private func zoneName(_ z: Int) -> String { controller.status?.zones.first { $0.zone == z }?.name ?? "Zone \(z)" }
+    /// The area's name for a zone in one, else the zone's own name.
+    private func lawnName(_ z: Int) -> String {
+        if let a = s?.zones.first(where: { $0.zone == z })?.area, !a.isEmpty { return a }
+        return zoneName(z)
+    }
+    private func isSetUp(_ z: Int) -> Bool { (s?.zones.first { $0.zone == z }?.rate_in_hr ?? 0) > 0 }
 
     var body: some View {
         Form {
@@ -23,7 +29,7 @@ struct SmartWateringView: View {
                 if let ask = s.ask {
                     Section {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("How's the \(zoneName(ask.zone)) looking?").font(.lbStrong)
+                            Text("How's the \(lawnName(ask.zone)) looking?").font(.lbStrong)
                             Text(ask.reason == "due" ? "It should be due for water soon. Your answer tunes its watering."
                                                      : "It was watered recently. Your answer tunes its watering.")
                                 .font(.lbCaption).foregroundStyle(.secondary)
@@ -116,7 +122,7 @@ struct SmartWateringView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
         .sheet(item: Binding(get: { setup.map { SetupZone(id: $0) } }, set: { setup = $0?.id })) { z in
-            SmartZoneSetup(controller: controller, zone: z.id, name: zoneName(z.id), state: $s)
+            SmartZoneSetup(controller: controller, zone: z.id, others: zones.filter { $0 != z.id && !isSetUp($0) }, zoneName: zoneName, state: $s)
         }
     }
 
@@ -154,7 +160,8 @@ struct SmartWateringView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(zoneName(z))
             if let cfg, cfg.on {
-                Text(SmartState.plantName(cfg.plant) + String(format: " · %.2f in/hr · %.2f of %.2f in used", cfg.rate_in_hr, cfg.deficit_in, cfg.bucket_in))
+                Text(((cfg.area ?? "").isEmpty ? "" : cfg.area! + " · ") + SmartState.plantName(cfg.plant)
+                     + String(format: " · %.2f in/hr · %.2f of %.2f in used", cfg.rate_in_hr, cfg.deficit_in, cfg.bucket_in))
                     .font(.lbCaption).foregroundStyle(.secondary)
             } else {
                 Text("Not set up").font(.lbCaption).foregroundStyle(.tertiary)
@@ -232,7 +239,9 @@ struct SmartZoneView: View {
     @State private var rate = ""
     @State private var error: String?
     @State private var learned: String?
+    @State private var area = ""
     @FocusState private var rateFocused: Bool
+    @FocusState private var areaFocused: Bool
 
     private var z: SmartState.Zone? { state?.zones.first { $0.zone == zone } }
 
@@ -243,6 +252,15 @@ struct SmartZoneView: View {
                     .disabled((z?.rate_in_hr ?? 0) <= 0)
             } footer: {
                 FootText((z?.rate_in_hr ?? 0) > 0 ? "Off: this zone gets nothing from the smart program." : "Enter the sprinkler rate below first.")
+            }
+            if let z, z.rate_in_hr > 0 {
+                Section {
+                    TextField("On its own", text: $area).focused($areaFocused)
+                        .onSubmit { saveArea() }
+                        .onChange(of: areaFocused) { _, f in if !f { saveArea() } }
+                } header: { Text("Part of a lawn or bed") } footer: {
+                    FootText(areaFooter(z))
+                }
             }
             Section {
                 Picker("Sprinklers", selection: Binding(get: { z?.heads ?? "" }, set: { h in
@@ -311,7 +329,7 @@ struct SmartZoneView: View {
         }
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { if let r = z?.rate_in_hr, r > 0 { rate = String(format: "%.2f", r) } }
+        .onAppear { if let r = z?.rate_in_hr, r > 0 { rate = String(format: "%.2f", r) }; area = z?.area ?? "" }
     }
 
     private func report(_ looks: String) {
@@ -324,6 +342,20 @@ struct SmartZoneView: View {
                 error = nil
             } catch { self.error = error.localizedDescription }
         }
+    }
+
+    private func areaFooter(_ z: SmartState.Zone) -> String {
+        let a = z.area ?? ""
+        let mates = (state?.zones ?? []).filter { $0.zone != zone && !a.isEmpty && $0.area == a }.map { "zone \($0.zone)" }
+        if a.isEmpty { return "Zones with the same name here act as one lawn or bed: they share grass, soil, sun and what's learned, and water together." }
+        if mates.isEmpty { return "No other zone is in \(a) yet. Give another zone the same name to join them." }
+        return "Shares grass, soil, sun and what's learned with \(ListFormatter.localizedString(byJoining: mates)), and waters with them. Sprinklers stay per zone."
+    }
+
+    private func saveArea() {
+        let a = area.trimmingCharacters(in: .whitespaces)
+        guard a != (z?.area ?? "") else { return }
+        save(["area": a])
     }
 
     private func saveRate() {

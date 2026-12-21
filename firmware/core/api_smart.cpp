@@ -229,21 +229,31 @@ Response Api::smart_report(const std::string& body) {
       }
   }
   std::string what;
-  for (SmartZone& z : c.zones) if (z.zone == zone) what = learn(z, lk->str, hours_since, last_given), z.looks++;
+  std::string area;
+  for (SmartZone& z : c.zones) if (z.zone == zone) what = learn(z, lk->str, hours_since, last_given), z.looks++, area = z.area;
+  share_area(c, zone);   // the whole lawn learns, and its other zones' balance follows the look
+  if (!area.empty())
+    for (SmartZone& z : c.zones)
+      if (z.zone != zone && z.area == area) {
+        if (lk->str == "dry") z.deficit_in = std::max(z.deficit_in, 0.6 * bucket_in(z));
+        if (lk->str == "soggy") z.deficit_in = 0;
+      }
   {
     std::lock_guard<std::mutex> g(mu_);
     for (const SmartZone& z : c.zones)
       for (SmartZone& live : smart_.zones)
         if (live.zone == z.zone) {
-          if (advanced || z.zone == zone) live.deficit_in = z.deficit_in;
+          if (advanced || z.zone == zone || (!area.empty() && z.area == area)) live.deficit_in = z.deficit_in;
           live.use_k = z.use_k, live.hold_k = z.hold_k, live.looks = z.looks;
         }
     if (advanced) smart_from_ = now;
     if (smart_ask_.zone == zone) smart_ask_ = {};
+    for (const SmartZone& z : c.zones)
+      if (!area.empty() && z.area == area && smart_ask_.zone == z.zone) smart_ask_ = {};
   }
   save_state();
-  std::string name;
-  {
+  std::string name = area;
+  if (name.empty()) {
     std::lock_guard<std::mutex> g(mu_);
     auto n = names_.find(zone);
     name = n != names_.end() ? n->second : "Zone " + std::to_string(zone);
@@ -280,11 +290,16 @@ void Api::smart_ask_tick(int64_t now) {
   for (const SmartZone& z : c.zones) {
     if (!z.on || z.rate_in_hr <= 0) continue;
     int gap_days = std::min(3 + 2 * z.looks, 14);
+    bool recent = false;   // an area is asked as one: any of its zones asked lately counts
     {
       std::lock_guard<std::mutex> g(mu_);
-      auto a = smart_asked_.find(z.zone);
-      if (a != smart_asked_.end() && now - a->second < int64_t(gap_days) * 86400 - 3600) continue;
+      for (const SmartZone& o : c.zones) {
+        if (o.zone != z.zone && (z.area.empty() || o.area != z.area)) continue;
+        auto a = smart_asked_.find(o.zone);
+        recent |= a != smart_asked_.end() && now - a->second < int64_t(gap_days) * 86400 - 3600;
+      }
     }
+    if (recent) continue;
     double use = 0, given_today = 0, given_yday = 0;
     {
       std::lock_guard<std::mutex> g(mu_);
@@ -303,10 +318,11 @@ void Api::smart_ask_tick(int64_t now) {
   }
   if (!best) return;
   std::string name;
+  for (const SmartZone& z : c.zones) if (z.zone == best) name = z.area;
   {
     std::lock_guard<std::mutex> g(mu_);
     auto n = names_.find(best);
-    name = n != names_.end() ? n->second : "Zone " + std::to_string(best);
+    if (name.empty()) name = n != names_.end() ? n->second : "Zone " + std::to_string(best);
     smart_ask_ = {best, now, reason};
     smart_asked_[best] = now;
   }
@@ -373,7 +389,7 @@ std::string Api::smart_json(const Plan* preview, int64_t preview_at) {
       << ",\"plant\":" << json::str(z.plant) << ",\"soil\":" << json::str(z.soil) << ",\"sun\":" << json::str(z.sun)
       << ",\"adjust\":" << num(z.adjust) << ",\"deficit_in\":" << num(z.deficit_in) << ",\"bucket_in\":" << num(bucket_in(z))
       << ",\"kc\":" << num(zone_kc(z, month)) << ",\"use_k\":" << num(z.use_k) << ",\"hold_k\":" << num(z.hold_k)
-      << ",\"looks\":" << z.looks << "}";
+      << ",\"looks\":" << z.looks << ",\"area\":" << json::str(z.area) << "}";
     first = false;
   }
   o << "],\"also_in\":[";
@@ -452,6 +468,7 @@ Response Api::smart_route(const std::string& method, const std::vector<std::stri
       *out = int(x->num);
     }
   if (c.win_from > c.win_to) return error(400, "the window starts before it ends (it can't cross midnight)");
+  std::vector<int> shared_from;   // zones whose shared settings this request set: their area takes them
   if (const json::Value* zs = v.get("zones")) {
     if (zs->type != json::Value::Array) return error(400, "zones is a list");
     for (const json::Value& zv : zs->arr) {
@@ -472,6 +489,20 @@ Response Api::smart_route(const std::string& method, const std::vector<std::stri
         if (x->type != json::Value::Number || x->num < 0.05 || x->num > 5) return error(400, "rate_in_hr: 0.05 to 5 inches per hour");
         z->rate_in_hr = x->num;
       }
+      if (const json::Value* x = zv.get("area")) {
+        bool ok = x->type == json::Value::String && x->str.size() <= 40;
+        if (ok) for (unsigned char ch : x->str) ok &= ch >= 0x20 && ch != 0x7f;
+        if (!ok) return error(400, "area: a name, up to 40 characters (\"\": on its own)");
+        if (x->str != z->area) {   // joining an area: it takes the area's settings, unless this request sets them
+          z->area = x->str;
+          for (const SmartZone& o : c.zones)
+            if (o.zone != z->zone && !o.area.empty() && o.area == z->area) {
+              z->plant = o.plant, z->soil = o.soil, z->sun = o.sun, z->adjust = o.adjust, z->use_k = o.use_k, z->hold_k = o.hold_k, z->looks = o.looks;
+              break;
+            }
+        }
+      }
+      if (zv.get("plant") || zv.get("soil") || zv.get("sun") || zv.get("adjust")) shared_from.push_back(z->zone);
       if (const json::Value* x = zv.get("heads")) {
         if (x->type != json::Value::String || !sane_name(x->str, {"", "spray", "rotor", "rotary", "drip", "bubbler", "measured"}))
           return error(400, "heads: spray, rotor, rotary, drip, bubbler or measured");
@@ -500,6 +531,7 @@ Response Api::smart_route(const std::string& method, const std::vector<std::stri
       if (z->on && z->rate_in_hr <= 0) return error(400, "zone " + std::to_string(z->zone) + " needs its rate (inches per hour) first");
     }
   }
+  for (int zn : shared_from) share_area(c, zn);
   if (const json::Value* x = v.get("check_ins")) {
     if (x->type != json::Value::Bool) return error(400, "check_ins is true or false");
     c.check_ins = x->b;
@@ -530,7 +562,7 @@ Response Api::smart_route(const std::string& method, const std::vector<std::stri
 }
 
 // smart \t on \t program \t win_from \t win_to \t balance up to (unix) \t last night (yyyymmdd) \t check-ins
-// szone \t zone \t on \t rate \t plant \t soil \t sun \t adjust \t deficit \t use_k \t hold_k \t looks \t heads
+// szone \t zone \t on \t rate \t plant \t soil \t sun \t adjust \t deficit \t use_k \t hold_k \t looks \t heads \t area
 std::string Api::smart_line() {   // called with mu_ held
   if (smart_.zones.empty() && !smart_.enabled) return "";
   std::string b = "smart\t" + std::string(smart_.enabled ? "1" : "0") + "\t" + std::to_string(smart_.program) + "\t" +
@@ -539,7 +571,7 @@ std::string Api::smart_line() {   // called with mu_ held
   for (const SmartZone& z : smart_.zones)
     b += "szone\t" + std::to_string(z.zone) + "\t" + (z.on ? "1" : "0") + "\t" + num(z.rate_in_hr, "%.3f") + "\t" + z.plant + "\t" + z.soil +
          "\t" + z.sun + "\t" + num(z.adjust) + "\t" + num(z.deficit_in, "%.3f") + "\t" + num(z.use_k, "%.3f") + "\t" +
-         num(z.hold_k, "%.3f") + "\t" + std::to_string(z.looks) + "\t" + z.heads + "\n";
+         num(z.hold_k, "%.3f") + "\t" + std::to_string(z.looks) + "\t" + z.heads + "\t" + z.area + "\n";
   return b;
 }
 
@@ -573,6 +605,7 @@ void Api::smart_load(const std::string& line) {   // called with mu_ held, at st
     if (f.size() >= 11) z.use_k = std::atof(f[9].c_str()), z.hold_k = std::atof(f[10].c_str());
     if (f.size() >= 12) z.looks = std::atoi(f[11].c_str());
     if (f.size() >= 13) z.heads = f[12];
+    if (f.size() >= 14) z.area = f[13];
     if (z.zone >= 1 && z.zone <= kZoneSlots) smart_.zones.push_back(z);
   }
 }

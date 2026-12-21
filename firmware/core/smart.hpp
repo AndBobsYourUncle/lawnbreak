@@ -24,7 +24,8 @@ struct SmartZone {
   // Learned from the owner's looks ("dry", "fine", "soggy"; learn() below), 0.5-1.6, 1 = as the tables say:
   double use_k = 1.0;            // how fast it uses water
   double hold_k = 1.0;           // how much its roots hold
-  int looks = 0;                 // how many times the owner has said how it looks (fewer check-ins as it grows)
+  int looks = 0;
+  std::string area;              // the lawn or bed it's part of ("Front lawn"); zones in one area share all but their sprinklers                 // how many times the owner has said how it looks (fewer check-ins as it grows)
 };
 
 struct SmartConfig {
@@ -88,6 +89,9 @@ double effective_rain(double rain_in);   // what soaks in: none under 0.1 in, th
 // `hours_since` is the time since it was last watered (-1: unknown) and `last_given_in` how much that gave.
 // Nudges use_k / hold_k a capped step, corrects the balance, and says what it learned in plain words.
 std::string learn(SmartZone& z, const std::string& looks, double hours_since, double last_given_in);
+// One area acts as one patch of ground: copies plant, soil, sun, fine-tune and what's been learned from `from`
+// to the other zones in its area.
+void share_area(SmartConfig& c, int from);
 
 struct ZonePlan {
   int zone = 0;
