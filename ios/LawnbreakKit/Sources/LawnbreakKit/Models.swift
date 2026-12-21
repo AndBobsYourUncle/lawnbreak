@@ -354,6 +354,7 @@ public struct SmartState: Codable, Equatable {
     public var program: String
     public var win_from: Int
     public var win_to: Int
+    public var check_ins: Bool?
     public let plan_at: Int
     public var zones: [Zone]
     public let error: String

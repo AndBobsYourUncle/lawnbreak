@@ -1720,7 +1720,11 @@ std::string Api::describe(const std::string& m, const std::vector<std::string>& 
   if (r == "esphome") return json::get_bool(body, "new_key", b) && b ? "Made a new Home Assistant key" : json::get_bool(body, "enabled", b) ? (b ? "Turned on Home Assistant discovery" : "Turned off Home Assistant discovery") : "Changed what Home Assistant may do";
   if (r == "mqtt") return json::get_bool(body, "enabled", b) && !b ? "Turned Home Assistant off" : "Changed the Home Assistant settings";
   if (r == "rules") return json::get_string(body, "days", s) && s == "any" && body.find("\"no_from\":-1") != std::string::npos ? "Cleared the watering rules" : "Changed the watering rules";
-  if (r == "smart" && p.size() == 2) return json::get_bool(body, "enabled", b) && !b ? "Turned smart watering off" : "Changed the smart watering settings";
+  if (r == "smart" && p.size() == 2) {
+    if (json::get_bool(body, "enabled", b) && !b) return "Turned smart watering off";
+    if (json::get_bool(body, "check_ins", b)) return b ? "Turned smart watering's check-ins on" : "Turned smart watering's check-ins off";
+    return "Changed the smart watering settings";
+  }
   if (r == "smart" && p.size() == 3 && p[2] == "run") return "Ran smart watering's nightly plan";
   if (r == "smart" && p.size() == 3 && p[2] == "report") return "Said how a zone looks";
   if (r == "weather" && p.size() == 2) return json::get_bool(body, "enabled", b) && !b ? "Turned weather skip off" : "Changed the weather skip settings";

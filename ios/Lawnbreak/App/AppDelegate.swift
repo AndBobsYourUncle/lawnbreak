@@ -42,6 +42,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         // the notification service extension put the (decrypted) controller id in userInfo
         guard let id = response.notification.request.content.userInfo["controllerID"] as? String else { return }
+        if response.actionIdentifier == LookCheck.stop {
+            await LookCheck.stopAsking(fleet: fleet, controllerID: id)
+            return
+        }
         if let looks = LookCheck.looks(for: response.actionIdentifier),
            let zone = Int(response.notification.request.content.userInfo["zone"] as? String ?? "") {
             await LookCheck.answer(fleet: fleet, controllerID: id, zone: zone, looks: looks)

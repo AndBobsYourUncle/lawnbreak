@@ -31,6 +31,7 @@ struct SmartConfig {
   bool enabled = false;
   int program = 3;               // the controller program smart watering manages (0 = A, 3 = D)
   int win_from = 3 * 60, win_to = 9 * 60;   // allowed start window, minutes after local midnight
+  bool check_ins = true;         // may it ask now and then how a zone looks
   std::vector<SmartZone> zones;
 };
 

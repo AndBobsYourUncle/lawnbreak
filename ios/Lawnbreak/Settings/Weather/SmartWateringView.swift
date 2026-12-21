@@ -100,6 +100,11 @@ struct SmartWateringView: View {
                         FootText("Within the window it picks the start that wastes least to wind and evaporation and leaves the grass wet for the shortest time before sunrise. Lawnbreak rewrites this program's start time and minutes every evening, so keep it for these zones only. Your watering rules (days and hours) are always kept. If the module is ever unplugged, the controller keeps running the last plan.")
                     }
                 }
+                Section {
+                    Toggle("Ask how zones look", isOn: Binding(get: { s.check_ins ?? true }, set: { save(["check_ins": $0]) }))
+                } footer: {
+                    FootText("Now and then, in the late afternoon, a notification asks whether a zone looks dry, fine or soggy. The answers tune its watering. At most one a day, and less often as it learns. You can still tell it any time from a zone's page.")
+                }
             } else if let error {
                 Section { Text(error).foregroundStyle(Theme.alert) }
             } else {

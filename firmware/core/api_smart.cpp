@@ -269,7 +269,7 @@ void Api::smart_ask_tick(int64_t now) {
   {
     std::lock_guard<std::mutex> g(mu_);
     if (smart_ask_.zone && now - smart_ask_.at > 36 * 3600) smart_ask_ = {};   // unanswered: let it go
-    if (!smart_.enabled || m < 17 * 60 || m >= 19 * 60 || smart_ask_day_ == day) return;
+    if (!smart_.enabled || !smart_.check_ins || m < 17 * 60 || m >= 19 * 60 || smart_ask_day_ == day) return;
     smart_ask_day_ = day;
     c = smart_;
     for (const RunEntry& e : history_) if (e.seconds > 0 && e.t >= now - 40 * 3600) runs.push_back(e);
@@ -366,7 +366,7 @@ std::string Api::smart_json(const Plan* preview, int64_t preview_at) {
   int64_t plan_at = preview ? preview_at : smart_plan_at_;
   std::ostringstream o;
   o << "{\"enabled\":" << (smart_.enabled ? "true" : "false") << ",\"program\":" << json::str(letter(smart_.program))
-    << ",\"win_from\":" << smart_.win_from << ",\"win_to\":" << smart_.win_to << ",\"plan_at\":" << kPlanAt << ",\"zones\":[";
+    << ",\"win_from\":" << smart_.win_from << ",\"win_to\":" << smart_.win_to << ",\"check_ins\":" << (smart_.check_ins ? "true" : "false") << ",\"plan_at\":" << kPlanAt << ",\"zones\":[";
   bool first = true;
   for (const SmartZone& z : smart_.zones) {
     o << (first ? "" : ",") << "{\"zone\":" << z.zone << ",\"on\":" << (z.on ? "true" : "false") << ",\"rate_in_hr\":" << num(z.rate_in_hr) << ",\"heads\":" << json::str(z.heads)
@@ -500,6 +500,10 @@ Response Api::smart_route(const std::string& method, const std::vector<std::stri
       if (z->on && z->rate_in_hr <= 0) return error(400, "zone " + std::to_string(z->zone) + " needs its rate (inches per hour) first");
     }
   }
+  if (const json::Value* x = v.get("check_ins")) {
+    if (x->type != json::Value::Bool) return error(400, "check_ins is true or false");
+    c.check_ins = x->b;
+  }
   if (const json::Value* x = v.get("enabled")) {
     if (x->type != json::Value::Bool) return error(400, "enabled is true or false");
     c.enabled = x->b;
@@ -517,6 +521,7 @@ Response Api::smart_route(const std::string& method, const std::vector<std::stri
   {
     std::lock_guard<std::mutex> g(mu_);
     if (c.enabled && !smart_.enabled) smart_day_ = 0;   // turned on: plan tonight
+    if (!c.check_ins) smart_ask_ = {};                   // no more questions, and none waiting
     smart_ = c;
   }
   save_state();
@@ -524,13 +529,13 @@ Response Api::smart_route(const std::string& method, const std::vector<std::stri
   return {200, "application/json", smart_json()};
 }
 
-// smart \t on \t program \t win_from \t win_to \t balance up to (unix) \t last night (yyyymmdd)
+// smart \t on \t program \t win_from \t win_to \t balance up to (unix) \t last night (yyyymmdd) \t check-ins
 // szone \t zone \t on \t rate \t plant \t soil \t sun \t adjust \t deficit \t use_k \t hold_k \t looks \t heads
 std::string Api::smart_line() {   // called with mu_ held
   if (smart_.zones.empty() && !smart_.enabled) return "";
   std::string b = "smart\t" + std::string(smart_.enabled ? "1" : "0") + "\t" + std::to_string(smart_.program) + "\t" +
                   std::to_string(smart_.win_from) + "\t" + std::to_string(smart_.win_to) + "\t" + std::to_string(smart_from_) + "\t" +
-                  std::to_string(smart_day_) + "\n";
+                  std::to_string(smart_day_) + "\t" + (smart_.check_ins ? "1" : "0") + "\n";
   for (const SmartZone& z : smart_.zones)
     b += "szone\t" + std::to_string(z.zone) + "\t" + (z.on ? "1" : "0") + "\t" + num(z.rate_in_hr, "%.3f") + "\t" + z.plant + "\t" + z.soil +
          "\t" + z.sun + "\t" + num(z.adjust) + "\t" + num(z.deficit_in, "%.3f") + "\t" + num(z.use_k, "%.3f") + "\t" +
@@ -554,6 +559,7 @@ void Api::smart_load(const std::string& line) {   // called with mu_ held, at st
     smart_.win_to = std::atoi(f[4].c_str());
     smart_from_ = std::strtoll(f[5].c_str(), nullptr, 10);
     smart_day_ = std::atoi(f[6].c_str());
+    if (f.size() >= 8) smart_.check_ins = f[7] != "0";
   } else if (f[0] == "szone" && f.size() >= 9) {
     SmartZone z;
     z.zone = std::atoi(f[1].c_str());

@@ -1601,12 +1601,25 @@ static void test_smart() {
   CHECK(c2.handle("GET", "/api/activity", "").body.find("How's the Zone 1 looking?") == c2.handle("GET", "/api/activity", "").body.rfind("How's the Zone 1 looking?"),
         "smart: one question a day");
   CHECK(c2.handle("POST", "/api/smart/report", "{\"zone\":1,\"looks\":\"purple\"}").status == 400, "smart: dry, fine or soggy only");
+  CHECK(c2.handle("PUT", "/api/smart", "{\"check_ins\":\"no\"}").status == 400, "smart: check_ins is a yes or no");
   CHECK(c2.handle("POST", "/api/smart/report", "{\"zone\":5,\"looks\":\"dry\"}").status == 400, "smart: only zones it waters");
   r = c2.handle("POST", "/api/smart/report", "{\"zone\":1,\"looks\":\"soggy\"}");
   CHECK(r.status == 200 && r.body.find("\"learned\":\"Soggy, so it stays wet longer than expected") != std::string::npos, "smart: a look teaches it");
   CHECK(r.body.find("\"ask\":null") != std::string::npos && r.body.find("\"use_k\":0.87") != std::string::npos &&
         r.body.find("\"looks\":1") != std::string::npos, "smart: the question answered, the zone a little slower to dry");
   CHECK(store.find("\t0.870\t1.000\t1\t\n") != std::string::npos, "smart: what it learned is saved");
+  // Check-ins off: none waiting, none asked, and it stays off after a restart
+  now2 += 3 * 86400;   // a later late afternoon, when it would otherwise ask
+  r = c2.handle("PUT", "/api/smart", "{\"check_ins\":false}");
+  CHECK(r.status == 200 && r.body.find("\"check_ins\":false") != std::string::npos, "smart: check-ins turned off");
+  size_t asks = 0;
+  for (size_t i = 0; (i = c2.handle("GET", "/api/activity", "").body.find("looking?", i)) != std::string::npos; i++) asks++;
+  c2.smart_tick();
+  size_t asks2 = 0;
+  for (size_t i = 0; (i = c2.handle("GET", "/api/activity", "").body.find("looking?", i)) != std::string::npos; i++) asks2++;
+  CHECK(asks2 == asks && c2.handle("GET", "/api/smart", "").body.find("\"ask\":null") != std::string::npos, "smart: no questions while they're off");
+  CHECK(store.find("\t0\nszone") != std::string::npos, "smart: check-ins off is saved");
+  CHECK(c2.handle("PUT", "/api/smart", "{\"check_ins\":true}").body.find("\"check_ins\":true") != std::string::npos, "smart: and back on");
   CHECK(c2.handle("PUT", "/api/programs/A", "{\"run_times\":[{\"zone\":1,\"minutes\":10}]}").status == 200, "smart: zone 1 put in A too");
   r = c2.handle("GET", "/api/smart", "");
   CHECK(r.body.find("\"also_in\":[{\"zone\":1,\"program\":\"A\",\"seconds\":600}]") != std::string::npos,
