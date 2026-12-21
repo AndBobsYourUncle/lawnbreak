@@ -218,6 +218,8 @@ class SimLink : public Link {
     p += 3;
     Bytes out{uint8_t(op == 0x07 ? 0x08 : 0x06), 0x0B};
     if (op == 0x07) out.push_back(n);
+    Bytes verdicts;     // a write's per-item result, as our ME3 sends it on a refusal: status, id, 00
+    bool refused = false;
     for (int i = 0; i < n; i++) {
       uint8_t id = q[p];
       int nd = q[p + 2];
@@ -245,13 +247,23 @@ class SimLink : public Link {
           for (int b = 0; b < o.size; b++) out.push_back(uint8_t(o.v[k] >> (8 * b)));
       } else {
         uint8_t sz = q[p++];
+        bool bad = false;
         for (size_t k : idx) {
           uint32_t val = 0;
           for (int b = 0; b < sz; b++) val |= uint32_t(q[p++]) << (8 * b);
+          if (id == 0x12 && val < 2) { bad = true; continue; }   // a cycle of fewer than 2 days (seen 2026-12-20)
           o.v[k] = val;
         }
+        verdicts.insert(verdicts.end(), {uint8_t(bad ? 1 : 0), id, 0x00});
+        refused = refused || bad;
         if (id == 0x14) rain_delay = int(o.v[0]);
       }
+    }
+    if (op == 0x05 && refused) {
+      out.push_back(0x01);
+      out.push_back(n);
+      out.insert(out.end(), verdicts.begin(), verdicts.end());
+      return reply(out);
     }
     if (op == 0x05) { object_writes++; out.push_back(0x00); }
     return reply(out);

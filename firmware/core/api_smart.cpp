@@ -127,8 +127,7 @@ bool Api::run_smart(int64_t now, bool write, Plan& plan, std::string& err) {
       action = "Couldn't write the plan: programs not read from the controller yet";
     } else {
       Program p = s.programs[size_t(c.program)];
-      p.mode = 0;
-      p.cycle_days = 1;
+      p.mode = 0;   // custom days; the cycle length stays as read (our ME3 refuses 1, 2026-12-20)
       p.seasonal_pct = 100;
       // The days the rules allow (odd/even can't be said in weekdays: all of them), so that if the module goes
       // away the controller carries on with the last plan on allowed days.
