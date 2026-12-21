@@ -356,6 +356,8 @@ public struct SmartState: Codable, Equatable {
         public let start: Int
         public let start_min: Int
         public var starts_min: [Int]?
+        /// The waterings expected after this one (unix start times), from the forecast; the program has their days on.
+        public var ahead: [Int]?
         public let loss: Double
         public let sunrise: Int
         public let summary: String

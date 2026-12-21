@@ -12,7 +12,7 @@ std::string open_meteo_path(const WeatherConfig& c) {
   char b[256];
   snprintf(b, sizeof b,
            "/v1/forecast?latitude=%.2f&longitude=%.2f&hourly=precipitation,temperature_2m,wind_speed_10m,et0_fao_evapotranspiration"
-           "&past_days=1&forecast_days=3&timeformat=unixtime&timezone=UTC",
+           "&past_days=1&forecast_days=8&timeformat=unixtime&timezone=UTC",
            c.lat, c.lon);
   return b;
 }

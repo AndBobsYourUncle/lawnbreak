@@ -31,6 +31,7 @@ class SimLink : public Link {
   int clock_day = 25, clock_month = 11, clock_year = 2026;
   std::atomic<int> zone_running{0};   // the zone watering now (0: none); tests may set it with zone_end_ms
   int64_t zone_end_ms = 0;
+  std::atomic<int> start_writes{0};    // how many times program start times were written
   // What's queued after it, as the ME3 runs a program zone by zone: {program (0 manual, 1 = A), zone, seconds}.
   struct Step { int program, zone, secs; };
   std::vector<Step> after;
@@ -254,6 +255,7 @@ class SimLink : public Link {
           if (id == 0x12 && val < 2) { bad = true; continue; }   // a cycle of fewer than 2 days (seen 2026-12-20)
           o.v[k] = val;
         }
+        if (id == 0x1D) start_writes++;   // program start times: one per program write
         verdicts.insert(verdicts.end(), {uint8_t(bad ? 1 : 0), id, 0x00});
         refused = refused || bad;
         if (id == 0x14) rain_delay = int(o.v[0]);

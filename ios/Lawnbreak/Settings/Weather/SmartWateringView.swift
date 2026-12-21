@@ -205,6 +205,10 @@ struct SmartWateringView: View {
                          : z.why))
                         .font(.lbCaption).foregroundStyle(.secondary)
                 }
+                if let a = p.ahead, !a.isEmpty {
+                    Text("Then likely " + a.map { Date(timeIntervalSince1970: TimeInterval($0)).formatted(.dateTime.weekday(.abbreviated).day()) }.joined(separator: ", "))
+                        .font(.lbCaption).foregroundStyle(.secondary)
+                }
                 Text(caption).font(.lbCaption).foregroundStyle(.tertiary)
             }
         } icon: {

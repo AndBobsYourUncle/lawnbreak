@@ -147,6 +147,9 @@ struct Plan {
   int64_t sunrise = 0;
   std::vector<ZonePlan> zones;   // every managed zone, due or not
   std::string summary;           // one line for the log
+  // The waterings expected after this one, from the forecast (unix seconds of each start): the program has their
+  // days on too, so the controller already shows them; each evening's plan confirms or moves them.
+  std::vector<int64_t> ahead;
 };
 
 // The day to plan for: local midnight of that day (unix seconds), whether watering is allowed that day, and the
@@ -157,5 +160,11 @@ struct PlanDay { int64_t midnight = 0; bool allowed = true; };
 // how many days after day1 until the next allowed day (for zones that can't wait that long).
 Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, PlanDay day1, PlanDay day2,
                int days_to_next, int no_from, int no_to);
+
+// The plans for the days ahead, as far as the forecast reaches: each day's plan, then the zones carried through that
+// day (what the plan gives, the day's use and rain) into the next. days[k] is the day of plans[k]; days has one more
+// (each plan's day after); to_next[k] as make_plan's days_to_next. Stops at the first day it can't plan.
+std::vector<Plan> plan_ahead(SmartConfig c, const Forecast& f, double lat, double lon, const std::vector<PlanDay>& days,
+                             const std::vector<int>& to_next, int no_from, int no_to);
 
 }  // namespace rb

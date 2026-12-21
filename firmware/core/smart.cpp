@@ -592,4 +592,25 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
   return p;
 }
 
+std::vector<Plan> plan_ahead(SmartConfig c, const Forecast& f, double lat, double lon, const std::vector<PlanDay>& days,
+                             const std::vector<int>& to_next, int no_from, int no_to) {
+  std::vector<Plan> out;
+  for (size_t k = 0; k + 1 < days.size() && k < to_next.size(); k++) {
+    Plan p = make_plan(c, f, lat, lon, days[k], days[k + 1], to_next[k], no_from, no_to);
+    if (!p.ok) break;
+    Weather24 w = sum_weather(f, days[k].midnight, days[k].midnight + 86400, lat, lon);
+    out.push_back(p);
+    if (!w.et_known) break;
+    int month = month_of(days[k].midnight + 12 * 3600);
+    for (SmartZone& z : c.zones) {
+      if (!z.on) continue;
+      double given = 0;
+      if (p.water)
+        for (const ZonePlan& r : p.zones) if (r.zone == z.zone && r.seconds > 0) given = r.need_in;
+      update_deficit(z, w.et0_in, w.rain_in, given, month, sun_k(z, w));
+    }
+  }
+  return out;
+}
+
 }  // namespace rb

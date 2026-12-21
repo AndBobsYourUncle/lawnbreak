@@ -1548,6 +1548,21 @@ static void test_smart() {
     parse_open_meteo(smart_meteo(d1 - 86400, 96, 2.5, [](int64_t) { return 5.0; }, nullptr, frozen), f);
     Plan pf = make_plan(cr, f, 35.37, -119.02, {d1, true}, {d1 + 86400, true}, 1, -1, -1);
     CHECK(pf.ok && !pf.water && pf.summary == "Too cold to water tomorrow (27 °F)", "frozen all morning: no watering, and it says why");
+    // Looking ahead: a week of forecast runs the lawn forward, watering when due, and finds the next ones
+    parse_open_meteo(smart_meteo(d1 - 86400, 8 * 24, 7.6, [](int64_t) { return 5.0; }), f);
+    SmartConfig ca = cr;
+    ca.zones[0].deficit_in = 0;   // just watered
+    std::vector<PlanDay> wk;
+    std::vector<int> nx;
+    for (int k = 0; k < 7; k++) wk.push_back({d1 + int64_t(k) * 86400, true}), nx.push_back(1);
+    std::vector<Plan> ah = plan_ahead(ca, f, 35.37, -119.02, wk, nx, -1, -1);
+    int waters = 0, first = -1;
+    for (size_t k = 0; k < ah.size(); k++) if (ah[k].water) { waters++; if (first < 0) first = int(k); }
+    CHECK(ah.size() == 6 && !ah[0].water && first >= 1 && waters >= 2 && waters <= 4,
+          "a week ahead in summer: not tomorrow (just watered), then every couple of days");
+    ca.zones[0].deficit_in = 0;
+    parse_open_meteo(smart_meteo(d1 - 86400, 3 * 24, 7.6, [](int64_t) { return 5.0; }), f);
+    CHECK(plan_ahead(ca, f, 35.37, -119.02, wk, nx, -1, -1).size() <= 2, "and only as far as the forecast reaches");
   }
   // Learning from looks
   {
@@ -1651,6 +1666,16 @@ static void test_smart() {
   CHECK(sim.obj[0x1D].v[18] != 360, "smart: the preview wrote nothing");
   a.smart_tick();
   CHECK(sim.obj[0x1D].v[18] == 360 && sim.obj[0x1D].v[19] == 1440, "smart: the nightly run set D to start at 6:00, once");
+  {
+    int on = 0;
+    for (int k = 0; k < 7; k++) on += sim.obj[0x10].v[size_t(21 + k)] != 0;
+    CHECK(on == 1 && sim.obj[0x10].v[size_t(21 + tom.tm_wday)] != 0, "smart: only tomorrow is on (the forecast shows nothing else due)");
+  }
+  {
+    int w0 = sim.start_writes;
+    CHECK(w0 > 0 && a.handle("POST", "/api/smart/run", "").status == 200 && sim.start_writes == w0,
+          "smart: a check with the same plan leaves the controller alone (no write)");
+  }
   CHECK(sim.obj[0x15].v[66] >= 115 * 60 && sim.obj[0x15].v[66] <= 135 * 60 && sim.obj[0x15].v[67] == 0,
         "smart: zone 1 about two hours, zone 2 (not due) none");
   CHECK(sim.obj[0x18].v[3] == 100, "smart: seasonal adjust at 100% so the minutes mean what they say");

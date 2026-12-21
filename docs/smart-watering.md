@@ -142,6 +142,10 @@ Try two or three spots. If you pick wrong, the looks correct it over a few weeks
 
 ## The program
 
-Pick a program you don't use for anything else (D by default). Every evening at 8 pm it rewrites that program's
-start times, minutes and days. The app warns you when a zone is also in another program (it would get watered
+Pick a program you don't use for anything else (D by default). Every evening at 8 pm it looks a week ahead: it
+runs each lawn forward day by day with the forecast (its use, rain, and the waterings it would do) and finds the
+next few waterings. The program gets just those days, with the next watering's start time and minutes (a program
+has one set for all its days; each evening refines them as the forecast firms up). So the controller, and the app
+("Then likely Sat 26, Tue 29"), always show when it really expects to water, and nothing else. The controller is
+only written when something changed. If the module goes away, the program runs those days and then stops. The app warns you when a zone is also in another program (it would get watered
 twice) and can take it out.

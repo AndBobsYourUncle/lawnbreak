@@ -134,7 +134,35 @@ bool Api::run_smart(int64_t now, bool write, Plan& plan, std::string& err) {
     days_to_next++;
   }
   mark("days");
-  plan = make_plan(c, f, wc.lat, wc.lon, d1, d2, days_to_next, rules.no_from, rules.no_to);
+  // Tomorrow and the days after it, as far as the forecast goes (6 days: each a different weekday from today's)
+  std::vector<PlanDay> days;
+  std::vector<int> to_next;
+  std::vector<int> wday;
+  for (int k = 1; k <= 7; k++) {
+    struct tm tk;
+    PlanDay d;
+    d.midnight = local_midnight(now, k, &tk);
+    d.allowed = allowed(tk);
+    days.push_back(d);
+    wday.push_back(tk.tm_wday);
+    int n = 1;
+    while (n < 7) {
+      local_midnight(now, k + n, &tn);
+      if (allowed(tn)) break;
+      n++;
+    }
+    to_next.push_back(n);
+  }
+  (void)d1, (void)d2, (void)days_to_next;
+  std::vector<Plan> ahead = plan_ahead(c, f, wc.lat, wc.lon, days, to_next, rules.no_from, rules.no_to);
+  if (ahead.empty()) plan = make_plan(c, f, wc.lat, wc.lon, d1, d2, days_to_next, rules.no_from, rules.no_to);   // its "why not"
+  else plan = ahead[0];
+  const Plan* next = nullptr;   // the first watering ahead: its times and minutes go in the program
+  for (size_t k = 0; k < ahead.size(); k++) {
+    if (!ahead[k].water) continue;
+    if (!next) next = &ahead[k];
+    if (k) plan.ahead.push_back(ahead[k].start);
+  }
   mark("plan");
   if (!write) return true;
   {
@@ -154,21 +182,34 @@ bool Api::run_smart(int64_t now, bool write, Plan& plan, std::string& err) {
       Program p = s.programs[size_t(c.program)];
       p.mode = 0;   // custom days; the cycle length stays as read (our ME3 refuses 1, 2026-12-20)
       p.seasonal_pct = 100;
-      // The days the rules allow (odd/even can't be said in weekdays: all of them), so that if the module goes
-      // away the controller carries on with the last plan on allowed days.
-      for (int i = 0; i < 7; i++) p.days[i] = rules.days != "weekdays" || (rules.weekdays >> i & 1);
-      if (plan.water) {
-        p.days[t1.tm_wday] = true;
-        for (int i = 0; i < kStarts; i++) p.starts[i] = i < int(plan.starts_min.size()) ? plan.starts_min[size_t(i)] : kNoStart;
+      // Only the days it expects to water: the controller (and the app) then show the real next waterings, not one
+      // every day that the evening plan takes back. If the module goes away, the program stops after them.
+      // A check after midnight, before the window ends, leaves this morning's watering as it was.
+      struct tm t0;
+      time_t tt0 = time_t(now);
+      localtime_r(&tt0, &t0);
+      bool today = p.days[t0.tm_wday] && t0.tm_hour * 60 + t0.tm_min < c.win_to;
+      const Program& was = s.programs[size_t(c.program)];
+      for (int i = 0; i < 7; i++) p.days[i] = false;
+      p.days[t0.tm_wday] = today;
+      // The expected watering days on, with the first one's times and minutes (one set for all its days; each
+      // evening's plan refines them). None expected: no day on, the minutes stay, unused.
+      for (size_t k = 0; k < ahead.size(); k++) if (ahead[k].water) p.days[wday[k]] = true;
+      if (next) {
+        for (int i = 0; i < kStarts; i++) p.starts[i] = i < int(next->starts_min.size()) ? next->starts_min[size_t(i)] : kNoStart;
         for (int i = 0; i < kZoneSlots; i++) p.run_s[i] = 0;
-        for (const ZonePlan& z : plan.zones) if (z.zone >= 1 && z.zone <= kZoneSlots) p.run_s[z.zone - 1] = uint32_t(z.cycle_seconds);
-      } else {
-        p.days[t1.tm_wday] = false;   // keep the last minutes for the fallback; just not tomorrow
+        for (const ZonePlan& z : next->zones) if (z.zone >= 1 && z.zone <= kZoneSlots) p.run_s[z.zone - 1] = uint32_t(z.cycle_seconds);
       }
+      bool same = was.mode == p.mode && was.seasonal_pct == p.seasonal_pct;
+      for (int i = 0; i < 7; i++) same &= was.days[i] == p.days[i];
+      for (int i = 0; i < kStarts; i++) same &= was.starts[i] == p.starts[i];
+      for (int i = 0; i < kZoneSlots; i++) same &= was.run_s[i] == p.run_s[i];
       auto cmd = std::make_shared<Command>();
       cmd->type = CmdType::WriteProgram;
       cmd->prog = p;
-      if (!c_.submit(cmd, 8000)) {
+      if (same) {
+        // the controller already has it: no write
+      } else if (!c_.submit(cmd, 8000)) {
         plan.ok = false;
         action = "Couldn't write the plan to program " + letter(c.program) + ": " + cmd->error;
       }
@@ -558,6 +599,8 @@ std::string Api::smart_json(const Plan* preview, int64_t preview_at) {
     << ",\"deferred\":" << (p.deferred ? "true" : "false") << ",\"start\":" << p.start << ",\"start_min\":" << p.start_min
     << ",\"starts_min\":[";
   for (size_t i = 0; i < p.starts_min.size(); i++) o << (i ? "," : "") << p.starts_min[i];
+  o << "],\"ahead\":[";
+  for (size_t i = 0; i < p.ahead.size(); i++) o << (i ? "," : "") << p.ahead[i];
   o << "]"
     << ",\"loss\":" << num(p.loss) << ",\"sunrise\":" << p.sunrise << ",\"summary\":" << json::str(p.summary) << ",\"zones\":[";
   first = true;
