@@ -2,6 +2,7 @@
 // evapotranspiration (ET0) and rain, and a start time chosen for the least wind. Pure logic: the Api feeds it the
 // forecast, the runs that happened and the watering rules, and writes the plan into one program on the controller.
 #pragma once
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <vector>
