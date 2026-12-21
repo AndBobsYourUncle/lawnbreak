@@ -28,7 +28,9 @@ struct SmartZoneSetup: View {
     @State private var saving = false
     @State private var error: String?
 
-    private var members: [Int] { free.filter { picked.contains($0) } }
+    /// The zones it waters, fixed at Next: saving takes them out of `free`, which would empty this mid-step.
+    @State private var chosen: [Int]?
+    private var members: [Int] { chosen ?? free.filter { picked.contains($0) } }
     private var cleanName: String { name.trimmingCharacters(in: .whitespaces) }
     private var nameTaken: Bool { taken.contains { $0.caseInsensitiveCompare(cleanName) == .orderedSame } }
     private func zoneName(_ z: Int) -> String { controller.status?.zones.first { $0.zone == z }?.name ?? "Zone \(z)" }
@@ -83,7 +85,7 @@ struct SmartZoneSetup: View {
                 TextField("For example Front lawn", text: $name).textFieldStyle(.roundedBorder)
                 if nameTaken { Text("Already taken. Try Front lawn or Back lawn.").font(.lbCaption).foregroundStyle(Theme.sun) }
             }
-            Button("Next") { step = kind == "lawn" ? .grass : .sun }
+            Button("Next") { chosen = free.filter { picked.contains($0) }; step = kind == "lawn" ? .grass : .sun }
                 .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout).font(.lbStrong)
                 .disabled(members.isEmpty || cleanName.isEmpty || nameTaken)
         case .grass:
@@ -162,6 +164,7 @@ struct SmartZoneSetup: View {
         let tagged = free.filter { !k.isEmpty && zoneKind($0) == k }
         picked = Set(tagged)
         name = taken.contains { $0.caseInsensitiveCompare(suggested) == .orderedSame } ? "" : suggested
+        chosen = nil
         step = .zones
     }
 
