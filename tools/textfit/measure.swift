@@ -25,7 +25,9 @@ func width(_ s: String) -> CGFloat {
 let items = try! JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))) as! [[String: Any]]
 for it in items {
     let kind = it["kind"] as! String, text = it["text"] as! String
-    let inset: CGFloat = kind == "foot" ? 72 : 128   // grouped-form footer vs a card subtitle beside an icon and chevron
+    // grouped-form footer or a form row's text; a full-width page (16 pt margins); a label with an icon in a form;
+    // a card subtitle beside an icon and chevron (must stay one line)
+    let inset: CGFloat = ["foot": 72, "page": 32, "icon": 104][kind] ?? 128
     var report: [String] = []
     var bad = false
     for sw in screens {

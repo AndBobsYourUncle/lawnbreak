@@ -54,8 +54,8 @@ struct SmartWateringView: View {
                     Section {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("How's the \(lawnName(ask.zone)) looking?").font(.lbStrong)
-                            Text(ask.reason == "due" ? "It should be due for water soon. Your answer tunes its watering."
-                                                     : "It was watered recently. Your answer tunes its watering.")
+                            Text(ask.reason == "due" ? "It's nearly due for water. Your answer tunes it."
+                                                     : "It was watered lately. Your answer tunes it.")
                                 .font(.lbCaption).foregroundStyle(.secondary)
                             LookButtons { report(ask.zone, $0) }
                         }
@@ -66,7 +66,7 @@ struct SmartWateringView: View {
                     Section {
                         VStack(alignment: .leading, spacing: 8) {
                             Label("Add your lawns and beds", systemImage: "leaf.circle.fill").font(.lbStrong).foregroundStyle(Theme.water)
-                            Text("For each one: what it is, which zones water it, then a few quick questions about grass, sun, soil and sprinklers. \"Not sure\" is always an answer.")
+                            Text("What it is, which zones water it, and a few quick questions. \"Not sure\" is always an answer.")
                                 .font(.lbCaption).foregroundStyle(.secondary)
                             Button("Add a lawn or bed") { adding = true }.buttonStyle(.borderedProminent)
                         }
@@ -94,7 +94,7 @@ struct SmartWateringView: View {
                 } footer: {
                     VStack(alignment: .leading, spacing: 4) {
                         FootText(!lawns.isEmpty
-                                 ? "Waters each lawn when about half the water in its roots is used, then refills it: deep, every few days. It rewrites program \(s.program) each evening."
+                                 ? "Waters a lawn when about half the water in its roots is used: deeply, every few days."
                                  : "Add at least one lawn or bed first.")
                         Link("How it works", destination: URL(string: "https://github.com/AndBobsYourUncle/lawnbreak/blob/main/docs/smart-watering.md")!)
                             .font(.lbCaption)
@@ -126,16 +126,17 @@ struct SmartWateringView: View {
                 } header: { Text("When") } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         if s.win_to >= 15 * 60 {
-                            Label("Evening watering leaves grass wet all night, which invites fungus.", systemImage: "exclamationmark.triangle.fill")
+                            Label("Watering at night invites fungus.", systemImage: "exclamationmark.triangle.fill")
                                 .font(.lbCaption).foregroundStyle(Theme.sun)
                         }
-                        FootText("It starts at the calmest, coolest time in this window. Use a program for nothing else.")
+                        FootText("It starts at the calmest, coolest time in this window.")
+                        FootText("Each evening this replaces program \(s.program)'s times and minutes, so keep \(s.program) just for this.")
                     }
                 }
                 Section {
                     Toggle("Ask how they look", isOn: Binding(get: { s.check_ins ?? true }, set: { save(["check_ins": $0]) }))
                 } footer: {
-                    FootText("Now and then a notification asks how a lawn looks. At most once a day.")
+                    FootText("Now and then it asks how a lawn looks.")
                 }
             } else if let error {
                 Section { Text(error).foregroundStyle(Theme.alert) }
@@ -192,7 +193,7 @@ struct SmartWateringView: View {
             }
             .disabled(working || lawns.isEmpty)
         } header: { Text("Tomorrow") } footer: {
-            FootText("Only shows the plan. Nothing changes until evening.")
+            FootText("Just a preview. Nothing changes until evening.")
         }
     }
 
@@ -362,7 +363,7 @@ struct SmartLawnView: View {
                             if let l = lawn { add(a.id, to: l, heads: heads, rate: rate ?? 1.5) }
                             adding = nil
                         }
-                        Text("Measured it? Pick any, then enter the rate on the zone's page.").font(.lbCaption).foregroundStyle(.secondary)
+                        Text("Measured it? Set the rate on its page.").font(.lbCaption).foregroundStyle(.secondary)
                     }
                     .padding()
                 }
@@ -499,8 +500,8 @@ struct SmartZoneView: View {
                 }
             } footer: {
                 FootText(z?.sunByHour == true
-                         ? "As you see it today. It follows the sun through the year."
-                         : "Shaded part of the day by a house or tree? Pick By the hour.")
+                         ? "As you see it today. It follows the sun all year."
+                         : "Shaded part of the day? Pick By the hour.")
             }
             if let z, z.on {
                 Section {

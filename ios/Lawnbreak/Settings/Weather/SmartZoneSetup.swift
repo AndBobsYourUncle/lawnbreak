@@ -63,7 +63,7 @@ struct SmartZoneSetup: View {
             choice("Vegetable garden", "Veggies and herbs", "carrot.fill") { begin("", "vegetables", "Vegetable garden") }
             choice("Desert or native plants", "Cactus, succulents, natives that need little water", "sun.dust.fill") { begin("beds", "natives", "Native plants") }
         case .zones:
-            question("Which zones water it?", "If two parts are quite different (another grass, or much more sun), make them two lawns: each learns on its own.")
+            question("Which zones water it?", "Two quite different parts? Make them separate lawns, so each one learns on its own.")
             ForEach(free, id: \.self) { z in
                 Toggle(isOn: Binding(get: { picked.contains(z) }, set: { on in
                     if on { picked.insert(z) } else { picked.remove(z) }
@@ -81,7 +81,7 @@ struct SmartZoneSetup: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Name").font(.lbCaption).foregroundStyle(.secondary)
                 TextField("For example Front lawn", text: $name).textFieldStyle(.roundedBorder)
-                if nameTaken { Text("There's already one called \(cleanName). Try Front lawn or Back lawn.").font(.lbCaption).foregroundStyle(Theme.sun) }
+                if nameTaken { Text("Already taken. Try Front lawn or Back lawn.").font(.lbCaption).foregroundStyle(Theme.sun) }
             }
             Button("Next") { step = kind == "lawn" ? .grass : .sun }
                 .buttonStyle(.borderedProminent)
@@ -102,12 +102,12 @@ struct SmartZoneSetup: View {
             choice("No, it goes brown or tan", "A warm-season grass, like Bermuda or zoysia.", "sun.max") { plant = "warm_grass"; step = .sun }
             choice("Not sure", "Starts as cool-season grass. You can change it later.", "questionmark.circle") { plant = "cool_grass"; step = .sun }
         case .sun:
-            question("How much sun does \(it) get?", members.count > 1 ? "On a summer day. If one zone gets more or less, change that zone later." : "On a summer day.")
+            question("How much sun does \(it) get?", members.count > 1 ? "On a summer day. You can change a single zone later." : "On a summer day.")
             choice("Full sun", "Sun most of the day.", "sun.max.fill") { sun = "full"; step = .soil }
             choice("Part shade", "Sun about half the day.", "cloud.sun.fill") { sun = "part"; step = .soil }
             choice("Mostly shade", "Under trees or beside the house most of the day.", "cloud.fill") { sun = "shade"; step = .soil }
         case .soil:
-            question("What's the soil like?", "Squeeze a handful of damp soil from a few inches down.")
+            question("What's the soil like?", "Squeeze some damp soil from a few inches down.")
             DisclosureGroup("How to check") {
                 VStack(alignment: .leading, spacing: 8) {
                     howTo(1, "Push a trowel or long screwdriver 3 to 6 inches into the ground and pry up a small plug. The day after watering is easiest. Press the grass back down after; it recovers.")
@@ -127,12 +127,12 @@ struct SmartZoneSetup: View {
             choice("Not sure", "Starts as loam, and adjusts from how it looks.", "questionmark.circle") { soil = "loam"; step = .heads(0) }
         case .heads(let i):
             question("What do \(zoneName(members[i]))'s sprinklers look like when they run?",
-                     members.count > 1 ? "Run that zone for a minute and watch one. Zone \(i + 1) of \(members.count)." : "Run the zone for a minute and watch one.")
+                     members.count > 1 ? "Run that zone a minute and watch one. Zone \(i + 1) of \(members.count)." : "Run the zone for a minute and watch one.")
             SprinklerChoices(choice: choice) { heads, rate in
                 if let rate { pick(i, heads, rate) } else { measured = ""; step = .measured(i) }
             }
         case .measured(let i):
-            question("How fast does \(zoneName(members[i])) water?", "Cups out for 15 minutes on a calm morning: the average depth times 4.")
+            question("How fast does \(zoneName(members[i])) water?", "Set cups out for 15 minutes on a calm morning. The rate is their average depth × 4.")
             HStack {
                 TextField("For example 1.5", text: $measured).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
                 Text("inches per hour").foregroundStyle(.secondary)
