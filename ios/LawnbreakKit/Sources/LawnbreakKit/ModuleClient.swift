@@ -340,6 +340,8 @@ public struct ModuleAPI {
     }
     /// Tomorrow's plan from now, changing nothing.
     public func previewSmart() async throws -> SmartState { try await call("POST", "api/smart/preview", timeout: 30, as: SmartState.self) }
+    /// Plans tomorrow for real and writes it into the program (smart watering must be on).
+    public func runSmart() async throws -> SmartState { try await call("POST", "api/smart/run", timeout: 40, as: SmartState.self) }
     /// What it would decide right now (changes nothing).
     public func checkWeather() async throws -> WeatherState { try await call("POST", "api/weather/check", as: WeatherState.self) }
 

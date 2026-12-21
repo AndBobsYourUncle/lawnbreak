@@ -186,7 +186,7 @@ struct SmartWateringView: View {
             }
             .disabled(working || lawns.isEmpty)
         } header: { Text("Tomorrow") } footer: {
-            FootText("A check changes nothing. It plans each evening.")
+            FootText(checkWrites ? "Checking updates program \(s.program) too." : "A check changes nothing. It plans each evening.")
         }
     }
 
@@ -259,10 +259,26 @@ struct SmartWateringView: View {
         }
     }
 
+    /// Smart watering on: plan again for real, so the program follows what you just changed. Off, or while its
+    /// program is running (rewriting it mid-run would cut it short): only see what it would do.
+    private var checkWrites: Bool {
+        guard let s, s.enabled else { return false }
+        return controller.status?.current?.program != s.program
+    }
+
     private func preview() {
         guard let api = controller.api else { previewError = "Not connected"; return }
         working = true
         Task {
+            if checkWrites {
+                do {
+                    s = try await api.runSmart()
+                    previewPlan = nil
+                    previewError = nil
+                } catch { previewError = error.localizedDescription }
+                working = false
+                return
+            }
             do {
                 let r = try await api.previewSmart()
                 if let p = r.plan { previewPlan = p; previewError = nil } else { previewError = r.error.isEmpty ? "No plan came back" : r.error }
