@@ -353,7 +353,7 @@ void share_area(SmartConfig& c, int from) {
   SmartZone s = *src;
   for (SmartZone& z : c.zones)
     if (z.zone != from && z.area == s.area)
-      z.plant = s.plant, z.soil = s.soil, z.sun = s.sun, z.adjust = s.adjust, z.use_k = s.use_k, z.hold_k = s.hold_k, z.looks = s.looks;
+      z.plant = s.plant, z.soil = s.soil, z.adjust = s.adjust, z.use_k = s.use_k, z.hold_k = s.hold_k, z.looks = s.looks;
 }
 
 Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, PlanDay day1, PlanDay day2, int days_to_next,

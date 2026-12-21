@@ -502,7 +502,7 @@ Response Api::smart_route(const std::string& method, const std::vector<std::stri
             }
         }
       }
-      if (zv.get("plant") || zv.get("soil") || zv.get("sun") || zv.get("adjust")) shared_from.push_back(z->zone);
+      if (zv.get("plant") || zv.get("soil") || zv.get("adjust")) shared_from.push_back(z->zone);   // sun stays per zone
       if (const json::Value* x = zv.get("heads")) {
         if (x->type != json::Value::String || !sane_name(x->str, {"", "spray", "rotor", "rotary", "drip", "bubbler", "measured"}))
           return error(400, "heads: spray, rotor, rotary, drip, bubbler or measured");

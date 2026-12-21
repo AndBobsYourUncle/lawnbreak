@@ -311,6 +311,9 @@ final class ControllerStore {
         if let s = try await op(api) { status = s }
     }
 
+    /// A reply that carries the new status (a zone's kind changed elsewhere): show it now, before the stream does.
+    func apply(_ s: ModuleStatus?) { if let s { status = s } }
+
     /// The module by whichever way works right now (direct, else the relay), for work in the background.
     func routedAPI() async -> ModuleAPI? { await chooseRoute() }
 

@@ -1635,9 +1635,9 @@ static void test_smart() {
         r.body.find("\"use_k\":0.87,\"hold_k\":1.00,\"looks\":1,\"area\":\"Front lawn\"}") != std::string::npos,
         "smart: joining a lawn takes its settings and what it learned, not its sprinklers");
   CHECK(c2.handle("PUT", "/api/smart", "{\"zones\":[{\"zone\":1,\"area\":\"bad\\tname\"}]}").status == 400, "smart: no tabs in an area name");
-  r = c2.handle("PUT", "/api/smart", "{\"zones\":[{\"zone\":2,\"sun\":\"part\"}]}");
-  CHECK(r.body.find("\"zone\":1,\"on\":true,\"rate_in_hr\":0.40,\"heads\":\"\",\"plant\":\"tall_fescue\",\"soil\":\"loam\",\"sun\":\"part\"") != std::string::npos,
-        "smart: a change on one zone of a lawn is the whole lawn's");
+  r = c2.handle("PUT", "/api/smart", "{\"zones\":[{\"zone\":2,\"soil\":\"clay\",\"sun\":\"part\"}]}");
+  CHECK(r.body.find("\"zone\":1,\"on\":true,\"rate_in_hr\":0.40,\"heads\":\"\",\"plant\":\"tall_fescue\",\"soil\":\"clay\",\"sun\":\"full\"") != std::string::npos,
+        "smart: soil set on one zone of a lawn is the whole lawn's; sun stays the zone's own");
   r = c2.handle("POST", "/api/smart/report", "{\"zone\":2,\"looks\":\"soggy\"}");
   CHECK(r.status == 200 && r.body.find("\"looks\":2,\"area\":\"Front lawn\"},{\"zone\":2") != std::string::npos, "smart: a look at one part teaches the whole lawn");
   CHECK(c2.handle("GET", "/api/activity", "").body.find("Front lawn looks soggy") != std::string::npos, "smart: logged by the lawn's name");
