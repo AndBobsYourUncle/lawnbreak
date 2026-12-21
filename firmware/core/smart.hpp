@@ -25,6 +25,11 @@ struct SmartZone {
   double use_k = 1.0;            // how fast it uses water
   double hold_k = 1.0;           // how much its roots hold
   int looks = 0;
+  // In direct sun between these (minutes after local midnight; -1: no shade that end of the day), as the owner saw
+  // it on the day `sun_at`. From that day's sun they become the height of what shades it (a house, a tree), and so
+  // the shade times for every other day of the year. Both -1: the `sun` preset.
+  int sun_from = -1, sun_to = -1;
+  int64_t sun_at = 0;
   std::string area;              // the lawn or bed it's part of ("Front lawn"); zones in one area share all but sprinklers and sun                 // how many times the owner has said how it looks (fewer check-ins as it grows)
 };
 
@@ -41,7 +46,7 @@ bool known_plant(const std::string& plant);
 // The plant's coefficient; for grasses, month by month (1-12; 0 = the year's average), from UC's turf
 // coefficients (Meyer & Gibeault): cool-season grass uses relatively more in spring, less in winter.
 double plant_kc(const std::string& plant, int month = 0);
-double zone_kc(const SmartZone& z, int month);   // plant x sun x the owner's adjust x what's been learned
+double zone_kc(const SmartZone& z, int month, double sun = -1);   // plant x sun x the owner's adjust x what's been learned
 double root_in(const std::string& plant);
 double soil_awc(const std::string& soil);   // available water, inches per inch of soil
 double sun_factor(const std::string& sun);
@@ -78,11 +83,24 @@ double hargreaves_in(double tmin_c, double tmax_c, double lat_deg, int day_of_ye
 int64_t sunrise_utc(double lat, double lon, int64_t noonish);
 
 // Water used (inches of ET0) and rain (inches) between two times, from the hourly forecast.
-struct Weather24 { double et0_in = 0, rain_in = 0; bool et_known = false; };
-Weather24 sum_weather(const Forecast& f, int64_t from, int64_t to, double lat);
+struct Weather24 {
+  double et0_in = 0, rain_in = 0;
+  double et0_hour[24] = {};   // the ET0 by local hour, for zones in sun only part of the day
+  double elev[24][4] = {};    // the sun's height (degrees) at each quarter of each local hour
+  bool am[24][4] = {};        // before solar noon (the sun in the east)
+  bool has_sun = false;
+  double lat = 0, lon = 0;
+  bool et_known = false;
+};
+Weather24 sum_weather(const Forecast& f, int64_t from, int64_t to, double lat, double lon = NAN);
+// The sun's height above the horizon (degrees) at `t`, and whether it's still in the eastern half of the sky.
+double sun_elevation(double lat, double lon, int64_t t, bool* morning = nullptr);
+// The day's sun factor: with sun hours set, each hour's ET0 counts in full in sun and half in shade, so afternoon
+// shade (the hottest hours) counts for more than morning shade; otherwise the sun preset's factor.
+double sun_k(const SmartZone& z, const Weather24& w);
 
 // Update one zone's deficit: crop water use minus rain that soaks in, minus water given (already net of wind).
-void update_deficit(SmartZone& z, double et0_in, double rain_in, double given_in, int month = 0);
+void update_deficit(SmartZone& z, double et0_in, double rain_in, double given_in, int month = 0, double sun = -1);
 double effective_rain(double rain_in);   // what soaks in: none under 0.1 in, then 80%
 
 // The owner looked at the zone: "dry", "fine" or "soggy". z.deficit_in must be the model's estimate right now;

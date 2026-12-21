@@ -113,9 +113,9 @@ bool Api::run_smart(int64_t now, bool write, Plan& plan, std::string& err) {
   plan = make_plan(c, f, wc.lat, wc.lon, d1, d2, days_to_next, rules.no_from, rules.no_to);
   if (!write) return true;
   {
-    Weather24 w1 = sum_weather(f, d1.midnight, d1.midnight + 86400, wc.lat);
+    Weather24 w1 = sum_weather(f, d1.midnight, d1.midnight + 86400, wc.lat, wc.lon);
     std::lock_guard<std::mutex> g(mu_);
-    for (const SmartZone& z : c.zones) smart_use_[z.zone] = w1.et0_in * zone_kc(z, t1.tm_mon + 1);
+    for (const SmartZone& z : c.zones) smart_use_[z.zone] = w1.et0_in * zone_kc(z, t1.tm_mon + 1, sun_k(z, w1));
   }
 
   // 3. Into the controller's program.
@@ -178,7 +178,7 @@ bool Api::smart_advance(int64_t now, const Forecast& f, SmartConfig& c, int64_t 
     for (const RunEntry& e : history_) if (e.seconds > 0 && e.t >= from) runs.push_back(e);
   }
   int64_t a = std::max(from, now - 24 * 3600);
-  Weather24 w = sum_weather(f, a, now, wc.lat);
+  Weather24 w = sum_weather(f, a, now, wc.lat, wc.lon);
   if (!w.et_known) return false;
   time_t tt = time_t(now);
   struct tm lt;
@@ -188,7 +188,7 @@ bool Api::smart_advance(int64_t now, const Forecast& f, SmartConfig& c, int64_t 
     double given = 0;
     for (const RunEntry& e : runs)
       if (e.zone == z.zone && e.t >= a) given += e.seconds / 3600.0 * z.rate_in_hr * (1 - loss_over(f, e.t, e.seconds));
-    update_deficit(z, w.et0_in, w.rain_in, given, lt.tm_mon + 1);
+    update_deficit(z, w.et0_in, w.rain_in, given, lt.tm_mon + 1, sun_k(z, w));
   }
   return true;
 }
@@ -386,7 +386,7 @@ std::string Api::smart_json(const Plan* preview, int64_t preview_at) {
   bool first = true;
   for (const SmartZone& z : smart_.zones) {
     o << (first ? "" : ",") << "{\"zone\":" << z.zone << ",\"on\":" << (z.on ? "true" : "false") << ",\"rate_in_hr\":" << num(z.rate_in_hr) << ",\"heads\":" << json::str(z.heads)
-      << ",\"plant\":" << json::str(z.plant) << ",\"soil\":" << json::str(z.soil) << ",\"sun\":" << json::str(z.sun)
+      << ",\"plant\":" << json::str(z.plant) << ",\"soil\":" << json::str(z.soil) << ",\"sun\":" << json::str(z.sun) << ",\"sun_from\":" << z.sun_from << ",\"sun_to\":" << z.sun_to << ",\"sun_at\":" << z.sun_at
       << ",\"adjust\":" << num(z.adjust) << ",\"deficit_in\":" << num(z.deficit_in) << ",\"bucket_in\":" << num(bucket_in(z))
       << ",\"kc\":" << num(zone_kc(z, month)) << ",\"use_k\":" << num(z.use_k) << ",\"hold_k\":" << num(z.hold_k)
       << ",\"looks\":" << z.looks << ",\"area\":" << json::str(z.area) << "}";
@@ -520,6 +520,13 @@ Response Api::smart_route(const std::string& method, const std::vector<std::stri
         if (x->type != json::Value::String || !sane_name(x->str, {"full", "part", "shade"})) return error(400, "sun: full, part or shade");
         z->sun = x->str;
       }
+      for (auto [k, out] : {std::pair<const char*, int*>{"sun_from", &z->sun_from}, {"sun_to", &z->sun_to}})
+        if (const json::Value* x = zv.get(k)) {
+          if (!x->is_int() || x->num < -1 || x->num > 1440) return error(400, "sun_from / sun_to: minutes after midnight, or -1 for none");
+          *out = int(x->num);
+        }
+      if (z->sun_from >= 0 && z->sun_to >= 0 && z->sun_to <= z->sun_from) return error(400, "the sun hours end before they start");
+      if (zv.get("sun_from") || zv.get("sun_to")) z->sun_at = clock_ ? clock_() : int64_t(time(nullptr));   // their day sets the angles
       if (const json::Value* x = zv.get("adjust")) {
         if (x->type != json::Value::Number || x->num < 0.5 || x->num > 1.5) return error(400, "adjust: 0.5 to 1.5");
         z->adjust = x->num;
@@ -562,7 +569,7 @@ Response Api::smart_route(const std::string& method, const std::vector<std::stri
 }
 
 // smart \t on \t program \t win_from \t win_to \t balance up to (unix) \t last night (yyyymmdd) \t check-ins
-// szone \t zone \t on \t rate \t plant \t soil \t sun \t adjust \t deficit \t use_k \t hold_k \t looks \t heads \t area
+// szone \t zone \t on \t rate \t plant \t soil \t sun \t adjust \t deficit \t use_k \t hold_k \t looks \t heads \t area \t sun_from \t sun_to \t sun_at
 std::string Api::smart_line() {   // called with mu_ held
   if (smart_.zones.empty() && !smart_.enabled) return "";
   std::string b = "smart\t" + std::string(smart_.enabled ? "1" : "0") + "\t" + std::to_string(smart_.program) + "\t" +
@@ -571,7 +578,7 @@ std::string Api::smart_line() {   // called with mu_ held
   for (const SmartZone& z : smart_.zones)
     b += "szone\t" + std::to_string(z.zone) + "\t" + (z.on ? "1" : "0") + "\t" + num(z.rate_in_hr, "%.3f") + "\t" + z.plant + "\t" + z.soil +
          "\t" + z.sun + "\t" + num(z.adjust) + "\t" + num(z.deficit_in, "%.3f") + "\t" + num(z.use_k, "%.3f") + "\t" +
-         num(z.hold_k, "%.3f") + "\t" + std::to_string(z.looks) + "\t" + z.heads + "\t" + z.area + "\n";
+         num(z.hold_k, "%.3f") + "\t" + std::to_string(z.looks) + "\t" + z.heads + "\t" + z.area + "\t" + std::to_string(z.sun_from) + "\t" + std::to_string(z.sun_to) + "\t" + std::to_string(z.sun_at) + "\n";
   return b;
 }
 
@@ -606,6 +613,8 @@ void Api::smart_load(const std::string& line) {   // called with mu_ held, at st
     if (f.size() >= 12) z.looks = std::atoi(f[11].c_str());
     if (f.size() >= 13) z.heads = f[12];
     if (f.size() >= 14) z.area = f[13];
+    if (f.size() >= 16) z.sun_from = std::atoi(f[14].c_str()), z.sun_to = std::atoi(f[15].c_str());
+    if (f.size() >= 17) z.sun_at = std::strtoll(f[16].c_str(), nullptr, 10);
     if (z.zone >= 1 && z.zone <= kZoneSlots) smart_.zones.push_back(z);
   }
 }

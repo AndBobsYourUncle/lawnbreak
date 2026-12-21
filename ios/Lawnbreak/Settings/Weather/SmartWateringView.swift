@@ -291,11 +291,11 @@ struct SmartLawnView: View {
                     Picker("Soil", selection: Binding(get: { l.lead.soil }, set: { shared(l, ["soil": $0]) })) {
                         Text("Sandy").tag("sand"); Text("Loam").tag("loam"); Text("Clay").tag("clay")
                     }
-                    Picker("Sun", selection: Binding(get: { Set(l.zones.map(\.sun)).count == 1 ? l.lead.sun : "" }, set: { v in
-                        if !v.isEmpty { each(l, ["sun": v]) }
+                    Picker("Sun", selection: Binding(get: { Set(l.zones.map(\.sun)).count == 1 && !l.zones.contains(where: \.sunByHour) ? l.lead.sun : "" }, set: { v in
+                        if !v.isEmpty { each(l, ["sun": v, "sun_from": -1, "sun_to": -1]) }
                     })) {
                         Text("Full sun").tag("full"); Text("Part shade").tag("part"); Text("Mostly shade").tag("shade")
-                        if Set(l.zones.map(\.sun)).count > 1 { Text("Differs by zone").tag("") }
+                        if Set(l.zones.map(\.sun)).count > 1 || l.zones.contains(where: \.sunByHour) { Text("Differs by zone").tag("") }
                     }
                     VStack(alignment: .leading) {
                         Text("Fine-tune")
@@ -308,7 +308,7 @@ struct SmartLawnView: View {
                         .font(.lbCaption).foregroundStyle(.secondary)
                     }
                 } header: { Text("What's there") } footer: {
-                    FootText("Plants set how much water it uses and how deep the roots reach; soil, how much those roots hold. Sun can differ by zone: set it on the zone.")
+                    FootText("Plants set how much water it uses and how deep the roots reach; soil, how much those roots hold. Sun can differ by zone, down to when shade reaches each one: set it on the zone.")
                 }
                 Section {
                     ForEach(l.zones) { z in
@@ -476,11 +476,27 @@ struct SmartZoneView: View {
                 FootText("Put 4–6 straight-sided cups (tuna cans work) around the zone, run it for 15 minutes on a calm morning, and measure the water in each. The average depth × 4 is the rate. Typical: spray heads about 1.5, rotors about 0.5, rotary nozzles about 0.4.")
             }
             Section {
-                Picker("Sun", selection: Binding(get: { z?.sun ?? "full" }, set: { save(["sun": $0]) })) {
+                Picker("Sun", selection: Binding(get: { z?.sunByHour == true ? "hours" : (z?.sun ?? "full") }, set: { v in
+                    if v == "hours" { save(["sun": "full", "sun_from": -1, "sun_to": 16 * 60]) }
+                    else { save(["sun": v, "sun_from": -1, "sun_to": -1]) }
+                })) {
                     Text("Full sun").tag("full"); Text("Part shade").tag("part"); Text("Mostly shade").tag("shade")
+                    Text("By the hour").tag("hours")
+                }
+                if let z, z.sunByHour {
+                    Toggle("Shaded in the morning", isOn: Binding(get: { (z.sun_from ?? -1) >= 0 }, set: { save(["sun_from": $0 ? 9 * 60 : -1, "sun_to": z.sun_to ?? -1]) }))
+                    if (z.sun_from ?? -1) >= 0 {
+                        DatePicker("Sun reaches it at", selection: minutes(z.sun_from ?? 540) { save(["sun_from": $0, "sun_to": z.sun_to ?? -1]) }, displayedComponents: .hourAndMinute)
+                    }
+                    Toggle("Shaded in the afternoon", isOn: Binding(get: { (z.sun_to ?? -1) >= 0 }, set: { save(["sun_to": $0 ? 16 * 60 : -1, "sun_from": z.sun_from ?? -1]) }))
+                    if (z.sun_to ?? -1) >= 0 {
+                        DatePicker("Shade reaches it at", selection: minutes(z.sun_to ?? 960) { save(["sun_to": $0, "sun_from": z.sun_from ?? -1]) }, displayedComponents: .hourAndMinute)
+                    }
                 }
             } footer: {
-                FootText("Just this zone's part of \(lawn).")
+                FootText(z?.sunByHour == true
+                         ? "Set the times as you see them today. From your location, it works out how high the house or trees reach in the sky, so the shade comes earlier in winter and later in summer by itself. Afternoon shade counts most: those are the hottest hours."
+                         : "Just this zone's part of \(lawn). If a house or tree shades it part of the day, pick By the hour.")
             }
             if let z, z.on {
                 Section {
@@ -510,6 +526,14 @@ struct SmartZoneView: View {
         let v = Double(rate.replacingOccurrences(of: ",", with: ".")) ?? 0
         guard v > 0, abs(v - (z?.rate_in_hr ?? 0)) > 0.001 else { return }
         save(["rate_in_hr": v, "heads": "measured"])
+    }
+
+    /// A time of day for minutes after midnight, saved as minutes (to the quarter hour).
+    private func minutes(_ m: Int, _ set: @escaping (Int) -> Void) -> Binding<Date> {
+        Binding(get: { Calendar.current.date(bySettingHour: m / 60, minute: m % 60, second: 0, of: .now) ?? .now }, set: { d in
+            let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+            set((c.hour ?? 0) * 60 + ((c.minute ?? 0) / 15) * 15)
+        })
     }
 
     private func save(_ fields: [String: Any]) {

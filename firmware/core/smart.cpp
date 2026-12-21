@@ -92,7 +92,62 @@ double sun_factor(const std::string& s) {
   return 1.0;
 }
 double bucket_in(const SmartZone& z) { return soil_awc(z.soil) * root_in(z.plant) * z.hold_k; }
-double zone_kc(const SmartZone& z, int month) { return plant_kc(z.plant, month) * sun_factor(z.sun) * z.adjust * z.use_k; }
+double zone_kc(const SmartZone& z, int month, double sun) {
+  return plant_kc(z.plant, month) * (sun >= 0 ? sun : sun_factor(z.sun)) * z.adjust * z.use_k;
+}
+
+double sun_elevation(double lat, double lon, int64_t t, bool* morning) {
+  const double r = M_PI / 180;
+  double d = t / 86400.0 - 10957.5;   // days since J2000
+  double g = (357.529 + 0.98560028 * d) * r, q = 280.459 + 0.98564736 * d;
+  double L = (q + 1.915 * std::sin(g) + 0.020 * std::sin(2 * g)) * r, e = (23.439 - 0.00000036 * d) * r;
+  double ra = std::atan2(std::cos(e) * std::sin(L), std::cos(L)), dec = std::asin(std::sin(e) * std::sin(L));
+  double gmst = std::fmod(18.697374558 + 24.06570982441908 * d, 24);
+  double ha = (gmst * 15 + lon) * r - ra;
+  if (morning) *morning = std::sin(ha) < 0;
+  return std::asin(std::sin(lat * r) * std::sin(dec) + std::cos(lat * r) * std::cos(dec) * std::cos(ha)) / r;
+}
+
+namespace {
+// What shades a zone, as heights in the sky: the sun's height when the owner said the sun reached it (morning)
+// and when shade reached it (afternoon), on the day they said so. -1: nothing shades that end of the day.
+void shade_angles(const SmartZone& z, double lat, double lon, double& am, double& pm) {
+  am = pm = -1;
+  time_t tt = time_t(z.sun_at);
+  struct tm lt;
+  localtime_r(&tt, &lt);
+  auto at = [&](int minute) {
+    struct tm m = lt;
+    m.tm_hour = minute / 60, m.tm_min = minute % 60, m.tm_sec = 0, m.tm_isdst = -1;
+    return std::max(0.0, sun_elevation(lat, lon, int64_t(mktime(&m))));
+  };
+  if (z.sun_from >= 0) am = at(z.sun_from);
+  if (z.sun_to >= 0) pm = at(z.sun_to);
+}
+}  // namespace
+
+double sun_k(const SmartZone& z, const Weather24& w) {
+  if (z.sun_from < 0 && z.sun_to < 0) return sun_factor(z.sun);
+  double am = -1, pm = -1;
+  bool angles = w.has_sun && z.sun_at > 0;
+  if (angles) shade_angles(z, w.lat, w.lon, am, pm);
+  double total = 0, got = 0;
+  for (int h = 0; h < 24; h++) {
+    double e = w.et0_hour[h], lit = 0;
+    for (int k = 0; k < 4; k++) {
+      bool in_sun;
+      if (angles) in_sun = w.elev[h][k] > (w.am[h][k] ? am : pm);   // above what shades it, on its side of the sky
+      else {
+        int m = h * 60 + k * 15 + 7;
+        in_sun = (z.sun_from < 0 || m >= z.sun_from) && (z.sun_to < 0 || m < z.sun_to);
+      }
+      lit += in_sun ? 0.25 : 0;
+    }
+    total += e;
+    got += e * (lit + 0.5 * (1 - lit));   // shade still dries about half as fast (the sky's light, the warm air)
+  }
+  return total > 0 ? got / total : sun_factor(z.sun);
+}
 
 double soil_intake(const std::string& s) {
   if (s == "sand") return 0.8;
@@ -162,8 +217,19 @@ int64_t sunrise_utc(double lat, double lon, int64_t noonish) {
   return day0 + int64_t(std::lround(m * 60));
 }
 
-Weather24 sum_weather(const Forecast& f, int64_t from, int64_t to, double lat) {
+Weather24 sum_weather(const Forecast& f, int64_t from, int64_t to, double lat, double lon) {
   Weather24 w;
+  w.lat = lat, w.lon = lon;
+  if (!std::isnan(lon)) {   // the sun's path over the day, for zones that are shaded part of it
+    w.has_sun = true;
+    for (int64_t t = from; t < to; t += 900) {
+      time_t tt = time_t(t);
+      struct tm lt;
+      localtime_r(&tt, &lt);
+      int k = lt.tm_min / 15;
+      w.elev[lt.tm_hour][k] = sun_elevation(lat, lon, t + 450, &w.am[lt.tm_hour][k]);
+    }
+  }
   bool has_et = f.et0_mm.size() == f.t.size();
   double tmin = 99, tmax = -99, et = 0;
   int hours = 0;
@@ -171,21 +237,32 @@ Weather24 sum_weather(const Forecast& f, int64_t from, int64_t to, double lat) {
     if (f.t[i] < from || f.t[i] >= to) continue;
     hours++;
     w.rain_in += f.rain_mm[i] / 25.4;
-    if (has_et) et += f.et0_mm[i];
+    if (has_et) {
+      et += f.et0_mm[i];
+      time_t tt = time_t(f.t[i]);
+      struct tm lt;
+      localtime_r(&tt, &lt);
+      w.et0_hour[lt.tm_hour] += f.et0_mm[i] / 25.4;
+    }
     if (f.temp_c[i] < 90) tmin = std::min(tmin, f.temp_c[i]), tmax = std::max(tmax, f.temp_c[i]);
   }
   if (hours < 1 || hours < 0.75 * double(to - from) / 3600) return w;   // the forecast doesn't cover enough of it
   w.et_known = true;
   if (has_et) w.et0_in = et / 25.4;
-  else if (tmax > -99) w.et0_in = hargreaves_in(tmin, tmax, lat, doy_utc((from + to) / 2)) * (to - from) / 86400.0;
+  else if (tmax > -99) {
+    w.et0_in = hargreaves_in(tmin, tmax, lat, doy_utc((from + to) / 2)) * (to - from) / 86400.0;
+    double shape = 0;   // no hourly ET0: a day's usual curve, 6 am to 8 pm, highest early afternoon
+    for (int h = 6; h < 20; h++) shape += std::sin(M_PI * (h + 0.5 - 6) / 14);
+    for (int h = 6; h < 20; h++) w.et0_hour[h] = w.et0_in * std::sin(M_PI * (h + 0.5 - 6) / 14) / shape;
+  }
   else w.et_known = false;
   return w;
 }
 
 double effective_rain(double rain_in) { return rain_in < 0.1 ? 0 : rain_in * 0.8; }   // light rain mostly doesn't reach the roots
 
-void update_deficit(SmartZone& z, double et0_in, double rain_in, double given_in, int month) {
-  z.deficit_in = clamp(z.deficit_in + et0_in * zone_kc(z, month) - effective_rain(rain_in) - given_in, 0, bucket_in(z));
+void update_deficit(SmartZone& z, double et0_in, double rain_in, double given_in, int month, double sun) {
+  z.deficit_in = clamp(z.deficit_in + et0_in * zone_kc(z, month, sun) - effective_rain(rain_in) - given_in, 0, bucket_in(z));
 }
 
 std::string learn(SmartZone& z, const std::string& looks, double hours_since, double last_given_in) {
@@ -359,7 +436,7 @@ void share_area(SmartConfig& c, int from) {
 Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, PlanDay day1, PlanDay day2, int days_to_next,
                int no_from, int no_to) {
   Plan p;
-  Weather24 w1 = sum_weather(f, day1.midnight, day1.midnight + 86400, lat);
+  Weather24 w1 = sum_weather(f, day1.midnight, day1.midnight + 86400, lat, lon);
   if (!w1.et_known) { p.summary = "No forecast for tomorrow, so the program is unchanged"; return p; }
   p.ok = true;
   p.sunrise = sunrise_utc(lat, lon, day1.midnight + 12 * 3600);
@@ -377,7 +454,7 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
     ZonePlan zp;
     zp.zone = z.zone;
     double b = bucket_in(z);
-    double use1 = w1.et0_in * zone_kc(z, month);   // tomorrow's use
+    double use1 = w1.et0_in * zone_kc(z, month, sun_k(z, w1));   // tomorrow's use
     bool trigger = z.deficit_in >= kTrigger * b;
     bool cant_wait = z.deficit_in + use1 * std::max(1, days_to_next) > kHardLimit * b;
     bool heat = heat_c >= 38 && z.deficit_in >= 0.3 * b;   // 100 °F or more coming: start it full
@@ -417,7 +494,7 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
     }
     double b = bucket_in(*z);
     if (!area_due || z->deficit_in < 0.25 * b) continue;
-    zp.need_in = std::min(z->deficit_in + w1.et0_in * zone_kc(*z, month) * 0.25, kMaxPerRun);
+    zp.need_in = std::min(z->deficit_in + w1.et0_in * zone_kc(*z, month, sun_k(*z, w1)) * 0.25, kMaxPerRun);
     char why[160];
     snprintf(why, sizeof why, "with the rest of %s; %s of %s used", z->area.c_str(), inches(z->deficit_in).c_str(), inches(b).c_str());
     zp.why = why;

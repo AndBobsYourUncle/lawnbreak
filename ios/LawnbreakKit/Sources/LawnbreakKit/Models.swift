@@ -307,6 +307,12 @@ public struct SmartState: Codable, Equatable {
         public var plant: String
         public var soil: String
         public var sun: String
+        /// In direct sun from / until (minutes after local midnight; -1 none), as seen on the day `sun_at`; the module
+        /// follows the sun's path from there for the rest of the year.
+        public var sun_from: Int?
+        public var sun_to: Int?
+        public var sun_at: Int?
+        public var sunByHour: Bool { (sun_from ?? -1) >= 0 || (sun_to ?? -1) >= 0 }
         public var adjust: Double
         public var deficit_in: Double
         public var bucket_in: Double
