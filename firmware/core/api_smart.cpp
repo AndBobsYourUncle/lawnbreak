@@ -111,8 +111,9 @@ bool Api::run_smart(int64_t now, bool write, Plan& plan, std::string& err) {
     from = smart_from_;
     for (const RunEntry& e : history_) if (e.seconds > 0 && e.t >= from) runs.push_back(e);
   }
-  // 1. The balance, from where it was left to now (a day at most: the forecast reaches back 24 hours).
-  bool updated = from > 0 && now - from >= 18 * 3600 && smart_advance(now, f, c, from);
+  // 1. The balance, from where it was left to now (a day at most: the forecast reaches back 24 hours). Any check
+  // brings it up to date, so one after a morning's watering counts that watering.
+  bool updated = from > 0 && now - from >= 10 * 60 && smart_advance(now, f, c, from);
   mark("balance");
   // 2. Tomorrow, under the watering rules.
   auto allowed = [&](const struct tm& t) {
