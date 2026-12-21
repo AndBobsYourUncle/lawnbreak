@@ -96,6 +96,19 @@ struct SmartZoneSetup: View {
             choice("Mostly shade", "Under trees or beside the house most of the day.", "cloud.fill") { sun = "shade"; step = .soil }
         case .soil:
             question("What's the soil like?", "Squeeze a handful of damp soil from a few inches down.")
+            DisclosureGroup("How to check") {
+                VStack(alignment: .leading, spacing: 8) {
+                    step(1, "Push a trowel or long screwdriver 3 to 6 inches into the lawn and pry up a small plug. The day after watering is easiest. Press the grass back down after; it recovers.")
+                    step(2, "Take a walnut-sized lump, pick out roots and pebbles, and add a few drops of water until it's like damp putty.")
+                    step(3, "Squeeze it into a ball. Falls apart and feels gritty: sandy. Holds, but crumbles when poked: loam. Holds firm and feels sticky: go on to 4.")
+                    step(4, "Push it out between thumb and finger into a flat ribbon. Breaks before an inch: loam. Longer than an inch and sticky: clay.")
+                    Text("Try two or three spots. Puddles or runoff soon after watering also point to clay; drying out within a day points to sand. If you pick wrong, it corrects itself from how the lawn looks.")
+                        .font(.lbCaption).foregroundStyle(.secondary)
+                }
+                .padding(.top, 6)
+            }
+            .padding(12)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
             choice("Gritty, falls apart", "Sandy soil: water drains through fast.", "circle.grid.3x3") { soil = "sand"; step = .heads(0) }
             choice("Holds its shape, crumbles when poked", "Loam: the in-between most yards have.", "square.grid.3x3.fill") { soil = "loam"; step = .heads(0) }
             choice("Sticky, makes a ribbon", "Clay: holds lots of water, soaks it up slowly.", "rectangle.fill") { soil = "clay"; step = .heads(0) }
@@ -137,6 +150,13 @@ struct SmartZoneSetup: View {
         sprinklers[members[i]] = (heads, rate)
         error = nil
         if i + 1 < members.count { step = .heads(i + 1) } else { save() }
+    }
+
+    private func step(_ n: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("\(n)").font(.lbStrong).foregroundStyle(Theme.water).frame(width: 16)
+            Text(text).font(.lbCaption).fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     private func question(_ title: String, _ hint: String) -> some View {
