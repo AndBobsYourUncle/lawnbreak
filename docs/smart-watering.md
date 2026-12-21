@@ -70,9 +70,12 @@ The app suggests the zones you've already tagged with that kind (Today → Edit 
 ## Sprinklers
 
 How fast a zone puts down water, in inches an hour, turns inches into minutes. You can start with the type
-(typical rates: spray heads 1.5, rotors 0.5, rotary nozzles 0.4, drip 0.5, bubblers 1.0), but the cup test is
-better: put 4–6 straight-sided cups (tuna cans work) around the zone, run it for 15 minutes on a calm morning,
-and multiply the average depth by 4.
+(typical rates: spray heads 1.5, rotors 0.5, rotary nozzles 0.4, drip 0.5, bubblers 1.0), but measuring is
+better. On the zone's page, **Measure with rain gauges** runs the zone alone for 10 minutes, then asks for the
+readings and works out the rate (average depth × 6). Use straight-sided rain gauges (tuna cans work), 4–6 of
+them, on a calm morning. Where zones overlap, put them in this zone's own area, up to about halfway to the
+next zone's sprinklers, skip any that only caught spray from another zone, and empty them between zones.
+10 minutes keeps a fast spray zone under the top of a 1.5 inch gauge.
 
 When sprinklers put water down faster than the soil soaks it in (spray heads on loam or clay), it waters in
 rounds (up to 6) with a soak between: 15 minutes for sand, 30 for loam, 60 for clay.

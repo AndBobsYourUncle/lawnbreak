@@ -456,6 +456,7 @@ struct SmartZoneView: View {
     @State private var rate = ""
     @State private var error: String?
     @FocusState private var rateFocused: Bool
+    @State private var measuring = false
 
     private var z: SmartState.Zone? { state?.zones.first { $0.zone == zone } }
 
@@ -472,7 +473,7 @@ struct SmartZoneView: View {
                     if let r = typical[h] { rate = String(format: "%.2f", r); save(["heads": h, "rate_in_hr": r]) } else { save(["heads": h]) }
                 })) {
                     Text("Spray heads").tag("spray"); Text("Rotors").tag("rotor"); Text("Rotary nozzles").tag("rotary")
-                    Text("Drip").tag("drip"); Text("Bubblers").tag("bubbler"); Text("Measured (cup test)").tag("measured")
+                    Text("Drip").tag("drip"); Text("Bubblers").tag("bubbler"); Text("Measured").tag("measured")
                     if (z?.heads ?? "").isEmpty { Text("Not set").tag("") }
                 }
                 HStack {
@@ -481,9 +482,8 @@ struct SmartZoneView: View {
                 }
                 .onSubmit { saveRate() }
                 .onChange(of: rateFocused) { _, f in if !f { saveRate() } }
-            } header: { Text("How fast it waters") } footer: {
-                FootText("Cup test: a few cups out, 15 minutes on a calm morning, average depth × 4.")
-            }
+                Button("Measure with rain gauges") { measuring = true }
+            } header: { Text("How fast it waters") }
             Section {
                 Picker("Sun", selection: Binding(get: { z?.sunByHour == true ? "hours" : (z?.sun ?? "full") }, set: { v in
                     if v == "hours" { save(["sun": "full", "sun_from": -1, "sun_to": 16 * 60]) }
@@ -530,6 +530,12 @@ struct SmartZoneView: View {
         .navigationBarTitleDisplayMode(.inline)
         .contentMargins(.bottom, 24, for: .scrollContent)   // room above the tab bar, like the other screens
         .onAppear { if let r = z?.rate_in_hr, r > 0 { rate = String(format: "%.2f", r) } }
+        .sheet(isPresented: $measuring) {
+            MeasureRate(controller: controller, zone: zone, name: name) { r in
+                rate = String(format: "%.2f", r)
+                save(["rate_in_hr": r, "heads": "measured"])
+            }
+        }
     }
 
     private func saveRate() {

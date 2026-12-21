@@ -132,7 +132,7 @@ struct SmartZoneSetup: View {
                 if let rate { pick(i, heads, rate) } else { measured = ""; step = .measured(i) }
             }
         case .measured(let i):
-            question("How fast does \(zoneName(members[i])) water?", "Set cups out for 15 minutes on a calm morning. The rate is their average depth × 4.")
+            question("How fast does \(zoneName(members[i])) water?", "Put rain gauges out and run it for 10 minutes. The rate is their average depth × 6.")
             HStack {
                 TextField("For example 1.5", text: $measured).keyboardType(.decimalPad).textFieldStyle(.roundedBorder)
                 Text("inches per hour").foregroundStyle(.secondary)
@@ -148,7 +148,7 @@ struct SmartZoneSetup: View {
                 Text("\(cleanName) is set up").font(.title2.bold())
                 Text(sprinklers.values.allSatisfy { $0.heads == "measured" }
                      ? "Its watering is worked out each day from the weather. Saying how it looks now and then fine-tunes it."
-                     : "It starts from what those sprinklers usually put down; a cup test makes it more accurate. Saying how it looks now and then fine-tunes it.")
+                     : "It starts from what those sprinklers usually put down. Measure a zone from its page to make it exact. Saying how it looks now and then fine-tunes it.")
                     .foregroundStyle(.secondary)
                 Button("Done") { dismiss() }.buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout).font(.lbStrong)
             }
@@ -245,6 +245,6 @@ struct SprinklerChoices: View {
         choice("Rotary nozzles", "Pop up and turn slowly with lots of thin streams.", "rays") { picked("rotary", 0.4) }
         choice("Drip", "Small tubes or emitters dripping at the plants.", "drop") { picked("drip", 0.5) }
         choice("Bubblers", "Water bubbles up around the base of plants or trees.", "drop.circle") { picked("bubbler", 1.0) }
-        choice("I measured it", "With the cup test, in inches per hour.", "ruler") { picked("measured", nil) }
+        choice("I measured it", "With rain gauges, in inches per hour.", "ruler") { picked("measured", nil) }
     }
 }
