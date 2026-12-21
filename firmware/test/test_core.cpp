@@ -1565,6 +1565,11 @@ static void test_smart() {
     SmartZone k = z;
     for (int i = 0; i < 20; i++) k.deficit_in = 0, learn(k, "dry", 10, 0.5);
     CHECK(k.hold_k >= 0.5 - 1e-9 && k.hold_k < 0.55, "learning is capped");
+    SmartZone nw = z;   // a new lawn, never watered on record, said to be dry: due, but nothing learned
+    nw.deficit_in = 0, nw.looks = 0;
+    m = learn(nw, "dry", -1, 0);
+    CHECK(nw.use_k == z.use_k && nw.hold_k == z.hold_k && nw.deficit_in >= 0.6 * bucket_in(nw) - 1e-9,
+          "a first dry answer on a new lawn makes it due without learning");
   }
 
   // Evaporation and wet leaves: calm all day, water use only from 13:00 UTC (the sun up in Bakersfield, sunrise about

@@ -304,6 +304,13 @@ struct SmartLawnView: View {
                     FootText("Each answer tunes its watering.")
                 }
                 Section {
+                    Picker("Right now", selection: Binding(get: { level(l) }, set: { setLevel(l, $0) })) {
+                        Text("Full").tag(0.0); Text("Some used").tag(0.35); Text("Due for water").tag(0.6)
+                    }
+                } header: { Text("Water in the roots") } footer: {
+                    FootText("New ones start full. Dry now? Pick Due for water.")
+                }
+                Section {
                     Picker("Plants", selection: Binding(get: { l.lead.plant }, set: { shared(l, ["plant": $0]) })) {
                         ForEach(SmartState.plants, id: \.id) { Text($0.name).tag($0.id) }
                     }
@@ -425,6 +432,17 @@ struct SmartLawnView: View {
             f["area"] = l.area
             sendRaw([f])
         }
+    }
+
+    /// How much of its water the lawn has used, as the picker's step: Full, Some used, Due for water.
+    private func level(_ l: SmartLawn) -> Double {
+        let on = l.zones.filter { $0.on && $0.bucket_in > 0 }
+        let f = on.isEmpty ? 0 : on.map { $0.deficit_in / $0.bucket_in }.reduce(0, +) / Double(on.count)
+        return f < 0.2 ? 0 : f < 0.5 ? 0.35 : 0.6
+    }
+    /// Sets the level on every zone (it's per zone, as a share of each one's own roots). Changes nothing it learned.
+    private func setLevel(_ l: SmartLawn, _ f: Double) {
+        sendRaw(l.zones.map { ["zone": $0.zone, "deficit_in": f * $0.bucket_in] })
     }
 
     private func remove(_ l: SmartLawn) {

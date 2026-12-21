@@ -271,6 +271,12 @@ std::string learn(SmartZone& z, const std::string& looks, double hours_since, do
   char m[260];
   std::string out;
   auto bound = [](double& k) { k = clamp(k, 0.5, 1.6); };
+  if (hours_since < 0 && z.looks == 0) {   // a first answer, before any watering on record: its level was a guess
+    if (looks == "dry") z.deficit_in = std::max(z.deficit_in, 0.6 * b), out = "Dry, so it's due for water";
+    else if (looks == "soggy") z.deficit_in = 0, out = "Soggy, so it's full for now";
+    else out = "Fine, as expected";
+    return out;
+  }
   if (looks == "dry") {
     if (f < 0.55) {
       double step = clamp(1 + 0.3 * (0.6 / std::max(f, 0.15) - 1), 1.05, 1.25);
