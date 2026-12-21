@@ -173,18 +173,20 @@ struct SmartWateringView: View {
 
     @ViewBuilder private func planSection(_ s: SmartState) -> some View {
         Section {
-            if let p = s.plan, p.at > 0 {
+            if let p = previewPlan {
+                planView(p, "Checked just now")   // the same plan, worked out again now
+            } else if let p = s.plan, p.at > 0 {
                 planView(p, "Planned " + Date(timeIntervalSince1970: TimeInterval(p.at)).formatted(.relative(presentation: .named)))
             }
-            if !s.error.isEmpty { Label(s.error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.sun) }
+            if let e = previewError ?? (s.error.isEmpty ? nil : s.error) {
+                Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.sun)
+            }
             Button { preview() } label: {
-                if working { ProgressView() } else { Label("What would it do tomorrow?", systemImage: "wand.and.stars") }
+                if working { ProgressView() } else { Label(previewPlan != nil || (s.plan?.at ?? 0) > 0 ? "Check again" : "Check now", systemImage: "arrow.clockwise") }
             }
             .disabled(working || lawns.isEmpty)
-            if let p = previewPlan { planView(p, "If it planned now") }
-            if let previewError { Label(previewError, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.sun) }
         } header: { Text("Tomorrow") } footer: {
-            FootText("Just a preview. Nothing changes until evening.")
+            FootText("A check changes nothing. It plans each evening.")
         }
     }
 
@@ -260,12 +262,10 @@ struct SmartWateringView: View {
     private func preview() {
         guard let api = controller.api else { previewError = "Not connected"; return }
         working = true
-        previewPlan = nil
-        previewError = nil
         Task {
             do {
                 let r = try await api.previewSmart()
-                if let p = r.plan { previewPlan = p } else { previewError = r.error.isEmpty ? "No plan came back" : r.error }
+                if let p = r.plan { previewPlan = p; previewError = nil } else { previewError = r.error.isEmpty ? "No plan came back" : r.error }
             } catch { previewError = error.localizedDescription }
             working = false
         }
