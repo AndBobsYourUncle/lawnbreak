@@ -26,8 +26,8 @@ let items = try! JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURL
 for it in items {
     let kind = it["kind"] as! String, text = it["text"] as! String
     // grouped-form footer or a form row's text; a full-width page (16 pt margins); a label with an icon in a form;
-    // a card subtitle beside an icon and chevron (must stay one line)
-    let inset: CGFloat = ["foot": 72, "page": 32, "icon": 104][kind] ?? 128
+    // a sheet with 20 pt margins, and a bullet in one; a card subtitle beside an icon and chevron (must stay one line)
+    let inset: CGFloat = ["foot": 72, "page": 32, "icon": 104, "sheet": 40, "bullet": 56][kind] ?? 128
     var report: [String] = []
     var bad = false
     for sw in screens {

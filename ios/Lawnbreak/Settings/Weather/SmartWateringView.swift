@@ -36,6 +36,7 @@ struct SmartWateringView: View {
     @State private var error: String?
     @State private var thanks: String?
     @State private var adding = false
+    @State private var howItWorks = false
 
     private var zones: [Int] { (controller.status?.zones ?? []).filter { !$0.isHidden }.map(\.zone) }
     private func zoneName(_ z: Int) -> String { controller.status?.zones.first { $0.zone == z }?.name ?? "Zone \(z)" }
@@ -96,8 +97,7 @@ struct SmartWateringView: View {
                         FootText(!lawns.isEmpty
                                  ? "Waters a lawn when about half the water in its roots is used: deeply, every few days."
                                  : "Add at least one lawn or bed first.")
-                        Link("How it works", destination: URL(string: "https://github.com/AndBobsYourUncle/lawnbreak/blob/main/docs/smart-watering.md")!)
-                            .font(.lbCaption)
+                        Button("How it works") { howItWorks = true }.font(.lbCaption)
                     }
                 }
                 if !lawns.isEmpty {
@@ -147,7 +147,9 @@ struct SmartWateringView: View {
         }
         .navigationTitle("Water by the weather")
         .navigationBarTitleDisplayMode(.inline)
+        .contentMargins(.bottom, 24, for: .scrollContent)   // room above the tab bar, like the other screens
         .task { await load() }
+        .sheet(isPresented: $howItWorks) { SmartHowItWorks() }
         .sheet(isPresented: $adding) {
             SmartZoneSetup(controller: controller, free: free, taken: lawns.map(\.name), state: $s)
         }
@@ -350,6 +352,7 @@ struct SmartLawnView: View {
         }
         .navigationTitle(lawn?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
+        .contentMargins(.bottom, 24, for: .scrollContent)   // room above the tab bar, like the other screens
         .onAppear { name = lawn?.name ?? "" }
         .confirmationDialog("Stop watering \(lawn?.name ?? "it") by the weather?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Stop", role: .destructive) { if let l = lawn { remove(l) } }
@@ -369,6 +372,7 @@ struct SmartLawnView: View {
                 }
                 .navigationTitle("Add \(zoneName(a.id))")
                 .navigationBarTitleDisplayMode(.inline)
+        .contentMargins(.bottom, 24, for: .scrollContent)   // room above the tab bar, like the other screens
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { adding = nil } } }
             }
         }
@@ -524,6 +528,7 @@ struct SmartZoneView: View {
         }
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
+        .contentMargins(.bottom, 24, for: .scrollContent)   // room above the tab bar, like the other screens
         .onAppear { if let r = z?.rate_in_hr, r > 0 { rate = String(format: "%.2f", r) } }
     }
 
