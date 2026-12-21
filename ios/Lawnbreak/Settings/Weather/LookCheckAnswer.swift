@@ -2,7 +2,7 @@ import UserNotifications
 import LawnbreakKit
 
 extension LookCheck {
-    /// "Stop asking" on the notification: check-ins off for that controller (back on in Water by the weather).
+    /// "Stop asking" on the notification: check-ins off for that controller (back on in Smart watering).
     static func stopAsking(fleet: FleetStore?, controllerID: String) async {
         let api = await MainActor.run { fleet?.stores[controllerID]?.api }
         let n = UNMutableNotificationContent()
@@ -12,10 +12,10 @@ extension LookCheck {
             guard let api else { throw URLError(.notConnectedToInternet) }
             _ = try await api.setSmart(["check_ins": false])
             n.title = "Check-ins off"
-            n.body = "You can turn them back on in Water by the weather."
+            n.body = "You can turn them back on in Smart watering."
         } catch {
             n.title = "Couldn't reach the controller"
-            n.body = "Turn check-ins off in Water by the weather."
+            n.body = "Turn check-ins off in Smart watering."
         }
         try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "look-stop-\(controllerID)", content: n, trigger: nil))
     }

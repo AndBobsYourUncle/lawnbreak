@@ -1,10 +1,10 @@
-# Water by the weather
+# Smart watering
 
 Lawnbreak can work out each lawn's and bed's watering from the weather forecast, every evening, and set one of
 the controller's programs to match. The controller still does the watering, so if the module is ever unplugged,
 the controller keeps running the last plan.
 
-Settings → Water by the weather in the app. The API is in [api.md](api.md) (`/api/smart`), and the model is in
+Settings → Smart watering in the app. The API is in [api.md](api.md) (`/api/smart`), and the model is in
 `firmware/core/smart.cpp`.
 
 ## How often it waters

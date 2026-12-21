@@ -212,7 +212,7 @@ Response Api::smart_report(const std::string& body) {
     from = smart_from_;
   }
   for (const SmartZone& z : c.zones) if (z.zone == zone && z.on) rate = z.rate_in_hr;
-  if (rate <= 0) return error(400, "zone " + std::to_string(zone) + " isn't set up for watering by the weather");
+  if (rate <= 0) return error(400, "zone " + std::to_string(zone) + " isn't set up for smart watering");
   Forecast f;
   std::string err;
   if (!fetch_forecast(f, err)) return error(503, err);

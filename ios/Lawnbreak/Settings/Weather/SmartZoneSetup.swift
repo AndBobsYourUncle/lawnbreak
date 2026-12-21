@@ -1,7 +1,7 @@
 import SwiftUI
 import LawnbreakKit
 
-/// Adding a lawn or bed to water by the weather, for someone who knows nothing about lawns: what it is, which
+/// Adding a lawn or bed to smart watering, for someone who knows nothing about lawns: what it is, which
 /// zones water it (the zones already tagged that kind are suggested), a few plain questions about it once (each
 /// with a "not sure" way out), then what each zone's sprinklers look like, with typical rates so no cup test is
 /// needed to start. On the module it's one area: its zones share grass, soil and what's learned, and water together;

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Water by the weather, explained in a sheet: the short version of docs/smart-watering.md.
+/// Smart watering, explained in a sheet: the short version of docs/smart-watering.md.
 struct SmartHowItWorks: View {
     @Environment(\.dismiss) private var dismiss
 

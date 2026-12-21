@@ -1,7 +1,7 @@
 import SwiftUI
 import LawnbreakKit
 
-/// A lawn or bed watered by the weather: the zones in one area on the module (or a zone set up on its own,
+/// A lawn or bed in smart watering: the zones in one area on the module (or a zone set up on its own,
 /// before areas). Its zones share grass, soil and what's learned, and water together; sprinklers and sun are each zone's.
 struct SmartLawn: Identifiable, Equatable {
     let id: String          // the area's name, or "#3" for a zone on its own
@@ -26,7 +26,7 @@ struct SmartLawn: Identifiable, Equatable {
     }
 }
 
-/// Settings → Water by the weather: your lawns and beds each get what they used, in inches, from the forecast's
+/// Settings → Smart watering: your lawns and beds each get what they used, in inches, from the forecast's
 /// evapotranspiration and rain, at the calmest time in the window. The module plans every evening and writes one
 /// program (firmware core/api_smart.cpp); the controller runs it by itself.
 struct SmartWateringView: View {
@@ -41,7 +41,7 @@ struct SmartWateringView: View {
     private var zones: [Int] { (controller.status?.zones ?? []).filter { !$0.isHidden }.map(\.zone) }
     private func zoneName(_ z: Int) -> String { controller.status?.zones.first { $0.zone == z }?.name ?? "Zone \(z)" }
     private var lawns: [SmartLawn] { SmartLawn.all(s, zoneName: zoneName) }
-    /// Zones in no lawn or bed: not watered by the weather.
+    /// Zones in no lawn or bed: not in smart watering.
     private var free: [Int] {
         let used = Set(lawns.flatMap { $0.zones.map(\.zone) })
         return zones.filter { !used.contains($0) }
@@ -90,12 +90,12 @@ struct SmartWateringView: View {
                     Section { Label(thanks, systemImage: "leaf.fill").foregroundStyle(Theme.water) }
                 }
                 Section {
-                    Toggle("Water by the weather", isOn: Binding(get: { s.enabled }, set: { save(["enabled": $0]) }))
+                    Toggle("Smart watering", isOn: Binding(get: { s.enabled }, set: { save(["enabled": $0]) }))
                         .disabled(working || lawns.isEmpty)
                 } footer: {
                     VStack(alignment: .leading, spacing: 4) {
                         FootText(!lawns.isEmpty
-                                 ? "Waters a lawn when about half the water in its roots is used: deeply, every few days."
+                                 ? "Learns your lawn, sun and weather."
                                  : "Add at least one lawn or bed first.")
                         Button("How it works") { howItWorks = true }.font(.lbCaption)
                     }
@@ -112,7 +112,7 @@ struct SmartWateringView: View {
                         }
                     } header: { Text("Lawns and beds") } footer: {
                         if !free.isEmpty {
-                            FootText("Not watered by the weather: " + ListFormatter.localizedString(byJoining: free.map(zoneName)) + ".")
+                            FootText("Not in smart watering: " + ListFormatter.localizedString(byJoining: free.map(zoneName)) + ".")
                         }
                     }
                 }
@@ -145,7 +145,7 @@ struct SmartWateringView: View {
             }
             if let error, s != nil { Section { Text(error).foregroundStyle(Theme.alert) } }
         }
-        .navigationTitle("Water by the weather")
+        .navigationTitle("Smart watering")
         .navigationBarTitleDisplayMode(.inline)
         .contentMargins(.bottom, 24, for: .scrollContent)   // room above the tab bar, like the other screens
         .task { await load() }
@@ -343,7 +343,7 @@ struct SmartLawnView: View {
                         .onChange(of: nameFocused) { _, f in if !f { rename(l) } }
                 } header: { Text("Name") }
                 Section {
-                    Button("Stop watering \(l.name) by the weather", role: .destructive) { confirmRemove = true }
+                    Button("Turn off smart watering for \(l.name)", role: .destructive) { confirmRemove = true }
                 } footer: {
                     FootText("Its setup is kept if you add it back.")
                 }
@@ -354,7 +354,7 @@ struct SmartLawnView: View {
         .navigationBarTitleDisplayMode(.inline)
         .contentMargins(.bottom, 24, for: .scrollContent)   // room above the tab bar, like the other screens
         .onAppear { name = lawn?.name ?? "" }
-        .confirmationDialog("Stop watering \(lawn?.name ?? "it") by the weather?", isPresented: $confirmRemove, titleVisibility: .visible) {
+        .confirmationDialog("Turn off smart watering for \(lawn?.name ?? "it")?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Stop", role: .destructive) { if let l = lawn { remove(l) } }
         }
         .sheet(item: Binding(get: { adding.map { AddingZone(id: $0) } }, set: { adding = $0?.id })) { a in
@@ -462,7 +462,7 @@ struct SmartZoneView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Water by the weather", isOn: Binding(get: { z?.on ?? false }, set: { save(["on": $0]) }))
+                Toggle("Smart watering", isOn: Binding(get: { z?.on ?? false }, set: { save(["on": $0]) }))
             } footer: {
                 FootText("Off: it stays in \(lawn) but isn't watered.")
             }
