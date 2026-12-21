@@ -34,6 +34,8 @@ struct SmartWateringView: View {
     @State private var s: SmartState?
     @State private var working = false
     @State private var error: String?
+    @State private var previewPlan: SmartState.Plan?
+    @State private var previewError: String?
     @State private var thanks: String?
     @State private var adding = false
     @State private var howItWorks = false
@@ -172,30 +174,35 @@ struct SmartWateringView: View {
     @ViewBuilder private func planSection(_ s: SmartState) -> some View {
         Section {
             if let p = s.plan, p.at > 0 {
-                Label {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(p.summary).font(.lbStrong)
-                        ForEach(p.zones.filter { $0.seconds > 0 || $0.need_in > 0 }) { z in
-                            Text("\(zoneName(z.zone)): " + (z.seconds > 0
-                                 ? String(format: "%.2f in, %d min", z.need_in, (z.seconds + 59) / 60) + (z.wind_mph > 0 ? String(format: " (wind %.0f mph)", z.wind_mph) : "")
-                                 : z.why))
-                                .font(.lbCaption).foregroundStyle(.secondary)
-                        }
-                        Text("Planned " + Date(timeIntervalSince1970: TimeInterval(p.at)).formatted(.relative(presentation: .named)))
-                            .font(.lbCaption).foregroundStyle(.tertiary)
-                    }
-                } icon: {
-                    Image(systemName: p.water ? "drop.fill" : p.deferred ? "wind" : "checkmark.circle")
-                        .foregroundStyle(p.water ? Theme.water : Theme.sun)
-                }
+                planView(p, "Planned " + Date(timeIntervalSince1970: TimeInterval(p.at)).formatted(.relative(presentation: .named)))
             }
             if !s.error.isEmpty { Label(s.error, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.sun) }
             Button { preview() } label: {
                 if working { ProgressView() } else { Label("What would it do tomorrow?", systemImage: "wand.and.stars") }
             }
             .disabled(working || lawns.isEmpty)
+            if let p = previewPlan { planView(p, "If it planned now") }
+            if let previewError { Label(previewError, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.sun) }
         } header: { Text("Tomorrow") } footer: {
             FootText("Just a preview. Nothing changes until evening.")
+        }
+    }
+
+    private func planView(_ p: SmartState.Plan, _ caption: String) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(p.summary).font(.lbStrong)
+                ForEach(p.zones.filter { $0.seconds > 0 || $0.need_in > 0 }) { z in
+                    Text("\(zoneName(z.zone)): " + (z.seconds > 0
+                         ? String(format: "%.2f in, %d min", z.need_in, (z.seconds + 59) / 60) + (z.wind_mph > 0 ? String(format: " (wind %.0f mph)", z.wind_mph) : "")
+                         : z.why))
+                        .font(.lbCaption).foregroundStyle(.secondary)
+                }
+                Text(caption).font(.lbCaption).foregroundStyle(.tertiary)
+            }
+        } icon: {
+            Image(systemName: p.water ? "drop.fill" : p.deferred ? "wind" : "checkmark.circle")
+                .foregroundStyle(p.water ? Theme.water : Theme.sun)
         }
     }
 
@@ -251,10 +258,15 @@ struct SmartWateringView: View {
     }
 
     private func preview() {
-        guard let api = controller.api else { return }
+        guard let api = controller.api else { previewError = "Not connected"; return }
         working = true
+        previewPlan = nil
+        previewError = nil
         Task {
-            do { s = try await api.previewSmart(); error = nil } catch { self.error = error.localizedDescription }
+            do {
+                let r = try await api.previewSmart()
+                if let p = r.plan { previewPlan = p } else { previewError = r.error.isEmpty ? "No plan came back" : r.error }
+            } catch { previewError = error.localizedDescription }
             working = false
         }
     }
