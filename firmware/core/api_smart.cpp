@@ -10,6 +10,7 @@
 //   POST /api/smart/preview    tomorrow's plan from now, changing nothing
 //   POST /api/smart/run        the nightly run, now
 //   POST /api/smart/report     {"zone": 3, "looks": "dry" | "fine" | "soggy"}: the owner looked; the zone learns
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <ctime>
@@ -74,8 +75,21 @@ bool Api::fetch_forecast(Forecast& f, std::string& err) {
 
 // Update the balance to `now` and plan tomorrow. With write = false nothing is kept or sent (the preview).
 bool Api::run_smart(int64_t now, bool write, Plan& plan, std::string& err) {
+  auto t0 = std::chrono::steady_clock::now();
+  auto mark = [&](const char* step) {
+    long ms = long(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count());
+    std::lock_guard<std::mutex> g(mu_);
+    smart_trace_ += std::string(smart_trace_.empty() ? "" : ", ") + step + " " + std::to_string(ms);
+  };
+  {
+    std::lock_guard<std::mutex> g(mu_);
+    smart_trace_.clear();
+  }
+  mark(write ? "run" : "preview");
   Forecast f;
-  if (!fetch_forecast(f, err)) return false;
+  bool fetched = fetch_forecast(f, err);
+  mark(fetched ? "forecast" : "forecast failed");
+  if (!fetched) return false;
   SmartConfig c;
   Rules rules;
   WeatherConfig wc;
@@ -91,6 +105,7 @@ bool Api::run_smart(int64_t now, bool write, Plan& plan, std::string& err) {
   }
   // 1. The balance, from where it was left to now (a day at most: the forecast reaches back 24 hours).
   bool updated = from > 0 && now - from >= 18 * 3600 && smart_advance(now, f, c, from);
+  mark("balance");
   // 2. Tomorrow, under the watering rules.
   auto allowed = [&](const struct tm& t) {
     if (rules.days == "weekdays") return (rules.weekdays >> t.tm_wday & 1) != 0;
@@ -110,7 +125,9 @@ bool Api::run_smart(int64_t now, bool write, Plan& plan, std::string& err) {
     if (allowed(tn)) break;
     days_to_next++;
   }
+  mark("days");
   plan = make_plan(c, f, wc.lat, wc.lon, d1, d2, days_to_next, rules.no_from, rules.no_to);
+  mark("plan");
   if (!write) return true;
   {
     Weather24 w1 = sum_weather(f, d1.midnight, d1.midnight + 86400, wc.lat, wc.lon);
@@ -405,7 +422,7 @@ std::string Api::smart_json(const Plan* preview, int64_t preview_at) {
         first = false;
       }
   }
-  o << "],\"error\":" << json::str(smart_error_) << ",\"ask\":";
+  o << "],\"error\":" << json::str(smart_error_) << ",\"trace\":" << json::str(smart_trace_) << ",\"ask\":";
   if (smart_ask_.zone) o << "{\"zone\":" << smart_ask_.zone << ",\"at\":" << smart_ask_.at << ",\"reason\":" << json::str(smart_ask_.reason) << "}";
   else o << "null";
   o << ",\"plan\":";
@@ -439,7 +456,12 @@ Response Api::smart_route(const std::string& method, const std::vector<std::stri
     std::string err;
     if (p[2] == "preview") {
       if (!run_smart(now, false, plan, err)) return error(503, err);
-      return {200, "application/json", smart_json(&plan, now)};
+      std::string out = smart_json(&plan, now);
+      {
+        std::lock_guard<std::mutex> g(mu_);
+        smart_trace_ += ", reply built";
+      }
+      return {200, "application/json", out};
     }
     {
       std::lock_guard<std::mutex> g(mu_);

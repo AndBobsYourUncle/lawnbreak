@@ -357,6 +357,7 @@ class Api {
   int smart_day_ = 0;               // yyyymmdd of the last nightly run
   int64_t smart_try_ = 0;
   std::string smart_error_;
+  std::string smart_trace_;   // the last run or preview: each step and the ms it took (finding slow steps on a module)
   std::map<int, double> smart_use_;      // each zone's forecast water use for the day being planned (for check-ins)
   std::map<int, int64_t> smart_asked_;   // when each zone was last asked how it looks
   struct SmartAsk { int zone = 0; int64_t at = 0; std::string reason; };
