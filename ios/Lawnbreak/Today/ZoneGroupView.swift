@@ -9,15 +9,34 @@ struct ZoneGroupView: View {
     let name: String
     @State private var s: SmartState?
     @State private var error: String?
+    @State private var learned: String?   // what your last look taught it
 
     private var lawn: ZoneGroup? { ZoneGroup.all(s).first { $0.name == name } }
     private var program: Program? { store.programs.first { $0.isSmart && ($0.smart?.groups.contains(name) ?? false) } }
     private func zoneName(_ z: Int) -> String { store.status?.zones.first { $0.zone == z }?.name ?? "Zone \(z)" }
     private func inches(_ v: Double) -> String { String(format: "%.2f in", v) }
 
+    private func report(_ l: ZoneGroup, _ looks: String) {
+        guard let api = store.api, let z = l.zones.first(where: \.on) ?? l.zones.first else { return }
+        Task {
+            do {
+                let r = try await api.reportSmart(zone: z.zone, looks: looks)
+                s = r.smart
+                learned = r.learned
+                error = nil
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
     var body: some View {
         Form {
             if let l = lawn {
+                Section {
+                    LookButtons { report(l, $0) }
+                    if let learned { Text(learned).font(.lbCaption).foregroundStyle(.secondary) }
+                } header: { Text("How does it look today?") } footer: {
+                    FootText("Each answer tunes its watering.")
+                }
                 let bucket = l.zones.map(\.bucket_in).reduce(0, +) / Double(l.zones.count)
                 let used = l.zones.map(\.deficit_in).reduce(0, +) / Double(l.zones.count)
                 let uses = l.zones.compactMap(\.use_in)

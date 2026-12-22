@@ -287,7 +287,6 @@ struct ZoneGroupSetup: View {
     @Binding var state: SmartState?
     @Environment(\.dismiss) private var dismiss
     @State private var error: String?
-    @State private var learned: String?
     @State private var name = ""
     @State private var adding: Int?
     @State private var confirmRemove = false
@@ -305,13 +304,6 @@ struct ZoneGroupSetup: View {
     var body: some View {
         Form {
             if let l = lawn {
-                Section {
-                    LookButtons { report(l, $0) }
-                    if let learned { Text(learned).font(.lbCaption).foregroundStyle(.secondary) }
-                    else if let t = l.lead.learnedText { Text(t).font(.lbCaption).foregroundStyle(.secondary) }
-                } header: { Text("How does it look today?") } footer: {
-                    FootText("Each answer tunes its watering.")
-                }
                 Section {
                     Toggle("New seed or sod", isOn: Binding(get: { l.zones.contains(where: \.isNew) }, set: { shared(l, ["new_days": $0 ? 21 : 0]) }))
                 } footer: {
@@ -482,18 +474,6 @@ struct ZoneGroupSetup: View {
             if let e = await controller.setSmart(program: program, left.isEmpty ? ["on": false, "groups": left] : ["groups": left]) { error = e; return }
             if let api = controller.api, let n = try? await api.smart() { state = n }
             dismiss()
-        }
-    }
-
-    private func report(_ l: ZoneGroup, _ looks: String) {
-        guard let api = controller.api, let z = l.zones.first(where: \.on) ?? l.zones.first else { return }
-        Task {
-            do {
-                let r = try await api.reportSmart(zone: z.zone, looks: looks)
-                state = r.smart
-                learned = r.learned
-                error = nil
-            } catch { self.error = error.localizedDescription }
         }
     }
 
