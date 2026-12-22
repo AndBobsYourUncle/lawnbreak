@@ -113,6 +113,15 @@ public struct ModuleAPI {
 
     /// Sends and decodes; a refusal ({"ok":false,"error":...} or a 4xx) becomes ModuleError.refused.
     private func call<T: Decodable>(_ method: String, _ path: String, json: Any? = nil, timeout: TimeInterval? = nil, as type: T.Type) async throws -> T {
+        do { return try await callOnce(method, path, json: json, timeout: timeout, as: type) }
+        catch ModuleError.noAccess(let why) where why.contains("(replay)") && method != "POST" {
+            // iOS resends a GET or PUT by itself when a connection drops mid-request, signature and all, and the
+            // module refuses the copy. That isn't lost access: sign it afresh and send it once more.
+            return try await callOnce(method, path, json: json, timeout: timeout, as: type)
+        }
+    }
+
+    private func callOnce<T: Decodable>(_ method: String, _ path: String, json: Any?, timeout: TimeInterval?, as type: T.Type) async throws -> T {
         let data: Data, code: Int
         if let tunnel {
             let body = try json.map { try JSONSerialization.data(withJSONObject: $0) }
