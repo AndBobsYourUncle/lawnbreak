@@ -48,6 +48,7 @@ It also:
   day, it waits.
 - Never puts down more than 1 in at once.
 
+
 ## When in the day
 
 Each evening it picks tomorrow's start time inside your window ("Start no earlier than / no later than"). It
@@ -131,6 +132,16 @@ watered, each answer tunes the lawn, in small steps:
 **Check-ins**: now and then, between 5 and 7 pm, it asks about one lawn, when the answer teaches it the most (a
 lawn that should be nearly due, or one watered the day before). At most one a day, and each lawn less often as it
 learns (3 days apart at first, up to 2 weeks). Turn them off in the app or with the notification's Stop asking.
+
+## What to look for
+
+Dry, Fine and Soggy are about how the lawn looks and feels, not whether the blades are wet. Dew and sun change that by the hour.
+
+- **Dry:** footprints stay pressed in instead of springing back, a dull blue-gray tint, blades folded or curled, or straw-colored patches, usually in full sun first.
+- **Fine:** green, and footprints spring back within a minute or so.
+- **Soggy:** squishy underfoot, puddles or runoff after watering, water standing around heads, mushrooms or moss, or soil still dark and wet a day after watering.
+
+The easiest test is footprints: walk across it late in the day, then look back.
 
 ## Soil, by hand
 

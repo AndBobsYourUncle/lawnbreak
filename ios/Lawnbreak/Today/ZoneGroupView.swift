@@ -10,6 +10,7 @@ struct ZoneGroupView: View {
     @State private var s: SmartState?
     @State private var error: String?
     @State private var learned: String?   // what your last look taught it
+    @State private var lookGuide = false
 
     private var lawn: ZoneGroup? { ZoneGroup.all(s).first { $0.name == name } }
     private var program: Program? { store.programs.first { $0.isSmart && ($0.smart?.groups.contains(name) ?? false) } }
@@ -35,7 +36,10 @@ struct ZoneGroupView: View {
                     LookButtons { report(l, $0) }
                     if let learned { Text(learned).font(.lbCaption).foregroundStyle(.secondary) }
                 } header: { Text("How does it look today?") } footer: {
-                    FootText("Each answer tunes its watering.")
+                    VStack(alignment: .leading, spacing: 4) {
+                        FootText("Each answer tunes its watering.")
+                        Button("What to look for") { lookGuide = true }.font(.lbCaption)
+                    }
                 }
                 let bucket = l.zones.map(\.bucket_in).reduce(0, +) / Double(l.zones.count)
                 let used = l.zones.map(\.deficit_in).reduce(0, +) / Double(l.zones.count)
@@ -104,6 +108,7 @@ struct ZoneGroupView: View {
             }
         }
         .navigationTitle(name)
+        .sheet(isPresented: $lookGuide) { LookGuide() }
         .navigationBarTitleDisplayMode(.inline)
         .contentMargins(.bottom, 24, for: .scrollContent)   // room above the tab bar, like the other screens
         .task { await load() }
