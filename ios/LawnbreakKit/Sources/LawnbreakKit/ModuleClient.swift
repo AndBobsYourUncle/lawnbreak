@@ -359,6 +359,10 @@ public struct ModuleAPI {
     public func reportSmart(zone: Int, looks: String) async throws -> SmartReport {
         try await call("POST", "api/smart/report", json: ["zone": zone, "looks": looks], timeout: 30, as: SmartReport.self)
     }
+    /// A look at just part of a lawn: only these zones learn from it.
+    public func reportSmart(zones: [Int], looks: String) async throws -> SmartReport {
+        try await call("POST", "api/smart/report", json: ["zones": zones, "looks": looks], timeout: 30, as: SmartReport.self)
+    }
     /// Tomorrow's plan from now, changing nothing.
     public func previewSmart() async throws -> SmartState { try await call("POST", "api/smart/preview", timeout: 30, as: SmartState.self) }
     /// Plans for real and writes each smart program (one must be on).

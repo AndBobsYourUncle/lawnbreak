@@ -10,6 +10,7 @@ struct ZoneGroupView: View {
     @State private var s: SmartState?
     @State private var error: String?
     @State private var learned: String?   // what your last look taught it
+    @State private var part: Set<Int> = []   // the zones that look is about; none: the whole lawn
     @State private var lookGuide = false
     @State private var feeding: FeedingState?
     @State private var feedingError: String?
@@ -24,11 +25,33 @@ struct ZoneGroupView: View {
         guard let api = store.api, let z = l.zones.first(where: \.on) ?? l.zones.first else { return }
         Task {
             do {
-                let r = try await api.reportSmart(zone: z.zone, looks: looks)
+                let r = part.isEmpty ? try await api.reportSmart(zone: z.zone, looks: looks)
+                                     : try await api.reportSmart(zones: part.sorted(), looks: looks)
                 s = r.smart
+                part = []
                 learned = r.learned
                 error = nil
             } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    /// All of it, or just the zones that look different (a hot strip, a shady side).
+    private func partPicker(_ zones: [SmartState.Zone]) -> some View {
+        LabeledContent("Which part") {
+            Menu {
+                Toggle("All of it", isOn: Binding(get: { part.isEmpty }, set: { _ in part = [] }))
+                Divider()
+                ForEach(zones) { z in
+                    Toggle(zoneName(z.zone), isOn: Binding(get: { part.contains(z.zone) },
+                                                           set: { if $0 { part.insert(z.zone) } else { part.remove(z.zone) } }))
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(part.isEmpty ? "All of it" : part.count == 1 ? zoneName(part.first!) : "\(part.count) zones")
+                    Image(systemName: "chevron.up.chevron.down").font(.lbCaption)
+                }
+            }
+            .menuActionDismissBehavior(.disabled)   // tick several
         }
     }
 
@@ -36,6 +59,8 @@ struct ZoneGroupView: View {
         Form {
             if let l = lawn {
                 Section {
+                    let watered = l.zones.filter(\.on)
+                    if watered.count > 1 { partPicker(watered) }
                     LookButtons { report(l, $0) }
                     if let learned { Text(learned).font(.lbCaption).foregroundStyle(.secondary) }
                 } header: { Text("How does it look today?") } footer: {
@@ -80,8 +105,17 @@ struct ZoneGroupView: View {
                 } header: { Text("Next watering") }
                 GroupFeedingSections(name: name, f: $feeding, sheet: $feedingSheet, error: feedingError)
                 Section {
-                    Text(l.lead.learnedText ?? "Nothing yet. Tell it how it looks now and then.")
-                    LabeledContent("Looks so far", value: "\(l.lead.looks ?? 0)")
+                    if Set(l.zones.map(\.learnedText)).count > 1 {   // each zone learns its own
+                        ForEach(l.zones) { z in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(zoneName(z.zone))
+                                Text(z.learnedText ?? "Nothing yet.").font(.lbCaption).foregroundStyle(.secondary)
+                            }
+                        }
+                    } else {
+                        Text(l.lead.learnedText ?? "Nothing yet. Tell it how it looks now and then.")
+                    }
+                    LabeledContent("Looks so far", value: "\(l.zones.compactMap(\.looks).max() ?? 0)")
                 } header: { Text("What it's learned") }
                 Section {
                     LabeledContent("Plants", value: SmartState.plantName(l.lead.plant))
@@ -93,7 +127,14 @@ struct ZoneGroupView: View {
                 Section {
                     ForEach(l.zones) { z in
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(zoneName(z.zone))
+                            HStack(spacing: 8) {
+                                Text(zoneName(z.zone))
+                                if z.heads == "drip" {
+                                    Text("Drip").font(.lbCaption).foregroundStyle(.secondary)
+                                        .padding(.horizontal, 8).padding(.vertical, 2)
+                                        .background(Capsule().fill(Color(.tertiarySystemFill)))
+                                }
+                            }
                             Text(String(format: "%.2f in/hr · ", z.rate_in_hr) + WaterLeft.text(z))
                                 .font(.lbCaption).foregroundStyle(.secondary)
                             WaterLeft(zone: z)

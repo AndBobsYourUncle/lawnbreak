@@ -1,8 +1,8 @@
 import SwiftUI
 import LawnbreakKit
 
-/// A lawn or bed: the zones in one group (a zone setting on the module). Its zones share grass, soil and what's
-/// learned, and water together; sprinklers and sun are each zone's. A smart program waters some lawns.
+/// A lawn or bed: the zones in one group (a zone setting on the module). Its zones share grass and soil and
+/// water together; sprinklers, sun and what's learned are each zone's. A smart program waters some lawns.
 struct ZoneGroup: Identifiable, Equatable {
     let name: String
     let zones: [SmartState.Zone]
