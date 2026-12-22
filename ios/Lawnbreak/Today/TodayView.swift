@@ -92,7 +92,7 @@ struct TodayView: View {
                     .redacted(reason: waiting ? .placeholder : [])
                     .allowsHitTesting(!waiting)
                     // each lawn or bed you've made gets its own section; its name opens what the model knows about it
-                    ForEach(Array(groups(s).enumerated()), id: \.element.name) { i, g in
+                    ForEach(groups(s), id: \.name) { g in
                         HStack {
                             NavigationLink { ZoneGroupView(name: g.name) } label: {
                                 HStack(spacing: 6) {
@@ -102,7 +102,6 @@ struct TodayView: View {
                             }
                             .buttonStyle(.plain)
                             Spacer()
-                            if i == 0 { editButton(waiting) }
                         }
                         .padding(.horizontal, 4)
                         .padding(.top, 8)
@@ -111,12 +110,13 @@ struct TodayView: View {
                         }
                     }
                     if groups(s).isEmpty || !ungrouped(s).isEmpty {
-                        SectionTitle(text: groups(s).isEmpty ? "Zones" : "Other zones",
-                                     trailing: groups(s).isEmpty ? AnyView(editButton(waiting)) : nil)
+                        SectionTitle(text: groups(s).isEmpty ? "Zones" : "Other zones", trailing: AnyView(editButton(waiting)))
                             .redacted(reason: waiting ? .placeholder : [])
                         LazyVGrid(columns: columns, spacing: 12) {
                             ForEach(ungrouped(s)) { z in zoneCard(z, s, waiting) }
                         }
+                    } else {
+                        editButton(waiting).frame(maxWidth: .infinity)   // every zone is in a group
                     }
                     if let n = s?.zones.filter(\.isHidden).count, n > 0 {
                         Button(showHidden ? "Hide the \(n) unused zone\(n == 1 ? "" : "s")" : "\(n) hidden zone\(n == 1 ? "" : "s") not in use · Show",
