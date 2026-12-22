@@ -582,3 +582,41 @@ public struct FeedingState: Codable, Equatable {
     public var groups: [Group]
     public func group(_ name: String) -> Group? { groups.first { $0.group == name } }
 }
+
+/// Mowing (GET /api/mowing): each lawn's height, and about when it's next due.
+public struct MowingState: Codable, Equatable {
+    public struct Mowed: Codable, Equatable, Identifiable {
+        public var at: Int
+        public var cut: String   // "tips", "third", "more", or "" when not said
+        public var id: Int { at }
+    }
+    public struct Group: Codable, Equatable {
+        public var group: String
+        public var lawn: Bool
+        public var ok: Bool
+        public var why: String?
+        public var own_height: Bool?
+        public var height: Double?
+        public var recommended: Double?
+        public var raised: Bool?     // recommended is up for summer
+        public var low: Double?
+        public var top: Double?
+        public var mow_at: Double?
+        public var days: Int?        // about how long between cuts now
+        public var state: String?    // resting, unknown, wait, due, late
+        public var now_in: Double?   // estimated height today
+        public var last: String?
+        public var from: String?     // the window for the next cut
+        public var to: String?
+        public var pace: Double?
+        public var log: [Mowed]
+    }
+    public var today: String
+    public var hot: Bool
+    public var groups: [Group]
+    public func group(_ name: String) -> Group? { groups.first { $0.group == name } }
+    public static func day(_ s: String?) -> Date? {
+        let p = (s ?? "").split(separator: "-").compactMap { Int($0) }
+        return p.count == 3 ? Calendar.current.date(from: DateComponents(year: p[0], month: p[1], day: p[2])) : nil
+    }
+}

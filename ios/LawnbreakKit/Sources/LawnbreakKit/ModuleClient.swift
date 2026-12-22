@@ -382,6 +382,21 @@ public struct ModuleAPI {
     public func unfed(group: String, at: Int) async throws -> FeedingState {
         try await call("POST", "api/feeding/unfed", json: ["group": group, "at": at], as: FeedingState.self)
     }
+    /// Mowing: each lawn's height and about when it's next due.
+    public func mowing() async throws -> MowingState { try await call("GET", "api/mowing", as: MowingState.self) }
+    /// "height" (inches, or NSNull for the recommended one), "from" (renamed).
+    public func setMowing(group: String, _ fields: [String: Any]) async throws -> MowingState {
+        try await call("PUT", "api/mowing", json: fields.merging(["group": group]) { $1 }, as: MowingState.self)
+    }
+    /// Log a mowing, and how much came off: "tips", "third", "more" or nil.
+    public func mowed(group: String, cut: String?) async throws -> MowingState {
+        var j: [String: Any] = ["group": group]
+        if let cut { j["cut"] = cut }
+        return try await call("POST", "api/mowing/mowed", json: j, as: MowingState.self)
+    }
+    public func unmowed(group: String, at: Int) async throws -> MowingState {
+        try await call("POST", "api/mowing/unmowed", json: ["group": group, "at": at], as: MowingState.self)
+    }
     public func runSmart() async throws -> SmartState { try await call("POST", "api/smart/run", timeout: 40, as: SmartState.self) }
     /// What it would decide right now (changes nothing).
     public func checkWeather() async throws -> WeatherState { try await call("POST", "api/weather/check", as: WeatherState.self) }

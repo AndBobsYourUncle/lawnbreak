@@ -15,6 +15,9 @@ struct ZoneGroupView: View {
     @State private var feeding: FeedingState?
     @State private var feedingError: String?
     @State private var feedingSheet: FeedingSheet?
+    @State private var mowing: MowingState?   // nil on firmware without it: no section
+    @State private var askCut = false
+    @State private var mowingHow = false
 
     private var lawn: ZoneGroup? { ZoneGroup.all(s).first { $0.name == name } }
     private var program: Program? { store.programs.first { $0.isSmart && ($0.smart?.groups.contains(name) ?? false) } }
@@ -103,6 +106,7 @@ struct ZoneGroupView: View {
                         Text("Turn it on for a program in Programs.").font(.lbCaption).foregroundStyle(.secondary)
                     }
                 } header: { Text("Next watering") }
+                GroupMowingSections(name: name, m: $mowing, asking: $askCut, howItWorks: $mowingHow)
                 GroupFeedingSections(name: name, f: $feeding, sheet: $feedingSheet, error: feedingError)
                 Section {
                     if Set(l.zones.map(\.learnedText)).count > 1 {   // each zone learns its own
@@ -154,6 +158,13 @@ struct ZoneGroupView: View {
         }
         .navigationTitle(name)
         .sheet(isPresented: $lookGuide) { LookGuide() }
+        .sheet(isPresented: $mowingHow) { MowingHowItWorks() }
+        .confirmationDialog("How much came off?", isPresented: $askCut, titleVisibility: .visible) {
+            Button("Just the tips") { mowed("tips") }
+            Button("About a third") { mowed("third") }
+            Button("More than that") { mowed("more") }
+            Button("Not sure") { mowed(nil) }
+        }
         .sheet(item: $feedingSheet) { k in
             switch k {
             case .setup(let g): FeedingSetup(group: g) { feeding = $0 }
@@ -167,9 +178,18 @@ struct ZoneGroupView: View {
         .refreshable { await load() }
     }
 
+    private func mowed(_ cut: String?) {
+        guard let api = store.api else { return }
+        Task {
+            do { mowing = try await api.mowed(group: name, cut: cut); error = nil } catch { self.error = error.localizedDescription }
+        }
+    }
+
     private func load() async {
         guard let api = store.api else { error = "Not connected"; return }
         do { s = try await api.smart(); error = nil } catch { self.error = error.localizedDescription }
+        mowing = try? await api.mowing()
         do { feeding = try await GroupFeedingSections.load(api); feedingError = nil } catch { feedingError = error.localizedDescription }
+        if mowing?.group(name)?.ok == false { mowing = try? await api.mowing() }   // it needed the yard's year, now learned
     }
 }
