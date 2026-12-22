@@ -22,7 +22,9 @@ struct ProgramEditor: View {
 
     private var stored: Program? { store.programs.first { $0.program == letter } }
     private var original: Program? { stored?.editable }
-    private var dirty: Bool { draft != nil && draft != original }   // the schedule (what the controller stores)
+    /// The schedule (what the controller stores) was edited. Never on a smart program: smart watering writes it, and
+    /// the copy here going stale after a plan isn't an edit.
+    private var dirty: Bool { !isSmart && draft != nil && draft != original }
     /// The name is part of the same edit: Save writes both, Cancel puts both back. Nothing saves by itself.
     private var newName: String { nameText.trimmingCharacters(in: .whitespaces) }
     private func isHidden(_ zone: Int) -> Bool { store.status?.zones.first { $0.zone == zone }?.isHidden ?? false }
@@ -204,7 +206,7 @@ struct ProgramEditor: View {
             nameText = stored?.name ?? ""
         }
         .onChange(of: stored?.name) { old, new in if nameText == (old ?? "") { nameText = new ?? "" } }   // loaded late, or renamed elsewhere
-        .onChange(of: original) { _, new in if !dirty { draft = new } }
+        .onChange(of: original) { _, new in if !dirty || isSmart { draft = new } }
         .alert("Couldn't save", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(error ?? "") }
