@@ -23,7 +23,7 @@ std::string fnum(double v, const char* fmt = "%.2f") {
 
 std::string date_json(int ymd) {
   if (!ymd) return "null";
-  char b[16];
+  char b[48];
   snprintf(b, sizeof b, "\"%04d-%02d-%02d\"", ymd / 10000, ymd / 100 % 100, ymd % 100);
   return b;
 }
