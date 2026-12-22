@@ -16,28 +16,28 @@ struct GroupFeedingSections: View {
     private var g: FeedingState.Group? { f?.group(name) }
 
     var body: some View {
-        Group {
-            if f == nil {   // something to hang the load on: an empty view never runs its task
-                Section {
+        // One section that's always there carries the load and the sheets: modifiers on a view whose contents
+        // swap (reading, then the plan) get torn down with it, closing a sheet that's open.
+        if f == nil || g?.lawn == true {
+            Section {
+                if f == nil {
                     if let error { Text(error).foregroundStyle(Theme.alert) }
                     else { HStack { ProgressView(); Text("Reading…").foregroundStyle(.secondary) } }
-                } header: { Text("Feeding") }
-            } else if let g, g.lawn {
-                Section {
+                } else if let g {
                     content(g)
-                } header: { Text("Feeding") } footer: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        if let error { Text(error).font(.lbCaption).foregroundStyle(Theme.alert) }
-                        Button("How feeding works") { howItWorks = true }.font(.lbCaption)
-                    }
                 }
-                if g.ok, !g.log.isEmpty { logSection(g) }
+            } header: { Text("Feeding") } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    if f != nil, let error { Text(error).font(.lbCaption).foregroundStyle(Theme.alert) }
+                    Button("How feeding works") { howItWorks = true }.font(.lbCaption)
+                }
             }
+            .task { await load() }
+            .sheet(isPresented: $setup) { if let g { FeedingSetup(group: g) { f = $0 } } }
+            .sheet(isPresented: $fedSheet) { if let g { FedSheet(group: g) { f = $0 } } }
+            .sheet(isPresented: $howItWorks) { FeedingHowItWorks() }
+            if let g, g.ok, !g.log.isEmpty { logSection(g) }
         }
-        .task { await load() }
-        .sheet(isPresented: $setup) { if let g { FeedingSetup(group: g) { f = $0 } } }
-        .sheet(isPresented: $fedSheet) { if let g { FedSheet(group: g) { f = $0 } } }
-        .sheet(isPresented: $howItWorks) { FeedingHowItWorks() }
     }
 
     @ViewBuilder private func content(_ g: FeedingState.Group) -> some View {
