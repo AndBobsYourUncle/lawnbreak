@@ -144,8 +144,8 @@ double effective_rain(double rain_in);   // what soaks in: none under 0.1 in, th
 // `hours_since` is the time since it was last watered (-1: unknown) and `last_given_in` how much that gave.
 // Nudges use_k / hold_k a capped step, corrects the balance, and says what it learned in plain words.
 std::string learn(SmartZone& z, const std::string& looks, double hours_since, double last_given_in);
-// One group acts as one patch of ground: copies plant, soil, fine-tune and what's been learned from `from`
-// to the other zones in its group.
+// One group is one lawn: copies plant, soil, fine-tune and new-lawn date from `from` to the other zones in its
+// group. What's learned from looks stays each zone's own (a hot strip on drip dries unlike the open lawn).
 void share_group(SmartConfig& c, int from);
 
 struct ZonePlan {

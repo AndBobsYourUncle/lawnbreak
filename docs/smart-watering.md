@@ -141,6 +141,9 @@ watered, each answer tunes the lawn, in small steps:
 - Still fine when it should be nearly out: it holds more, or uses less.
 - Soggy the day after watering: that was more than it can take at once: less at a time.
 
+Each zone in a lawn learns on its own. If only part looks off (a strip between pavers, a shady side), choose it
+under **Which part** first, and only that part learns from the answer.
+
 **Check-ins**: now and then, between 5 and 7 pm, it asks about one lawn, when the answer teaches it the most (a
 lawn that should be nearly due, or one watered the day before). At most one a day, and each lawn less often as it
 learns (3 days apart at first, up to 2 weeks). Turn them off in the app or with the notification's Stop asking.

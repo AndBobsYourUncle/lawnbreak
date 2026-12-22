@@ -417,78 +417,85 @@ bool Api::smart_advance(int64_t now, const Forecast& f, SmartConfig& c, int64_t 
     if (!z.on || z.rate_in_hr <= 0) continue;
     double given = 0;
     for (const RunEntry& e : runs)
-      if (e.zone == z.zone && e.t >= a) given += e.seconds / 3600.0 * z.rate_in_hr * (1 - loss_over(f, e.t, e.seconds));
+      if (e.zone == z.zone && e.t >= a) given += e.seconds / 3600.0 * z.rate_in_hr * (1 - (at_roots(z.heads) ? 0 : loss_over(f, e.t, e.seconds)));
     update_deficit(z, w.et0_in, w.rain_in, given, lt.tm_mon + 1, sun_k(z, w));
   }
   return true;
 }
 
-// The owner looked at a zone. Bring the balance up to now, let the zone learn from the look, and keep both.
+// The owner looked at a lawn, or part of one. Bring the balance up to now, let each zone looked at learn from its
+// own waterings, and keep both. "zone": that zone and the rest of its group; "zones": only those.
 Response Api::smart_report(const std::string& body) {
   json::Value v;
   if (!json::parse(body, v) || v.type != json::Value::Object) return error(400, "body must be a JSON object");
   const json::Value* zn = v.get("zone");
+  const json::Value* zs = v.get("zones");
   const json::Value* lk = v.get("looks");
-  if (!zn || !zn->is_int() || !lk || lk->type != json::Value::String || !sane_name(lk->str, {"dry", "fine", "soggy"}))
-    return error(400, "{\"zone\": 3, \"looks\": \"dry\" | \"fine\" | \"soggy\"}");
-  int zone = int(zn->num);
+  bool ok = lk && lk->type == json::Value::String && sane_name(lk->str, {"dry", "fine", "soggy"}) && !zn != !zs;
+  std::set<int> picked;
+  if (ok && zn) ok = zn->is_int(), picked.insert(int(zn->num));
+  if (ok && zs) {
+    ok = zs->type == json::Value::Array && !zs->arr.empty();
+    if (ok) for (const json::Value& x : zs->arr) ok &= x.is_int(), picked.insert(int(x.num));
+  }
+  if (!ok) return error(400, "{\"zone\": 3 (its whole lawn) or \"zones\": [3] (just those), \"looks\": \"dry\" | \"fine\" | \"soggy\"}");
   int64_t now = clock_ ? clock_() : int64_t(time(nullptr));
   SmartConfig c;
   int64_t from;
-  double rate = 0;
   {
     std::lock_guard<std::mutex> g(mu_);
     c = smart_view(-1);
     from = smart_from_;
   }
-  for (const SmartZone& z : c.zones) if (z.zone == zone && z.on) rate = z.rate_in_hr;
-  if (rate <= 0) return error(400, "zone " + std::to_string(zone) + " isn't set up for smart watering");
+  for (int n : picked) {
+    bool on = false;
+    for (const SmartZone& z : c.zones) on |= z.zone == n && z.on && z.rate_in_hr > 0;
+    if (!on) return error(400, "zone " + std::to_string(n) + " isn't set up for smart watering");
+  }
+  std::string group;   // the whole lawn's name, when that's what was looked at
+  if (zn)
+    for (const SmartZone& z : c.zones) if (z.zone == *picked.begin()) group = z.group;
+  int first = *picked.begin();
+  if (!group.empty())
+    for (const SmartZone& z : c.zones) if (z.group == group && z.on && z.rate_in_hr > 0) picked.insert(z.zone);
   Forecast f;
   std::string err;
   if (!fetch_forecast(f, err)) return error(503, err);
   bool advanced = from > 0 && now > from && smart_advance(now, f, c, from);
-  // the last watering of this zone, and what it gave
-  double hours_since = -1, last_given = 0;
-  {
-    std::lock_guard<std::mutex> g(mu_);
-    for (auto it = history_.rbegin(); it != history_.rend(); ++it)
-      if (it->zone == zone && it->seconds > 0) {
-        hours_since = (now - it->t - it->seconds) / 3600.0;
-        last_given = it->seconds / 3600.0 * rate * (1 - loss_over(f, it->t, it->seconds));
-        break;
-      }
-  }
   std::string what;
-  std::string group;
-  for (SmartZone& z : c.zones) if (z.zone == zone) what = learn(z, lk->str, hours_since, last_given), z.looks++, group = z.group;
-  share_group(c, zone);   // the whole lawn learns, and its other zones' balance follows the look
-  if (!group.empty())
-    for (SmartZone& z : c.zones)
-      if (z.zone != zone && z.group == group) {
-        if (lk->str == "dry") z.deficit_in = std::max(z.deficit_in, 0.6 * bucket_in(z));
-        if (lk->str == "soggy") z.deficit_in = 0;
-      }
+  for (SmartZone& z : c.zones) {
+    if (!picked.count(z.zone)) continue;
+    // the last watering of this zone, and what it gave
+    double hours_since = -1, last_given = 0;
+    {
+      std::lock_guard<std::mutex> g(mu_);
+      for (auto it = history_.rbegin(); it != history_.rend(); ++it)
+        if (it->zone == z.zone && it->seconds > 0) {
+          hours_since = (now - it->t - it->seconds) / 3600.0;
+          last_given = it->seconds / 3600.0 * z.rate_in_hr * (1 - (at_roots(z.heads) ? 0 : loss_over(f, it->t, it->seconds)));
+          break;
+        }
+    }
+    std::string w = learn(z, lk->str, hours_since, last_given);
+    z.looks++;
+    if (z.zone == first) what = w;
+  }
+  std::string name = group;
   {
     std::lock_guard<std::mutex> g(mu_);
     for (const SmartZone& z : c.zones)
       for (SmartZone& live : smart_.zones)
         if (live.zone == z.zone) {
-          if (advanced || z.zone == zone || (!group.empty() && z.group == group)) live.deficit_in = z.deficit_in;
-          live.use_k = z.use_k, live.hold_k = z.hold_k, live.looks = z.looks;
+          if (advanced || picked.count(z.zone)) live.deficit_in = z.deficit_in;
+          if (picked.count(z.zone)) live.use_k = z.use_k, live.hold_k = z.hold_k, live.looks = z.looks;
         }
     if (advanced) smart_from_ = now;
-    if (smart_ask_.zone == zone) smart_ask_ = {};
-    for (const SmartZone& z : c.zones)
-      if (!group.empty() && z.group == group && smart_ask_.zone == z.zone) smart_ask_ = {};
+    if (picked.count(smart_ask_.zone)) smart_ask_ = {};
   }
+  if (name.empty())
+    for (int n : picked) name += (name.empty() ? "" : ", ") + zone_name(n);   // takes the lock itself
   save_state();
-  std::string name = group;
-  if (name.empty()) {
-    std::lock_guard<std::mutex> g(mu_);
-    auto n = names_.find(zone);
-    name = n != names_.end() ? n->second : "Zone " + std::to_string(zone);
-  }
-  log("Smart watering", name + " looks " + lk->str + ". " + what);
+  log("Smart watering", name + (zs && picked.size() > 1 ? " look " : " looks ") + lk->str + ". " + what);
   c_.touch();
   std::string out = smart_json();
   return {200, "application/json", "{\"learned\":" + json::str(what) + ",\"smart\":" + out + "}"};
@@ -604,7 +611,8 @@ void Api::smart_extras_tick(int64_t now, const struct tm& lt) {
       if (z.new_until > 0 && now >= z.new_until) {
         z.new_until = 0, z.deficit_in = 0;
         auto a = groups_.find(z.zone);
-        grown.insert(a != groups_.end() ? a->second : zone_name(z.zone));
+        auto n = names_.find(z.zone);   // not zone_name(): the lock is held
+        grown.insert(a != groups_.end() ? a->second : n != names_.end() ? n->second : "Zone " + std::to_string(z.zone));
       }
   }
   if (!grown.empty()) {
@@ -872,7 +880,8 @@ Response Api::smart_route(const std::string& method, const std::vector<std::stri
           z->group = x->str;
           for (const SmartZone& o : c.zones)
             if (o.zone != z->zone && !o.group.empty() && o.group == z->group) {
-              z->plant = o.plant, z->soil = o.soil, z->sun = o.sun, z->adjust = o.adjust, z->use_k = o.use_k, z->hold_k = o.hold_k, z->looks = o.looks;
+              z->plant = o.plant, z->soil = o.soil, z->sun = o.sun, z->adjust = o.adjust;
+              if (!z->looks) z->use_k = o.use_k, z->hold_k = o.hold_k, z->looks = o.looks;   // a starting point; its own from here
               break;
             }
         }

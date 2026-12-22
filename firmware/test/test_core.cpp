@@ -1618,7 +1618,7 @@ static void test_smart() {
     share_group(ca, 1);
     ca.zones[0].plant = "bermuda", ca.zones[0].hold_k = 0.8;
     share_group(ca, 1);
-    CHECK(ca.zones[1].plant == "bermuda" && ca.zones[1].hold_k == 0.8 && ca.zones[2].plant == "tall_fescue", "a group shares its settings");
+    CHECK(ca.zones[1].plant == "bermuda" && ca.zones[1].hold_k == 1.0 && ca.zones[2].plant == "tall_fescue", "a group shares its settings, not what each zone learned");
   }
   // Rain on the way: a zone that can wait, waits for it; heat on the way: top up first
   {
@@ -1800,6 +1800,7 @@ static void test_smart() {
   CHECK(b.handle("GET", "/api/smart", "").body.find("\"deficit_in\":0.70") != std::string::npos, "smart: the balance survives a restart");
   // the next evening: zone 1 ran 28 minutes at 7:00 (in the run history), and a day of ET0 (7.6 mm) passed
   int64_t now2 = now + 86400;
+  std::string store0 = store;
   std::string hist = std::to_string(mid + 6 * 3600) + "\t7380\t1\tD\tschedule\t\n";
   Api c2(ctl, [&] { return store; }, [&](const std::string& x) { store = x; }, "<html>", "lb-test01");
   c2.set_clock([&] { return now2; });
@@ -1812,6 +1813,21 @@ static void test_smart() {
   CHECK(r.body.find("\"zone\":1,\"on\":true,\"program\":\"D\",\"rate_in_hr\":0.40,\"heads\":\"\",\"plant\":\"tall_fescue\",\"soil\":\"loam\",\"sun\":\"full\",\"sun_from\":-1,\"sun_to\":-1,\"sun_at\":0,\"new_until\":0,\"adjust\":1.00,\"deficit_in\":0.20") != std::string::npos,
         "smart: next night, what ran is credited and the day's use added");
   CHECK(r.body.find("\"sun\":\"shade\",\"sun_from\":-1,\"sun_to\":-1,\"sun_at\":0,\"new_until\":0,\"adjust\":1.00,\"deficit_in\":0.16") != std::string::npos, "smart: shade uses less");
+  {   // the same night on drip: all of the 0.82 in counts (0.70 + 0.267 - 0.82 = 0.147)
+    std::string store3 = store0;
+    Api c3(ctl, [&] { return store3; }, [&](const std::string& x) { store3 = x; }, "<html>", "lb-test01");
+    int64_t now3 = now;
+    c3.set_clock([&] { return now3; });
+    c3.set_history_store([&] { return hist; }, [](const std::string&) {});
+    c3.set_weather_fetch([&](const std::string&, const std::string&, std::string& body, std::string&) { body = wx; return true; });
+    CHECK(c3.handle("PUT", "/api/smart", "{\"zones\":[{\"zone\":1,\"heads\":\"drip\"},{\"zone\":9,\"rate_in_hr\":1,\"new_days\":1}]}").status == 200, "smart: zone 1 on drip, zone 9 new on its own");
+    now3 = now2;
+    c3.smart_tick();
+    CHECK(c3.handle("GET", "/api/smart", "").body.find("\"deficit_in\":0.15") != std::string::npos, "smart: drip loses nothing to wind or evaporation");
+    now3 += 86400;
+    c3.smart_tick();   // hung here once: naming an ungrouped new lawn took a lock it already had
+    CHECK(c3.handle("GET", "/api/activity", "").body.find("Zone 9 is established") != std::string::npos, "smart: an ungrouped new lawn grows up");
+  }
   // The day after: at 17:30 it asks about the zone that had a good drink yesterday, once
   now2 = mid + 86400 + 17 * 3600 + 30 * 60;
   c2.smart_tick();
@@ -1848,6 +1864,20 @@ static void test_smart() {
   r = c2.handle("POST", "/api/smart/report", "{\"zone\":2,\"looks\":\"soggy\"}");
   CHECK(r.status == 200 && r.body.find("\"looks\":2,\"group\":\"Front lawn\"},{\"zone\":2") != std::string::npos, "smart: a look at one part teaches the whole lawn");
   CHECK(c2.handle("GET", "/api/activity", "").body.find("Front lawn looks soggy") != std::string::npos, "smart: logged by the lawn's name");
+  {   // just part of it: only that zone learns
+    auto part = [&](int zone) {
+      std::string b = c2.handle("GET", "/api/smart", "").body;
+      size_t i = b.find("{\"zone\":" + std::to_string(zone) + ",\"on\""), j = b.find("\"deficit_in\"", i);
+      return b.substr(j, b.find("}", j) - j);
+    };
+    std::string one = part(1), two = part(2);
+    CHECK(c2.handle("POST", "/api/smart/report", "{\"zones\":[2],\"looks\":\"dry\"}").status == 200, "smart: a look at part of a lawn");
+    CHECK(part(1) == one && part(2) != two && part(2).find("\"looks\":3") != std::string::npos, "smart: only the part looked at learns");
+    CHECK(c2.handle("GET", "/api/activity", "").body.find("Front lawn looks dry") == std::string::npos, "smart: and it's logged as that part");
+    CHECK(c2.handle("POST", "/api/smart/report", "{\"zones\":[],\"looks\":\"dry\"}").status == 400 &&
+          c2.handle("POST", "/api/smart/report", "{\"zones\":[2,5],\"looks\":\"dry\"}").status == 400 &&
+          c2.handle("POST", "/api/smart/report", "{\"zone\":1,\"zones\":[2],\"looks\":\"dry\"}").status == 400, "smart: the parts must be ones it waters");
+  }
   CHECK(store.find("\tspray\t-1\t960\t" + std::to_string(now2) + "\t0\n") != std::string::npos && store.find("zgroup\t2\tFront lawn\n") != std::string::npos,
         "smart: the group is saved");
   // Check-ins off: none waiting, none asked, and it stays off after a restart
