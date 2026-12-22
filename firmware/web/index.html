@@ -604,7 +604,7 @@ function programSheet(letter) {
   const el = sheet(`<p class="eyebrow">Program ${p.program}</p><h2>${esc(pname(p))}</h2>
     ${p.paused ? `<div class="note sun"><div><b>Paused${p.paused.note ? ": " + esc(p.paused.note) : ""}</b>It won't start by itself. Its start times are kept for when it resumes.</div></div>` : ""}
     ${edit ? `<label class="f">Name</label><input type="text" id="pName" maxlength="40" value="${esc(p.name)}" placeholder="Program ${p.program}" style="width:100%">` : ""}
-    ${smart ? `<div class="note sprout"><div><b>Smart watering</b>Waters ${esc(p.smart.areas.join(", "))} by the weather, setting its days, start times and run times each evening. Change it in the Lawnbreak app.</div></div>` : ""}
+    ${smart ? `<div class="note sprout"><div><b>Smart watering</b>Waters ${esc(p.smart.groups.join(", "))} by the weather, setting its days, start times and run times each evening. Change it in the Lawnbreak app.</div></div>` : ""}
     ${follower ? `<div class="note sprout"><div><b>Runs after ${esc(pname(pByLetter(p.follows) || { program: p.follows }))}</b>Its start time${(P.order_own_days || []).includes(p.program) ? "" : " and days"} come from the run order.</div></div>` : ""}
     <div id="pWhen" ${follower ? "hidden" : ""}>
       <label class="f">Waters on</label>

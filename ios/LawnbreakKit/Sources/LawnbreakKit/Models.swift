@@ -11,7 +11,7 @@ public struct ModuleStatus: Codable, Equatable {
         public var flow_lpm: Double?    // litres per minute, for water use (set in History → Flow rates)
         public var kind: String?        // ZoneKind: what it waters, so "the whole lawn" can mean just the lawn
         public var hidden: Bool?        // not in use: the apps leave it out (the controller still has it)
-        public var area: String?        // the lawn or bed it's part of ("Back lawn"), kept on the module
+        public var group: String?        // the lawn or bed it's part of ("Back lawn"), kept on the module
         public var id: Int { zone }
         public var isHidden: Bool { hidden == true }
     }
@@ -207,12 +207,12 @@ public struct Program: Codable, Equatable, Identifiable {
     public var id: String { program }
     public var isSmart: Bool { smart?.on == true }
 
-    /// Smart watering on a program: on, the start window (minutes after midnight) and the lawns (areas) it waters.
+    /// Smart watering on a program: on, the start window (minutes after midnight) and the lawns (groups) it waters.
     public struct Smart: Codable, Equatable {
         public var on: Bool
         public var win_from: Int
         public var win_to: Int
-        public var areas: [String]
+        public var groups: [String]
     }
 
     public struct Pause: Codable, Equatable {
@@ -336,8 +336,8 @@ public struct SmartState: Codable, Equatable {
         public var use_k: Double?
         public var hold_k: Double?
         public var looks: Int?
-        /// The lawn or bed it's part of ("" or nil: on its own). An area shares all but its sprinklers.
-        public var area: String?
+        /// The lawn or bed it's part of ("" or nil: on its own). A group shares all but its sprinklers.
+        public var group: String?
         /// The smart program that waters it ("" or nil: none).
         public var program: String?
         public var id: Int { zone }

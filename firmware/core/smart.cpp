@@ -466,13 +466,13 @@ DayWeather day_weather(const Forecast& f, int64_t from, int64_t to, int64_t now)
 
 bool no_watering_at(int m, int no_from, int no_to) { return in_no_window(m, no_from, no_to); }
 
-void share_area(SmartConfig& c, int from) {
+void share_group(SmartConfig& c, int from) {
   const SmartZone* src = nullptr;
   for (const SmartZone& z : c.zones) if (z.zone == from) src = &z;
-  if (!src || src->area.empty()) return;
+  if (!src || src->group.empty()) return;
   SmartZone s = *src;
   for (SmartZone& z : c.zones)
-    if (z.zone != from && z.area == s.area)
+    if (z.zone != from && z.group == s.group)
       z.plant = s.plant, z.soil = s.soil, z.adjust = s.adjust, z.use_k = s.use_k, z.hold_k = s.hold_k, z.looks = s.looks,
       z.new_until = s.new_until;
 }
@@ -525,22 +525,22 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
     p.zones.push_back(zp);
   }
   if (!day1.allowed) { p.summary = "Tomorrow isn't one of your watering days, so nothing runs"; return p; }
-  // An area waters together: when one of its zones is due, the others that are at least a quarter used go
+  // A group waters together: when one of its zones is due, the others that are at least a quarter used go
   // too, so the lawn stays even.
   bool added = false;
   for (ZonePlan& zp : p.zones) {
     const SmartZone* z = find_zone(c, zp.zone);
-    if (zp.need_in > 0 || !z || z->area.empty() || zp.why.compare(0, 12, "waiting for ") == 0) continue;
-    bool area_due = false;
+    if (zp.need_in > 0 || !z || z->group.empty() || zp.why.compare(0, 12, "waiting for ") == 0) continue;
+    bool group_due = false;
     for (const ZonePlan& d : due) {
       const SmartZone* o = find_zone(c, d.zone);
-      area_due |= o && o->area == z->area;
+      group_due |= o && o->group == z->group;
     }
     double b = bucket_in(*z);
-    if (!area_due || z->deficit_in < 0.25 * b) continue;
+    if (!group_due || z->deficit_in < 0.25 * b) continue;
     zp.need_in = std::min(z->deficit_in + w1.et0_in * zone_kc(*z, month, sun_k(*z, w1)) * 0.25, kMaxPerRun);
     char why[160];
-    snprintf(why, sizeof why, "with the rest of %s; %s of %s used", z->area.c_str(), inches(z->deficit_in).c_str(), inches(b).c_str());
+    snprintf(why, sizeof why, "with the rest of %s; %s of %s used", z->group.c_str(), inches(z->deficit_in).c_str(), inches(b).c_str());
     zp.why = why;
     due.push_back(zp);
     added = true;

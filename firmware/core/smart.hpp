@@ -15,7 +15,7 @@ namespace rb {
 // One zone as its owner describes it. Plant, soil and sun are names (tables in smart.cpp) so the app stays simple.
 struct SmartZone {
   int zone = 0;                  // 1-based
-  bool on = false;               // watered by a smart program (its area is one of the program's lawns); set by the Api
+  bool on = false;               // watered by a smart program (its group is one of the program's lawns); set by the Api
   double rate_in_hr = 0;         // measured with the cup test, or typical for the heads below
   std::string heads;             // spray, rotor, rotary, drip, bubbler; "measured" after a cup test ("" = not said)
   std::string plant = "cool_grass";   // a grass species (tall_fescue, bermuda, ...) or shrubs, trees, natives, vegetables
@@ -33,8 +33,8 @@ struct SmartZone {
   int sun_from = -1, sun_to = -1;
   int64_t sun_at = 0;
   int64_t new_until = 0;         // a new lawn (seed or sod) until then: kept damp with short waterings, out of the morning plan
-  std::string area;              // the lawn or bed it's part of ("Front lawn"), a zone setting the Api fills in; zones in one
-                                 // area share all but sprinklers and sun
+  std::string group;              // the lawn or bed it's part of ("Front lawn"), a zone setting the Api fills in; zones in one
+                                 // group share all but sprinklers and sun
 };
 
 // What the planner sees for one smart program: the shared settings and zones, with that program's window, and `on`
@@ -128,9 +128,9 @@ double effective_rain(double rain_in);   // what soaks in: none under 0.1 in, th
 // `hours_since` is the time since it was last watered (-1: unknown) and `last_given_in` how much that gave.
 // Nudges use_k / hold_k a capped step, corrects the balance, and says what it learned in plain words.
 std::string learn(SmartZone& z, const std::string& looks, double hours_since, double last_given_in);
-// One area acts as one patch of ground: copies plant, soil, fine-tune and what's been learned from `from`
-// to the other zones in its area.
-void share_area(SmartConfig& c, int from);
+// One group acts as one patch of ground: copies plant, soil, fine-tune and what's been learned from `from`
+// to the other zones in its group.
+void share_group(SmartConfig& c, int from);
 
 struct ZonePlan {
   int zone = 0;

@@ -354,15 +354,15 @@ class Api {
   std::string rules_json();
   Response rules_route(const std::string& method, const std::string& body);
   WeatherConfig weather_;
-  SmartConfig smart_;               // shared: check-ins, cooling and every zone's ground (zones' `on` and area unused here)
-  // Smart watering is a setting on a program: on, its start window, and the lawns (areas) it waters. An area is
+  SmartConfig smart_;               // shared: check-ins, cooling and every zone's ground (zones' `on` and group unused here)
+  // Smart watering is a setting on a program: on, its start window, and the lawns (groups) it waters. A group is
   // in one smart program at most.
-  struct SmartProg { bool on = false; int win_from = 3 * 60, win_to = 9 * 60; std::vector<std::string> areas; };
+  struct SmartProg { bool on = false; int win_from = 3 * 60, win_to = 9 * 60; std::vector<std::string> groups; };
   SmartProg sprogs_[4];
-  std::map<int, std::string> areas_;   // zone -> the lawn or bed it's part of ("Back lawn"), a zone setting
+  std::map<int, std::string> groups_;   // zone -> the lawn or bed it's part of ("Back lawn"), a zone setting
   SmartConfig smart_view(int prog) const;   // with mu_ held: what the planner sees for program `prog` (-1: all of them)
   bool smart_on() const;                    // with mu_ held: any smart program on
-  void set_area(int zone, const std::string& area);   // with mu_ held: joins it, taking the area's ground settings
+  void set_group(int zone, const std::string& group);   // with mu_ held: joins it, taking the group's ground settings
   std::string sprog_json(int index) const;  // with mu_ held
   Response put_program_smart(int index, const std::string& body);   // PUT /api/programs/{A-D}/meta {"smart": {...}}
   Plan smart_plans_[4];

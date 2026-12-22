@@ -177,10 +177,10 @@ Api::Api(Controller& c, std::function<std::string()> load, std::function<void(co
       int zz;
       if (t2 != std::string::npos && to_int(line.substr(tab + 1, t2 - tab - 1), zz)) kinds_[zz] = line.substr(t2 + 1);
     }
-    else if (line.compare(0, tab, "zarea") == 0) {   // zarea \t zone \t Back lawn
+    else if (line.compare(0, tab, "zgroup") == 0) {   // zgroup \t zone \t Back lawn
       size_t t2 = line.find('\t', tab + 1);
       int zz;
-      if (t2 != std::string::npos && to_int(line.substr(tab + 1, t2 - tab - 1), zz)) areas_[zz] = line.substr(t2 + 1);
+      if (t2 != std::string::npos && to_int(line.substr(tab + 1, t2 - tab - 1), zz)) groups_[zz] = line.substr(t2 + 1);
     }
     else if (line.compare(0, tab, "znote") == 0) {   // znote \t zone \t at \t text
       size_t t2 = line.find('\t', tab + 1), t3 = t2 == std::string::npos ? t2 : line.find('\t', t2 + 1);
@@ -317,7 +317,7 @@ void Api::save_state() {
     }
     if (!hidden_.empty()) blob += "zhide\t" + zones_csv(std::vector<int>(hidden_.begin(), hidden_.end())) + "\n";
     for (auto& kv : kinds_) blob += "zkind\t" + std::to_string(kv.first) + "\t" + kv.second + "\n";
-    for (auto& kv : areas_) blob += "zarea\t" + std::to_string(kv.first) + "\t" + kv.second + "\n";
+    for (auto& kv : groups_) blob += "zgroup\t" + std::to_string(kv.first) + "\t" + kv.second + "\n";
     for (auto& kv : notes_) blob += "znote\t" + std::to_string(kv.first) + "\t" + std::to_string(kv.second.at) + "\t" + kv.second.text + "\n";
     if (order_.size() > 1) {
       blob += "porder\t";
@@ -397,15 +397,15 @@ std::string Api::status_json() {
     for (int a : s.active) on |= a == z;
     ZoneNote note;
     double flow = 0;
-    std::string kind, area;
+    std::string kind, group;
     bool hide = false;
     {
       std::lock_guard<std::mutex> g(mu_);
       hide = hidden_.count(z) > 0;
       auto k = kinds_.find(z);
       if (k != kinds_.end()) kind = k->second;
-      auto ar = areas_.find(z);
-      if (ar != areas_.end()) area = ar->second;
+      auto ar = groups_.find(z);
+      if (ar != groups_.end()) group = ar->second;
       auto it = notes_.find(z);
       if (it != notes_.end()) note = it->second;
       auto f = flow_lpm_.find(z);
@@ -414,7 +414,7 @@ std::string Api::status_json() {
     o << (i ? "," : "") << "{\"zone\":" << z << ",\"name\":" << json::str(zone_name(z))
       << ",\"active\":" << (on ? "true" : "false");
     if (!kind.empty()) o << ",\"kind\":" << json::str(kind);
-    if (!area.empty()) o << ",\"area\":" << json::str(area);
+    if (!group.empty()) o << ",\"group\":" << json::str(group);
     if (hide) o << ",\"hidden\":true";
     if (!note.text.empty()) o << ",\"note\":" << json::str(note.text) << ",\"note_at\":" << note.at;
     if (flow > 0) { char b[32]; snprintf(b, sizeof b, "%.2f", flow); o << ",\"flow_lpm\":" << b; }
@@ -535,13 +535,13 @@ Response Api::serve(const std::string& method, const std::string& path, const st
       return {200, "application/json", "{\"ok\":true,\"status\":" + status_json() + "}"};
     }
     if (method == "PUT" && p.size() == 3) {
-      std::string nm, kind, area;
+      std::string nm, kind, group;
       bool hide = false;
       bool has_name = json::get_string(body, "name", nm), has_kind = json::get_string(body, "kind", kind),
-           has_hide = json::get_bool(body, "hidden", hide), has_area = json::get_string(body, "area", area);
-      if ((!has_name && !has_kind && !has_hide && !has_area) || nm.size() > 40 || kind.size() > 24 || area.size() > 40)
-        return error(400, "body needs {\"name\": \"...\"} (40 chars max), {\"kind\": \"lawn\"} (24 max) and/or {\"area\": \"Back lawn\"} (40 max)");
-      for (std::string* t : {&nm, &kind, &area})
+           has_hide = json::get_bool(body, "hidden", hide), has_group = json::get_string(body, "group", group);
+      if ((!has_name && !has_kind && !has_hide && !has_group) || nm.size() > 40 || kind.size() > 24 || group.size() > 40)
+        return error(400, "body needs {\"name\": \"...\"} (40 chars max), {\"kind\": \"lawn\"} (24 max) and/or {\"group\": \"Back lawn\"} (40 max)");
+      for (std::string* t : {&nm, &kind, &group})
         for (char& ch : *t)
           if (ch == '\t' || ch == '\n' || ch == '\r') ch = ' ';   // the store is tab/newline separated
       {
@@ -549,7 +549,7 @@ Response Api::serve(const std::string& method, const std::string& path, const st
         if (has_name) { if (nm.empty()) names_.erase(n); else names_[n] = nm; }
         if (has_kind) { if (kind.empty()) kinds_.erase(n); else kinds_[n] = kind; }
         if (has_hide) { if (hide) hidden_.insert(n); else hidden_.erase(n); }
-        if (has_area) set_area(n, area);   // the lawn or bed it's part of
+        if (has_group) set_group(n, group);   // the lawn or bed it's part of
       }
       save_state();
       c_.touch();   // the new name reaches every app and Home Assistant

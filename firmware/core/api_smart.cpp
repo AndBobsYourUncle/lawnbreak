@@ -1,5 +1,5 @@
 // Smart watering on the module (docs/smart-watering.md, logic in core/smart.cpp). It's a setting on a program: a smart
-// program waters some lawns (areas, a zone setting) within its start window. Each night at 20:00 it updates every
+// program waters some lawns (groups, a zone setting) within its start window. Each night at 20:00 it updates every
 // watered zone's balance (the last day's ET0 and rain from the forecast, minus what actually ran, less what wind and
 // evaporation took), plans the days ahead for each smart program, and writes each plan into its program: the start
 // time with the least loss (wind, evaporation) and the shortest wet spell before sunrise in that program's window,
@@ -8,11 +8,11 @@
 //
 //   GET  /api/smart            shared settings, each zone's balance, each smart program's last plan
 //   PUT  /api/smart            {"check_ins", "cool", "zones": [{"zone", "rate_in_hr", "heads", "plant", "soil", "sun",
-//                               "adjust", "deficit_in", "area", "new_days", ...}]}  (any subset)
+//                               "adjust", "deficit_in", "group", "new_days", ...}]}  (any subset)
 //   POST /api/smart/preview    each smart program's plan from now, changing nothing
 //   POST /api/smart/run        the nightly run, now
 //   POST /api/smart/report     {"zone": 3, "looks": "dry" | "fine" | "soggy"}: the owner looked; the zone learns
-//   PUT  /api/programs/D/meta  {"smart": {"on", "win_from", "win_to", "areas": ["Back lawn"]}}: a program's own (api.cpp)
+//   PUT  /api/programs/D/meta  {"smart": {"on", "win_from", "win_to", "groups": ["Back lawn"]}}: a program's own (api.cpp)
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -61,7 +61,7 @@ bool sane_name(const std::string& v, std::initializer_list<const char*> ok) {
 
 bool has(const std::vector<std::string>& v, const std::string& x) { return std::find(v.begin(), v.end(), x) != v.end(); }
 
-bool area_name_ok(const std::string& a) {
+bool group_name_ok(const std::string& a) {
   bool ok = a.size() <= 40;
   for (unsigned char ch : a) ok &= ch >= 0x20 && ch != 0x7f;
   return ok;
@@ -74,11 +74,11 @@ SmartConfig Api::smart_view(int prog) const {
   for (int i = 0; i < 4; i++) c.enabled |= (prog < 0 || prog == i) && sprogs_[i].on;
   if (prog >= 0 && prog < 4) c.program = prog, c.win_from = sprogs_[prog].win_from, c.win_to = sprogs_[prog].win_to;
   for (SmartZone& z : c.zones) {
-    auto a = areas_.find(z.zone);
-    z.area = a != areas_.end() ? a->second : "";
+    auto a = groups_.find(z.zone);
+    z.group = a != groups_.end() ? a->second : "";
     z.on = false;
-    if (!z.area.empty())
-      for (int i = 0; i < 4; i++) z.on |= (prog < 0 || prog == i) && sprogs_[i].on && has(sprogs_[i].areas, z.area);
+    if (!z.group.empty())
+      for (int i = 0; i < 4; i++) z.on |= (prog < 0 || prog == i) && sprogs_[i].on && has(sprogs_[i].groups, z.group);
   }
   return c;
 }
@@ -88,16 +88,16 @@ bool Api::smart_on() const {
   return false;
 }
 
-void Api::set_area(int zone, const std::string& area) {
-  if (area.empty()) { areas_.erase(zone); return; }
-  auto was = areas_.find(zone);
-  if (was != areas_.end() && was->second == area) return;
-  areas_[zone] = area;
+void Api::set_group(int zone, const std::string& group) {
+  if (group.empty()) { groups_.erase(zone); return; }
+  auto was = groups_.find(zone);
+  if (was != groups_.end() && was->second == group) return;
+  groups_[zone] = group;
   // joining a lawn: it takes the lawn's ground and what's been learned (not its sprinklers or sun)
   const SmartZone* src = nullptr;
   for (const SmartZone& o : smart_.zones) {
-    auto a = areas_.find(o.zone);
-    if (o.zone != zone && a != areas_.end() && a->second == area) { src = &o; break; }
+    auto a = groups_.find(o.zone);
+    if (o.zone != zone && a != groups_.end() && a->second == group) { src = &o; break; }
   }
   if (!src) return;
   SmartZone s = *src;
@@ -110,18 +110,18 @@ void Api::set_area(int zone, const std::string& area) {
 std::string Api::sprog_json(int i) const {
   const SmartProg& p = sprogs_[i];
   std::string o = "{\"on\":" + std::string(p.on ? "true" : "false") + ",\"win_from\":" + std::to_string(p.win_from) +
-                  ",\"win_to\":" + std::to_string(p.win_to) + ",\"areas\":[";
-  for (size_t k = 0; k < p.areas.size(); k++) o += (k ? "," : "") + json::str(p.areas[k]);
+                  ",\"win_to\":" + std::to_string(p.win_to) + ",\"groups\":[";
+  for (size_t k = 0; k < p.groups.size(); k++) o += (k ? "," : "") + json::str(p.groups[k]);
   return o + "]}";
 }
 
-// PUT /api/programs/{A-D}/meta {"smart": {"on": true, "win_from": 180, "win_to": 540, "areas": ["Back lawn"]}}, any subset.
+// PUT /api/programs/{A-D}/meta {"smart": {"on": true, "win_from": 180, "win_to": 540, "groups": ["Back lawn"]}}, any subset.
 // A lawn is in one smart program at most: adding it here takes it out of another (which turns off if none are left).
 Response Api::put_program_smart(int index, const std::string& body) {
   json::Value v;
   if (!json::parse(body, v) || v.type != json::Value::Object) return error(400, "body must be a JSON object");
   const json::Value* sv = v.get("smart");
-  if (!sv || sv->type != json::Value::Object) return error(400, "smart is an object: {\"on\", \"win_from\", \"win_to\", \"areas\"}");
+  if (!sv || sv->type != json::Value::Object) return error(400, "smart is an object: {\"on\", \"win_from\", \"win_to\", \"groups\"}");
   Status st = c_.status();
   std::lock_guard<std::mutex> g(mu_);
   SmartProg p = sprogs_[index];
@@ -136,24 +136,24 @@ Response Api::put_program_smart(int index, const std::string& body) {
       *out = int(x->num);
     }
   if (p.win_from > p.win_to) return error(400, "the window starts before it ends (it can't cross midnight)");
-  if (const json::Value* x = sv->get("areas")) {
-    if (x->type != json::Value::Array) return error(400, "areas is a list of lawn names");
-    p.areas.clear();
+  if (const json::Value* x = sv->get("groups")) {
+    if (x->type != json::Value::Array) return error(400, "groups is a list of lawn names");
+    p.groups.clear();
     for (const json::Value& a : x->arr) {
-      if (a.type != json::Value::String || a.str.empty() || !area_name_ok(a.str)) return error(400, "areas: lawn names");
+      if (a.type != json::Value::String || a.str.empty() || !group_name_ok(a.str)) return error(400, "groups: lawn names");
       bool any = false;
-      for (auto& kv : areas_) any |= kv.second == a.str;
+      for (auto& kv : groups_) any |= kv.second == a.str;
       if (!any) return error(400, "no zone is in " + a.str);
-      if (!has(p.areas, a.str)) p.areas.push_back(a.str);
+      if (!has(p.groups, a.str)) p.groups.push_back(a.str);
     }
   }
   if (p.on) {
-    if (p.areas.empty()) return error(400, "add a lawn first");
-    for (const std::string& a : p.areas) {
+    if (p.groups.empty()) return error(400, "add a lawn first");
+    for (const std::string& a : p.groups) {
       bool ready = false;
       for (const SmartZone& z : smart_.zones) {
-        auto za = areas_.find(z.zone);
-        ready |= za != areas_.end() && za->second == a && z.rate_in_hr > 0;
+        auto za = groups_.find(z.zone);
+        ready |= za != groups_.end() && za->second == a && z.rate_in_hr > 0;
       }
       if (!ready) return error(400, a + " needs its sprinklers' rate first");
     }
@@ -165,9 +165,9 @@ Response Api::put_program_smart(int index, const std::string& body) {
   }
   for (int i = 0; i < 4; i++) {
     if (i == index) continue;
-    auto& o = sprogs_[i].areas;
+    auto& o = sprogs_[i].groups;
     size_t before = o.size();
-    o.erase(std::remove_if(o.begin(), o.end(), [&](const std::string& a) { return has(p.areas, a); }), o.end());
+    o.erase(std::remove_if(o.begin(), o.end(), [&](const std::string& a) { return has(p.groups, a); }), o.end());
     if (o.empty() && before > 0) sprogs_[i].on = false;
   }
   sprogs_[index] = p;
@@ -445,12 +445,12 @@ Response Api::smart_report(const std::string& body) {
       }
   }
   std::string what;
-  std::string area;
-  for (SmartZone& z : c.zones) if (z.zone == zone) what = learn(z, lk->str, hours_since, last_given), z.looks++, area = z.area;
-  share_area(c, zone);   // the whole lawn learns, and its other zones' balance follows the look
-  if (!area.empty())
+  std::string group;
+  for (SmartZone& z : c.zones) if (z.zone == zone) what = learn(z, lk->str, hours_since, last_given), z.looks++, group = z.group;
+  share_group(c, zone);   // the whole lawn learns, and its other zones' balance follows the look
+  if (!group.empty())
     for (SmartZone& z : c.zones)
-      if (z.zone != zone && z.area == area) {
+      if (z.zone != zone && z.group == group) {
         if (lk->str == "dry") z.deficit_in = std::max(z.deficit_in, 0.6 * bucket_in(z));
         if (lk->str == "soggy") z.deficit_in = 0;
       }
@@ -459,16 +459,16 @@ Response Api::smart_report(const std::string& body) {
     for (const SmartZone& z : c.zones)
       for (SmartZone& live : smart_.zones)
         if (live.zone == z.zone) {
-          if (advanced || z.zone == zone || (!area.empty() && z.area == area)) live.deficit_in = z.deficit_in;
+          if (advanced || z.zone == zone || (!group.empty() && z.group == group)) live.deficit_in = z.deficit_in;
           live.use_k = z.use_k, live.hold_k = z.hold_k, live.looks = z.looks;
         }
     if (advanced) smart_from_ = now;
     if (smart_ask_.zone == zone) smart_ask_ = {};
     for (const SmartZone& z : c.zones)
-      if (!area.empty() && z.area == area && smart_ask_.zone == z.zone) smart_ask_ = {};
+      if (!group.empty() && z.group == group && smart_ask_.zone == z.zone) smart_ask_ = {};
   }
   save_state();
-  std::string name = area;
+  std::string name = group;
   if (name.empty()) {
     std::lock_guard<std::mutex> g(mu_);
     auto n = names_.find(zone);
@@ -506,11 +506,11 @@ void Api::smart_ask_tick(int64_t now) {
   for (const SmartZone& z : c.zones) {
     if (!z.on || z.rate_in_hr <= 0) continue;
     int gap_days = std::min(3 + 2 * z.looks, 14);
-    bool recent = false;   // an area is asked as one: any of its zones asked lately counts
+    bool recent = false;   // a group is asked as one: any of its zones asked lately counts
     {
       std::lock_guard<std::mutex> g(mu_);
       for (const SmartZone& o : c.zones) {
-        if (o.zone != z.zone && (z.area.empty() || o.area != z.area)) continue;
+        if (o.zone != z.zone && (z.group.empty() || o.group != z.group)) continue;
         auto a = smart_asked_.find(o.zone);
         recent |= a != smart_asked_.end() && now - a->second < int64_t(gap_days) * 86400 - 3600;
       }
@@ -534,7 +534,7 @@ void Api::smart_ask_tick(int64_t now) {
   }
   if (!best) return;
   std::string name;
-  for (const SmartZone& z : c.zones) if (z.zone == best) name = z.area;
+  for (const SmartZone& z : c.zones) if (z.zone == best) name = z.group;
   {
     std::lock_guard<std::mutex> g(mu_);
     auto n = names_.find(best);
@@ -589,8 +589,8 @@ void Api::smart_extras_tick(int64_t now, const struct tm& lt) {
     for (SmartZone& z : smart_.zones)
       if (z.new_until > 0 && now >= z.new_until) {
         z.new_until = 0, z.deficit_in = 0;
-        auto a = areas_.find(z.zone);
-        grown.insert(a != areas_.end() ? a->second : zone_name(z.zone));
+        auto a = groups_.find(z.zone);
+        grown.insert(a != groups_.end() ? a->second : zone_name(z.zone));
       }
   }
   if (!grown.empty()) {
@@ -639,7 +639,7 @@ void Api::smart_extras_tick(int64_t now, const struct tm& lt) {
   DayWeather here = day_weather(f, now - 3600, now + 3600, now);
   auto names = [&](const std::vector<const SmartZone*>& zs) {
     std::set<std::string> n;
-    for (const SmartZone* z : zs) n.insert(z->area.empty() ? zone_name(z->zone) : z->area);
+    for (const SmartZone* z : zs) n.insert(z->group.empty() ? zone_name(z->zone) : z->group);
     std::string out;
     for (const std::string& x : n) out += (out.empty() ? "" : ", ") + x;
     return out;
@@ -758,7 +758,7 @@ std::string Api::smart_json(const std::vector<std::pair<int, Plan>>* preview, in
   first = true;
   for (const SmartZone& z : c.zones) {
     std::string prog;
-    for (int i = 0; i < 4; i++) if (sprogs_[i].on && !z.area.empty() && has(sprogs_[i].areas, z.area)) prog = letter(i);
+    for (int i = 0; i < 4; i++) if (sprogs_[i].on && !z.group.empty() && has(sprogs_[i].groups, z.group)) prog = letter(i);
     o << (first ? "" : ",") << "{\"zone\":" << z.zone << ",\"on\":" << (z.on ? "true" : "false") << ",\"program\":" << json::str(prog)
       << ",\"rate_in_hr\":" << num(z.rate_in_hr) << ",\"heads\":" << json::str(z.heads)
       << ",\"plant\":" << json::str(z.plant) << ",\"soil\":" << json::str(z.soil) << ",\"sun\":" << json::str(z.sun) << ",\"sun_from\":" << z.sun_from << ",\"sun_to\":" << z.sun_to << ",\"sun_at\":" << z.sun_at << ",\"new_until\":" << z.new_until
@@ -766,7 +766,7 @@ std::string Api::smart_json(const std::vector<std::pair<int, Plan>>* preview, in
     auto u = smart_use_.find(z.zone);   // what it's expected to use the day planned for (inches)
     if (u != smart_use_.end()) o << ",\"use_in\":" << num(u->second, "%.3f");
     o << ",\"kc\":" << num(zone_kc(z, month)) << ",\"use_k\":" << num(z.use_k) << ",\"hold_k\":" << num(z.hold_k)
-      << ",\"looks\":" << z.looks << ",\"area\":" << json::str(z.area) << "}";
+      << ",\"looks\":" << z.looks << ",\"group\":" << json::str(z.group) << "}";
     first = false;
   }
   o << "],\"also_in\":[";
@@ -821,13 +821,13 @@ Response Api::smart_route(const std::string& method, const std::vector<std::stri
   for (const char* k : {"enabled", "program", "win_from", "win_to"})
     if (v.get(k)) return error(400, std::string(k) + ": smart watering is set on a program now (PUT /api/programs/{A-D}/meta {\"smart\": {...}})");
   SmartConfig c;
-  std::map<int, std::string> areas;
+  std::map<int, std::string> groups;
   {
     std::lock_guard<std::mutex> g(mu_);
     c = smart_view(-1);
-    areas = areas_;
+    groups = groups_;
   }
-  std::vector<int> shared_from;   // zones whose shared settings this request set: their area takes them
+  std::vector<int> shared_from;   // zones whose shared settings this request set: their group takes them
   if (const json::Value* zs = v.get("zones")) {
     if (zs->type != json::Value::Array) return error(400, "zones is a list");
     for (const json::Value& zv : zs->arr) {
@@ -840,10 +840,10 @@ Response Api::smart_route(const std::string& method, const std::vector<std::stri
         c.zones.push_back({});
         z = &c.zones.back();
         z->zone = int(zn->num);
-        auto a = areas.find(z->zone);
-        if (a != areas.end()) z->area = a->second;
+        auto a = groups.find(z->zone);
+        if (a != groups.end()) z->group = a->second;
         for (const SmartZone& o : c.zones)   // already in a lawn: it takes the lawn's settings
-          if (o.zone != z->zone && !z->area.empty() && o.area == z->area) {
+          if (o.zone != z->zone && !z->group.empty() && o.group == z->group) {
             z->plant = o.plant, z->soil = o.soil, z->adjust = o.adjust, z->use_k = o.use_k, z->hold_k = o.hold_k, z->looks = o.looks, z->new_until = o.new_until;
             break;
           }
@@ -852,17 +852,17 @@ Response Api::smart_route(const std::string& method, const std::vector<std::stri
         if (x->type != json::Value::Number || x->num < 0.05 || x->num > 5) return error(400, "rate_in_hr: 0.05 to 5 inches per hour");
         z->rate_in_hr = x->num;
       }
-      if (const json::Value* x = zv.get("area")) {
-        if (x->type != json::Value::String || !area_name_ok(x->str)) return error(400, "area: a name, up to 40 characters (\"\": on its own)");
-        if (x->str != z->area) {   // joining an area: it takes the area's settings, unless this request sets them
-          z->area = x->str;
+      if (const json::Value* x = zv.get("group")) {
+        if (x->type != json::Value::String || !group_name_ok(x->str)) return error(400, "group: a name, up to 40 characters (\"\": on its own)");
+        if (x->str != z->group) {   // joining a group: it takes the group's settings, unless this request sets them
+          z->group = x->str;
           for (const SmartZone& o : c.zones)
-            if (o.zone != z->zone && !o.area.empty() && o.area == z->area) {
+            if (o.zone != z->zone && !o.group.empty() && o.group == z->group) {
               z->plant = o.plant, z->soil = o.soil, z->sun = o.sun, z->adjust = o.adjust, z->use_k = o.use_k, z->hold_k = o.hold_k, z->looks = o.looks;
               break;
             }
         }
-        if (z->area.empty()) areas.erase(z->zone); else areas[z->zone] = z->area;
+        if (z->group.empty()) groups.erase(z->zone); else groups[z->zone] = z->group;
       }
       if (zv.get("plant") || zv.get("soil") || zv.get("adjust")) shared_from.push_back(z->zone);   // sun stays per zone
       if (const json::Value* x = zv.get("heads")) {
@@ -905,7 +905,7 @@ Response Api::smart_route(const std::string& method, const std::vector<std::stri
       }
     }
   }
-  for (int zn : shared_from) share_area(c, zn);
+  for (int zn : shared_from) share_group(c, zn);
   if (const json::Value* x = v.get("check_ins")) {
     if (x->type != json::Value::Bool) return error(400, "check_ins is true or false");
     c.check_ins = x->b;
@@ -919,16 +919,16 @@ Response Api::smart_route(const std::string& method, const std::vector<std::stri
     // a zone a smart program waters needs its rate
     for (const SmartZone& z : c.zones) {
       if (z.rate_in_hr > 0) continue;
-      auto a = areas.find(z.zone);
+      auto a = groups.find(z.zone);
       for (const SmartProg& sp : sprogs_)
-        if (sp.on && a != areas.end() && has(sp.areas, a->second))
+        if (sp.on && a != groups.end() && has(sp.groups, a->second))
           return error(400, "zone " + std::to_string(z.zone) + " needs its rate (inches per hour) first");
     }
     if (!c.check_ins) smart_ask_ = {};   // no more questions, and none waiting
     smart_.check_ins = c.check_ins;
     smart_.cool = c.cool;
     smart_.zones = c.zones;
-    areas_ = areas;
+    groups_ = groups;
   }
   save_state();
   c_.touch();
@@ -938,7 +938,7 @@ Response Api::smart_route(const std::string& method, const std::vector<std::stri
 // smart \t balance up to (unix) \t last night (yyyymmdd) \t check-ins \t cool
 // sprog \t D \t on \t win_from \t win_to \t lawn \t lawn ...
 // szone \t zone \t rate \t plant \t soil \t sun \t adjust \t deficit \t use_k \t hold_k \t looks \t heads \t sun_from \t sun_to \t sun_at \t new_until
-// (Each zone's lawn is a zone setting: "zarea" in api.cpp.)
+// (Each zone's lawn is a zone setting: "zgroup" in api.cpp.)
 std::string Api::smart_line() {   // called with mu_ held
   std::string b;
   if (!smart_.zones.empty() || smart_on())
@@ -946,9 +946,9 @@ std::string Api::smart_line() {   // called with mu_ held
         (smart_.cool ? "1" : "0") + "\n";
   for (int i = 0; i < 4; i++) {
     const SmartProg& sp = sprogs_[i];
-    if (!sp.on && sp.areas.empty() && sp.win_from == 3 * 60 && sp.win_to == 9 * 60) continue;
+    if (!sp.on && sp.groups.empty() && sp.win_from == 3 * 60 && sp.win_to == 9 * 60) continue;
     b += "sprog\t" + letter(i) + "\t" + (sp.on ? "1" : "0") + "\t" + std::to_string(sp.win_from) + "\t" + std::to_string(sp.win_to);
-    for (const std::string& a : sp.areas) b += "\t" + a;
+    for (const std::string& a : sp.groups) b += "\t" + a;
     b += "\n";
   }
   for (const SmartZone& z : smart_.zones)
@@ -978,10 +978,10 @@ void Api::smart_load(const std::string& line) {   // called with mu_ held, at st
     sp.on = f[2] == "1";
     sp.win_from = std::atoi(f[3].c_str());
     sp.win_to = std::atoi(f[4].c_str());
-    for (size_t k = 5; k < f.size(); k++) if (!f[k].empty()) sp.areas.push_back(f[k]);
+    for (size_t k = 5; k < f.size(); k++) if (!f[k].empty()) sp.groups.push_back(f[k]);
   } else if (f[0] == "szone" && f.size() >= 16) {
-    if (f.size() >= 18) {   // saved by a test build before smart watering moved onto programs: on and the area were here
-      if (!f[13].empty()) areas_[std::atoi(f[1].c_str())] = f[13];
+    if (f.size() >= 18) {   // saved by a test build before smart watering moved onto programs: on and the group were here
+      if (!f[13].empty()) groups_[std::atoi(f[1].c_str())] = f[13];
       f.erase(f.begin() + 13);
       f.erase(f.begin() + 2);
     }

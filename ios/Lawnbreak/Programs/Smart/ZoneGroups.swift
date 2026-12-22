@@ -1,13 +1,13 @@
 import SwiftUI
 import LawnbreakKit
 
-/// A lawn or bed: the zones in one area (a zone setting on the module). Its zones share grass, soil and what's
+/// A lawn or bed: the zones in one group (a zone setting on the module). Its zones share grass, soil and what's
 /// learned, and water together; sprinklers and sun are each zone's. A smart program waters some lawns.
 struct ZoneGroup: Identifiable, Equatable {
     let name: String
     let zones: [SmartState.Zone]
     var id: String { name }
-    var area: String { name }
+    var group: String { name }
     var lead: SmartState.Zone { zones[0] }
 
     static func all(_ s: SmartState?) -> [ZoneGroup] {
@@ -15,8 +15,8 @@ struct ZoneGroup: Identifiable, Equatable {
         var out: [ZoneGroup] = []
         var seen: Set<String> = []
         for z in s.zones {
-            let a = z.area ?? ""
-            if !a.isEmpty, seen.insert(a).inserted { out.append(ZoneGroup(name: a, zones: s.zones.filter { $0.area == a })) }
+            let a = z.group ?? ""
+            if !a.isEmpty, seen.insert(a).inserted { out.append(ZoneGroup(name: a, zones: s.zones.filter { $0.group == a })) }
         }
         return out
     }
@@ -39,8 +39,8 @@ struct SmartProgramSections: View {
     private var smart: Program.Smart? { store.programs.first { $0.program == letter }?.smart }
     private func zoneName(_ z: Int) -> String { store.status?.zones.first { $0.zone == z }?.name ?? "Zone \(z)" }
     private var allLawns: [ZoneGroup] { ZoneGroup.all(s) }
-    private var lawns: [ZoneGroup] { allLawns.filter { smart?.areas.contains($0.name) == true } }
-    private var others: [ZoneGroup] { allLawns.filter { smart?.areas.contains($0.name) != true } }
+    private var lawns: [ZoneGroup] { allLawns.filter { smart?.groups.contains($0.name) == true } }
+    private var others: [ZoneGroup] { allLawns.filter { smart?.groups.contains($0.name) != true } }
     private var mine: Set<Int> { Set(lawns.flatMap { $0.zones.map(\.zone) }) }
     /// Zones in no lawn or bed: the ones a new one can take.
     private var free: [Int] {
@@ -49,7 +49,7 @@ struct SmartProgramSections: View {
     }
     /// The other smart program a lawn is in, if any.
     private func owner(_ l: ZoneGroup) -> Program? {
-        store.programs.first { $0.program != letter && $0.isSmart && ($0.smart?.areas.contains(l.name) ?? false) }
+        store.programs.first { $0.program != letter && $0.isSmart && ($0.smart?.groups.contains(l.name) ?? false) }
     }
 
     var body: some View {
@@ -93,7 +93,7 @@ struct SmartProgramSections: View {
                 if !others.isEmpty {
                     Menu {
                         ForEach(others) { l in
-                            Button(owner(l).map { "\(l.name), from \($0.title)" } ?? l.name) { setAreas(smart.areas + [l.name]) }
+                            Button(owner(l).map { "\(l.name), from \($0.title)" } ?? l.name) { setGroups(smart.groups + [l.name]) }
                         }
                     } label: { Label("Add one you've set up", systemImage: "leaf") }
                 }
@@ -104,7 +104,7 @@ struct SmartProgramSections: View {
             }
             .sheet(isPresented: $adding) {
                 SmartZoneSetup(controller: store, free: free, taken: allLawns.map(\.name), state: $s) { name in
-                    setAreas(smart.areas + [name])
+                    setGroups(smart.groups + [name])
                 }
             }
             planSection(s)
@@ -202,7 +202,7 @@ struct SmartProgramSections: View {
         })
     }
 
-    private func setAreas(_ areas: [String]) { setProgram(["areas": areas]) }
+    private func setGroups(_ groups: [String]) { setProgram(["groups": groups]) }
 
     /// This program's own smart settings, then the lawns again (which zones it waters changed).
     private func setProgram(_ fields: [String: Any]) {
@@ -398,7 +398,7 @@ struct ZoneGroupSetup: View {
         .confirmationDialog("Take \(lawn?.name ?? "it") out of \(programTitle)?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Take it out", role: .destructive) { if let l = lawn { remove(l) } }
         } message: {
-            if (controller.programs.first { $0.program == program }?.smart?.areas ?? []) == [lawn?.name ?? ""] {
+            if (controller.programs.first { $0.program == program }?.smart?.groups ?? []) == [lawn?.name ?? ""] {
                 Text("It's the only one, so smart watering turns off for the program.")
             }
         }
@@ -434,7 +434,7 @@ struct ZoneGroupSetup: View {
         }
     }
 
-    /// Grass, soil, fine-tune: one zone's change is the whole area's on the module.
+    /// Grass, soil, fine-tune: one zone's change is the whole group's on the module.
     private func shared(_ l: ZoneGroup, _ fields: [String: Any]) {
         send([l.lead.zone], fields)
     }
@@ -449,9 +449,9 @@ struct ZoneGroupSetup: View {
         guard let api = controller.api else { return }
         Task {
             do {
-                state = try await api.setSmart(["zones": l.zones.map { ["zone": $0.zone, "area": n] }])
-                for p in controller.programs where p.smart?.areas.contains(l.name) == true {   // the program waters it by name
-                    if let e = await controller.setSmart(program: p.program, ["areas": (p.smart?.areas ?? []).map { $0 == l.name ? n : $0 }]) { error = e; return }
+                state = try await api.setSmart(["zones": l.zones.map { ["zone": $0.zone, "group": n] }])
+                for p in controller.programs where p.smart?.groups.contains(l.name) == true {   // the program waters it by name
+                    if let e = await controller.setSmart(program: p.program, ["groups": (p.smart?.groups ?? []).map { $0 == l.name ? n : $0 }]) { error = e; return }
                 }
                 dismiss()   // its id is its name: back to the list, which shows the new one
             } catch { self.error = error.localizedDescription }
@@ -459,7 +459,7 @@ struct ZoneGroupSetup: View {
     }
 
     private func add(_ zone: Int, to l: ZoneGroup, heads: String, rate: Double) {
-        sendRaw([["zone": zone, "area": l.area, "heads": heads, "rate_in_hr": rate, "sun": l.lead.sun]])
+        sendRaw([["zone": zone, "group": l.group, "heads": heads, "rate_in_hr": rate, "sun": l.lead.sun]])
     }
 
     /// How much of its water the lawn has used, as the picker's step: Full, Some used, Due for water.
@@ -476,9 +476,9 @@ struct ZoneGroupSetup: View {
     /// Out of this program; the lawn and its setup stay. The last one out turns the program's smart watering off.
     private func remove(_ l: ZoneGroup) {
         guard let program else { return }
-        let left = (controller.programs.first { $0.program == program }?.smart?.areas ?? []).filter { $0 != l.name }
+        let left = (controller.programs.first { $0.program == program }?.smart?.groups ?? []).filter { $0 != l.name }
         Task {
-            if let e = await controller.setSmart(program: program, left.isEmpty ? ["on": false, "areas": left] : ["areas": left]) { error = e; return }
+            if let e = await controller.setSmart(program: program, left.isEmpty ? ["on": false, "groups": left] : ["groups": left]) { error = e; return }
             if let api = controller.api, let n = try? await api.smart() { state = n }
             dismiss()
         }
@@ -579,7 +579,7 @@ struct SmartZoneView: View {
             }
             Section {
                 Button("Take it out of \(lawn)", role: .destructive) {
-                    save(["area": ""])
+                    save(["group": ""])
                     dismiss()
                 }
             }

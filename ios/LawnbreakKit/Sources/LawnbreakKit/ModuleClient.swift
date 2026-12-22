@@ -239,7 +239,7 @@ public struct ModuleAPI {
         return progs
     }
 
-    /// Smart watering on one program: any of "on", "win_from", "win_to", "areas" (lawn names).
+    /// Smart watering on one program: any of "on", "win_from", "win_to", "groups" (lawn names).
     public func setProgramSmart(_ letter: String, _ fields: [String: Any]) async throws -> ProgramsReply {
         let reply = try await call("PUT", "api/programs/\(letter)/meta", json: ["smart": fields], as: ProgramWriteReply.self)
         guard reply.ok, let progs = reply.programs else { throw ModuleError.refused(reply.error ?? "Refused") }
@@ -247,8 +247,8 @@ public struct ModuleAPI {
     }
 
     /// The lawn or bed a zone is part of ("" for none).
-    public func setArea(zone: Int, _ area: String) async throws -> ModuleStatus? {
-        try await send("PUT", "api/zones/\(zone)", ["area": area])
+    public func setGroup(zone: Int, _ group: String) async throws -> ModuleStatus? {
+        try await send("PUT", "api/zones/\(zone)", ["group": group])
     }
 
     public func info() async throws -> ModuleInfo { try await call("GET", "api/info", as: ModuleInfo.self) }

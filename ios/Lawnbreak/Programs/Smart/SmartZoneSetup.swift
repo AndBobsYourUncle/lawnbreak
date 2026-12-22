@@ -4,7 +4,7 @@ import LawnbreakKit
 /// Adding a lawn or bed to smart watering, for someone who knows nothing about lawns: what it is, which
 /// zones water it (the zones already tagged that kind are suggested), a few plain questions about it once (each
 /// with a "not sure" way out), then what each zone's sprinklers look like, with typical rates so no cup test is
-/// needed to start. On the module it's one area: its zones share grass, soil and what's learned, and water together;
+/// needed to start. On the module it's one group: its zones share grass, soil and what's learned, and water together;
 /// sprinklers and sun stay per zone. Zones with no kind yet get this one (Today → Edit zones, Keep dry).
 struct SmartZoneSetup: View {
     let controller: ControllerStore
@@ -200,7 +200,7 @@ struct SmartZoneSetup: View {
         saving = true
         let zones: [[String: Any]] = members.map { z in
             let s = sprinklers[z] ?? ("spray", 1.5)
-            return ["zone": z, "area": cleanName, "plant": plant, "sun": sun, "soil": soil, "heads": s.heads, "rate_in_hr": s.rate]
+            return ["zone": z, "group": cleanName, "plant": plant, "sun": sun, "soil": soil, "heads": s.heads, "rate_in_hr": s.rate]
         }
         Task {
             do {

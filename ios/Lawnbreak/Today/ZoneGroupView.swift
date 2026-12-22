@@ -11,7 +11,7 @@ struct ZoneGroupView: View {
     @State private var error: String?
 
     private var lawn: ZoneGroup? { ZoneGroup.all(s).first { $0.name == name } }
-    private var program: Program? { store.programs.first { $0.isSmart && ($0.smart?.areas.contains(name) ?? false) } }
+    private var program: Program? { store.programs.first { $0.isSmart && ($0.smart?.groups.contains(name) ?? false) } }
     private func zoneName(_ z: Int) -> String { store.status?.zones.first { $0.zone == z }?.name ?? "Zone \(z)" }
     private func inches(_ v: Double) -> String { String(format: "%.2f in", v) }
 

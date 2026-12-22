@@ -219,7 +219,7 @@ struct ProgramEditor: View {
         .sheet(isPresented: $howItWorks) { SmartHowItWorks() }
         .sheet(isPresented: $smartAdding) {
             SmartZoneSetup(controller: store, free: freeZones, taken: ZoneGroup.all(smart).map(\.name), state: $smart) { name in
-                setSmart(["on": true, "areas": [name]])
+                setSmart(["on": true, "groups": [name]])
             }
         }
         .confirmationDialog("Run Program \(letter) now?", isPresented: $confirmRun, titleVisibility: .visible) {
@@ -264,9 +264,9 @@ struct ProgramEditor: View {
             defer { smartBusy = false }
             if !on { setSmart(["on": false]); return }
             if smart == nil { await loadSmart() }
-            let owned = Set(store.programs.filter { $0.program != letter && $0.isSmart }.flatMap { $0.smart?.areas ?? [] })
+            let owned = Set(store.programs.filter { $0.program != letter && $0.isSmart }.flatMap { $0.smart?.groups ?? [] })
             let lawns = ZoneGroup.all(smart).map(\.name).filter { !owned.contains($0) }
-            if !lawns.isEmpty { setSmart(["on": true, "areas": lawns]) }
+            if !lawns.isEmpty { setSmart(["on": true, "groups": lawns]) }
             else if !freeZones.isEmpty { smartAdding = true }
             else { smartError = "Every zone is in a lawn another program waters." }
         }

@@ -27,12 +27,12 @@ struct TodayView: View {
         guard let s else { return [] }
         var out: [(name: String, zones: [ModuleStatus.Zone])] = []
         for z in shownZones(s) {
-            guard let a = z.area, !a.isEmpty else { continue }
+            guard let a = z.group, !a.isEmpty else { continue }
             if let i = out.firstIndex(where: { $0.name == a }) { out[i].zones.append(z) } else { out.append((a, [z])) }
         }
         return out
     }
-    private func ungrouped(_ s: ModuleStatus?) -> [ModuleStatus.Zone] { shownZones(s).filter { ($0.area ?? "").isEmpty } }
+    private func ungrouped(_ s: ModuleStatus?) -> [ModuleStatus.Zone] { shownZones(s).filter { ($0.group ?? "").isEmpty } }
 
     private func editButton(_ waiting: Bool) -> some View {
         Button("Edit zones") { editingNames = true }.font(.lbStrong).opacity(waiting ? 0 : 1)
