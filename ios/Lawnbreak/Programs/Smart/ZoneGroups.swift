@@ -363,7 +363,7 @@ struct ZoneGroupSetup: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(zoneName(z.zone))
-                                Text(z.on ? sprinklerName(z) + String(format: " · %.2f of %.2f in used", z.deficit_in, z.bucket_in) : "Off")
+                                Text(sprinklerName(z) + String(format: " · %.2f of %.2f in used", z.deficit_in, z.bucket_in))
                                     .font(.lbCaption).foregroundStyle(.secondary)
                             }
                         }
@@ -464,7 +464,7 @@ struct ZoneGroupSetup: View {
 
     /// How much of its water the lawn has used, as the picker's step: Full, Some used, Due for water.
     private func level(_ l: ZoneGroup) -> Double {
-        let on = l.zones.filter { $0.on && $0.bucket_in > 0 }
+        let on = l.zones.filter { $0.bucket_in > 0 }   // whether or not a smart program waters it yet
         let f = on.isEmpty ? 0 : on.map { $0.deficit_in / $0.bucket_in }.reduce(0, +) / Double(on.count)
         return f < 0.2 ? 0 : f < 0.5 ? 0.35 : 0.6
     }
@@ -566,7 +566,7 @@ struct SmartZoneView: View {
                          ? "As you see it today. It follows the sun all year."
                          : "Shaded part of the day? Pick By the hour.")
             }
-            if let z, z.on {
+            if let z {
                 Section {
                     Gauge(value: max(0, z.bucket_in - z.deficit_in), in: 0...max(z.bucket_in, 0.01)) {
                         Text("Water in the roots")

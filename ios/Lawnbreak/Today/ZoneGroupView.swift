@@ -49,6 +49,7 @@ struct ZoneGroupView: View {
                         LabeledContent("Program", value: p.title)
                     } else {
                         Text("No smart program waters it yet.").foregroundStyle(.secondary)
+                        Text("Turn it on for a program in Programs.").font(.lbCaption).foregroundStyle(.secondary)
                     }
                 } header: { Text("Next watering") }
                 Section {
