@@ -1655,6 +1655,12 @@ static void test_smart() {
                         "{\"zones\":[{\"zone\":1,\"group\":\"Lawn 1\",\"rate_in_hr\":0.4,\"plant\":\"tall_fescue\",\"deficit_in\":0.7},"
                         "{\"zone\":2,\"group\":\"Lawn 2\",\"rate_in_hr\":0.5,\"plant\":\"tall_fescue\",\"sun\":\"shade\"}]}");
   CHECK(r.status == 200 && a.handle("GET", "/api/status", "").body.find("\"group\":\"Lawn 1\"") != std::string::npos, "smart: the lawn is a zone setting");
+  a.handle("PUT", "/api/zones/3", "{\"kind\":\"lawn\",\"group\":\"Lawn 1\"}");
+  a.handle("PUT", "/api/zones/4", "{\"group\":\"Lawn 1\"}");
+  CHECK(a.handle("GET", "/api/status", "").body.find("\"zone\":4,\"name\":\"Zone 4\",\"active\":false,\"kind\":\"lawn\"") != std::string::npos,
+        "groups: a zone joining one takes its kind");
+  a.handle("PUT", "/api/zones/3", "{\"group\":\"\"}");
+  a.handle("PUT", "/api/zones/4", "{\"group\":\"\",\"kind\":\"\"}");
   r = a.handle("PUT", "/api/programs/D/meta", "{\"smart\":{\"on\":true,\"groups\":[\"Lawn 1\",\"Lawn 2\"]}}");
   CHECK(r.status == 400 && r.body.find("location") != std::string::npos, "smart: needs the location");
   a.handle("PUT", "/api/weather", "{\"lat\":35.37,\"lon\":-119.02}");

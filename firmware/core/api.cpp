@@ -215,6 +215,7 @@ Api::Api(Controller& c, std::function<std::string()> load, std::function<void(co
   }
   // saved by 0.1.0+c915336, which kept the token while off but not the relay to offer: offer the token's relay
   if (!saw_relayoff && relay_url_.empty() && !relay_token_.empty()) relay_last_ = relay_token_url_;
+  group_kinds();   // zones that joined a group before it shared its kind
   apply_tz();
   bool fresh = false;
   if (esphome_.key.size() != 32) { esphome_.key = random_bytes(32); fresh = true; }   // Home Assistant's key (ESPHome)

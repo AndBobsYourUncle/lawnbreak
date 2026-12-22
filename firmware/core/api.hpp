@@ -362,7 +362,8 @@ class Api {
   std::map<int, std::string> groups_;   // zone -> the lawn or bed it's part of ("Back lawn"), a zone setting
   SmartConfig smart_view(int prog) const;   // with mu_ held: what the planner sees for program `prog` (-1: all of them)
   bool smart_on() const;                    // with mu_ held: any smart program on
-  void set_group(int zone, const std::string& group);   // with mu_ held: joins it, taking the group's ground settings
+  void set_group(int zone, const std::string& group);
+  void group_kinds();   // with mu_ held: a zone in a group with no kind takes the group's (what it waters, for Keep dry)   // with mu_ held: joins it, taking the group's ground settings
   std::string sprog_json(int index) const;  // with mu_ held
   Response put_program_smart(int index, const std::string& body);   // PUT /api/programs/{A-D}/meta {"smart": {...}}
   Plan smart_plans_[4];

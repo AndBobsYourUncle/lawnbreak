@@ -88,11 +88,20 @@ bool Api::smart_on() const {
   return false;
 }
 
+void Api::group_kinds() {
+  for (auto& [zone, group] : groups_) {
+    if (kinds_.count(zone)) continue;
+    for (auto& [o, og] : groups_)
+      if (o != zone && og == group && kinds_.count(o)) { kinds_[zone] = kinds_[o]; break; }
+  }
+}
+
 void Api::set_group(int zone, const std::string& group) {
   if (group.empty()) { groups_.erase(zone); return; }
   auto was = groups_.find(zone);
   if (was != groups_.end() && was->second == group) return;
   groups_[zone] = group;
+  group_kinds();
   // joining a lawn: it takes the lawn's ground and what's been learned (not its sprinklers or sun)
   const SmartZone* src = nullptr;
   for (const SmartZone& o : smart_.zones) {
@@ -929,6 +938,7 @@ Response Api::smart_route(const std::string& method, const std::vector<std::stri
     smart_.cool = c.cool;
     smart_.zones = c.zones;
     groups_ = groups;
+    group_kinds();
   }
   save_state();
   c_.touch();
