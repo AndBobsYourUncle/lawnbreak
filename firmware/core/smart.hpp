@@ -70,6 +70,8 @@ constexpr double kNewLawnIn = 0.1;       // each: enough to keep the top half in
 constexpr double kCoolIn = 0.08;         // a syringe: wets the blades, cools them as it dries
 constexpr double kCoolAtC = 38;          // 100 °F
 bool cool_season(const std::string& plant);
+// Drip or bubblers: water at the roots, so nothing lost to wind or evaporation and no wet leaves.
+bool at_roots(const std::string& heads);
 int extra_minutes(double inches, double rate_in_hr, int lo, int hi);   // whole minutes for a light watering
 struct DayWeather { double max_c = -99, min_c = 99, rain_in = 0, wind_now_mph = -1; };
 DayWeather day_weather(const Forecast& f, int64_t from, int64_t to, int64_t now);

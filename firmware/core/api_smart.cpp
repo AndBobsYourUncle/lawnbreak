@@ -619,7 +619,7 @@ void Api::smart_extras_tick(int64_t now, const struct tm& lt) {
   for (const SmartZone& z : c.zones) {
     if (!z.on || z.rate_in_hr <= 0) continue;
     if (z.new_until > now) fresh.push_back(&z);
-    else if (c.cool && cool_season(z.plant)) cool.push_back(&z);
+    else if (c.cool && cool_season(z.plant) && !at_roots(z.heads)) cool.push_back(&z);   // drip can't cool the blades
   }
   bool want_new, want_cool;
   {

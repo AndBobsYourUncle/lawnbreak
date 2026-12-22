@@ -1489,6 +1489,14 @@ static void test_smart() {
   CHECK(p.ok && !p.water && p.deferred && p.summary.find("Waiting a day for calmer weather") == 0, "spring: waits a day for calmer wind");
   p = make_plan(c, f, 35.37, -119.02, {d1, true}, {d1 + 86400, false}, 1, -1, -1);
   CHECK(p.water && !p.deferred, "doesn't wait into a day the rules don't allow");
+  {   // drip under the grass: no wind or evaporation to wait out, and its minutes are just the water
+    SmartConfig dc = c;
+    dc.zones[0].heads = "drip";
+    Plan dp = make_plan(dc, f, 35.37, -119.02, {d1, true}, {d1 + 86400, true}, 1, -1, -1);
+    CHECK(dp.ok && dp.water && !dp.deferred, "drip: doesn't wait a day for calmer wind");
+    CHECK(dp.zones[0].loss == 0 && dp.zones[0].seconds == int(std::ceil(dp.zones[0].need_in / z.rate_in_hr * 60 - 1e-9)) * 60,
+          "drip: nothing lost, so the run is just the water it needs");
+  }
   p = make_plan(c, f, 35.37, -119.02, {d1, false}, {d1 + 86400, true}, 1, -1, -1);
   CHECK(p.ok && !p.water && p.summary.find("isn't one of your watering days") != std::string::npos, "not an allowed day: nothing runs");
   // the rules' no-watering window

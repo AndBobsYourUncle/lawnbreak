@@ -407,7 +407,7 @@ Slot best_slot(const SmartConfig& c, const std::vector<ZonePlan>& due, const For
           double cold = std::min(temp_at(f, t), temp_at(f, t + per[i] - 1));
           if (cold <= kFreezeC) { coldest = std::min(coldest, cold); ok = false; break; }
           if (dry_over(c, due[i].zone, t, t + per[i])) { ok = false; break; }   // Keep dry
-          sum_loss[i] += loss_over(f, t, per[i]);
+          if (!at_roots(find_zone(c, due[i].zone)->heads)) sum_loss[i] += loss_over(f, t, per[i]);
           for (int m = int((t - midnight) / 60); m < int((t - midnight + per[i]) / 60); m += 5)
             if (in_no_window(m, no_from, no_to) || in_busy(c, m)) ok = false;
           t += per[i];
@@ -432,7 +432,9 @@ Slot best_slot(const SmartConfig& c, const std::vector<ZonePlan>& due, const For
     }
     if (!ok) continue;
     cand.ok = true;
-    double score = cand.loss + kWetCost * wet_hours(cand.end, sunrise);
+    bool leaves = false;   // only sprinklers wet the leaves
+    for (const ZonePlan& d : due) leaves |= !at_roots(find_zone(c, d.zone)->heads);
+    double score = cand.loss + (leaves ? kWetCost * wet_hours(cand.end, sunrise) : 0);
     if (!has_et && sunrise) {   // no hourly ET0 (MET Norway): a little against the hours after sunrise instead
       int64_t mid = (midnight + int64_t(s) * 60 + cand.end) / 2;
       score += 0.01 * std::max<int64_t>(0, mid - sunrise) / 3600.0;
@@ -457,6 +459,8 @@ double max_temp(const Forecast& f, int64_t from, int64_t to) {
   return m;
 }
 }  // namespace
+
+bool at_roots(const std::string& heads) { return heads == "drip" || heads == "bubbler"; }
 
 bool cool_season(const std::string& p) {
   return p == "tall_fescue" || p == "kentucky_bluegrass" || p == "perennial_ryegrass" || p == "fine_fescue" || p == "cool_grass";

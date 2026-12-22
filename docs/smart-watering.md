@@ -114,6 +114,12 @@ next zone's sprinklers, skip any that only caught spray from another zone, and e
 When sprinklers put water down faster than the soil soaks it in (spray heads on loam or clay), it waters in
 rounds (up to 6) with a soak between: 15 minutes for sand, 30 for loam, 60 for clay.
 
+**Drip and bubblers** put water at the roots, so none is lost to wind or evaporation and the leaves stay dry.
+Those zones get no extra minutes for wind, don't wait out a windy day, can run at any hour of the window, and
+skip the afternoon cool spray (which works by wetting the blades). For drip under grass, the rate is
+231 × emitter gallons an hour ÷ (emitter spacing × line spacing, in inches): 0.6 gph emitters every 12 inches
+on lines 12 inches apart is about 0.96 in/hr.
+
 ## Sun
 
 Full sun, part shade or mostly shade is enough for most zones. If a house or tree shades a zone part of the day,
