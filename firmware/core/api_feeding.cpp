@@ -76,7 +76,7 @@ void Api::feeding_tick() {
     lat = std::round(weather_.lat * 100) / 100, lon = std::round(weather_.lon * 100) / 100;
     bool stale = !climate_.ok() || std::fabs(climate_.lat - lat) > 0.05 || std::fabs(climate_.lon - lon) > 0.05 ||
                  now - climate_.at > kClimateAge;
-    if (!stale || (!climate_want_ && feed_.empty())) return;
+    if (!stale || (!climate_want_ && feed_.empty() && mow_.empty())) return;
     if (climate_try_ && now - climate_try_ < 600) return;
     climate_try_ = now;
     time_t tt = time_t(now);

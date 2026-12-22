@@ -90,5 +90,6 @@ double product_lb(double dose_n, int area_sqft, double n_pct);
 
 int add_days(int yyyymmdd, int days);   // calendar arithmetic on yyyymmdd
 int days_between(int a, int b);         // b - a, in days
+int local_ymd(int64_t t);              // yyyymmdd
 
 }  // namespace rb

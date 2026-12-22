@@ -212,4 +212,11 @@ FeedPlan plan_feeding(const Climate& c, const std::string& plant, const std::str
   return p;
 }
 
+int local_ymd(int64_t t) {
+  time_t tt = time_t(t);
+  struct tm lt;
+  localtime_r(&tt, &lt);
+  return (lt.tm_year + 1900) * 10000 + (lt.tm_mon + 1) * 100 + lt.tm_mday;
+}
+
 }  // namespace rb

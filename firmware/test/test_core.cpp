@@ -2022,11 +2022,71 @@ static void test_smart() {
     CHECK(fb.handle("POST", "/api/feeding/unfed", "{\"group\":\"Front lawn\",\"at\":" + std::to_string(now) + "}").status == 200 &&
           fb.handle("GET", "/api/feeding", "").body.find("\"log\":[]") != std::string::npos, "feeding: a logged feeding can be taken back");
   }
+  {   // mowing on the Api: uses feeding's climate; heights, the log and what it learned survive a restart
+    Api ma(ctl, [&] { return store; }, [&](const std::string& x) { store = x; }, "<html>", "lb-test01");
+    int64_t mnow = now;
+    ma.set_clock([&] { return mnow; });
+    r = ma.handle("GET", "/api/mowing", "");
+    CHECK(r.status == 200 && r.body.find("\"group\":\"Front lawn\",\"lawn\":true,\"ok\":true") != std::string::npos &&
+          r.body.find("\"last\":null") != std::string::npos, "mowing: a height and pace before any mowing");
+    CHECK(ma.handle("PUT", "/api/mowing", "{\"group\":\"Nowhere\",\"height\":3}").status == 400 &&
+          ma.handle("PUT", "/api/mowing", "{\"group\":\"Front lawn\",\"height\":9}").status == 400 &&
+          ma.handle("POST", "/api/mowing/mowed", "{\"group\":\"Front lawn\",\"cut\":\"bald\"}").status == 400 &&
+          ma.handle("POST", "/api/mowing/unmowed", "{\"group\":\"Front lawn\"}").status == 400, "mowing: bad requests");
+    r = ma.handle("PUT", "/api/mowing", "{\"group\":\"Front lawn\",\"height\":3}");
+    CHECK(r.body.find("\"own_height\":true,\"height\":3.00") != std::string::npos && r.body.find("\"mow_at\":4.50") != std::string::npos, "mowing: the owner's height");
+    CHECK(ma.handle("POST", "/api/mowing/mowed", "{\"group\":\"Front lawn\"}").body.find("\"pace\":1.00") != std::string::npos, "mowing: the first cut teaches nothing");
+    mnow += 7 * 86400;
+    r = ma.handle("POST", "/api/mowing/mowed", "{\"group\":\"Front lawn\",\"cut\":\"more\"}");
+    CHECK(r.status == 200 && r.body.find("\"pace\":1.00") == std::string::npos && r.body.find("\"cut\":\"more\"") != std::string::npos, "mowing: a big cut after a week: it grows faster");
+    Api mb(ctl, [&] { return store; }, [&](const std::string& x) { store = x; }, "<html>", "lb-test01");
+    mb.set_clock([&] { return mnow; });
+    CHECK(mb.handle("GET", "/api/mowing", "").body == r.body, "mowing: survives a restart");
+    r = mb.handle("POST", "/api/mowing/unmowed", "{\"group\":\"Front lawn\",\"at\":" + std::to_string(mnow) + "}");
+    CHECK(r.status == 200 && r.body.find("\"pace\":1.00") != std::string::npos, "mowing: taking it back unlearns it");
+  }
   ctl.stop();
   th.join();
 }
 
+void test_mowing() {
+  Climate c;
+  c.years = 10;
+  double pal[12] = {8, 9.5, 11.1, 15.7, 18.6, 24.4, 28.1, 27.5, 24, 18.6, 12.6, 8.7};   // Bakersfield
+  for (int m = 0; m < 12; m++) c.month_c[m] = pal[m];
+  MowSettings s;
+  auto at = [&](int d, bool watered = true) { return plan_mowing(c, "tall_fescue", watered, s, {}, d); };
+  CHECK(at(20270501).height == 3.5 && !at(20270501).raised && at(20270501).mow_at == 5.25, "mowing: fescue at 3.5 in, cut by 5.25");
+  CHECK(at(20270520).height == 4 && at(20270520).raised && at(20270815).height == 4 && at(20270905).height == 3.5, "mowing: 4 in from mid-May through August");
+  CHECK(at(20270715, false).height == 3.5, "mowing: not raised when it isn't smart watered");
+  MowPlan may = at(20270510), jul = at(20270710), jan = at(20270110);
+  CHECK(may.days >= 7 && may.days <= 12 && jul.days > may.days && jul.days <= 20, "mowing: quickest in May, slower in July but not stopped");
+  CHECK(jan.state == "resting" && jan.days > 35, "mowing: resting in January");
+  CHECK(plan_mowing(c, "bermuda", true, s, {}, 20271220).state == "resting", "mowing: bermuda dormant in winter");
+  CHECK(!plan_mowing(c, "shrubs", true, s, {}, 20270510).ok, "mowing: shrubs aren't mowed");
+  // the window: a fifth of the growth either side
+  struct tm t = {};
+  t.tm_year = 127, t.tm_mon = 4, t.tm_mday = 1, t.tm_hour = 12, t.tm_isdst = -1;
+  Mowed m;
+  m.at = int64_t(mktime(&t));
+  auto on = [&](int d) { return plan_mowing(c, "tall_fescue", true, s, {m}, d); };
+  CHECK(on(20270501).last == 20270501 && on(20270501).now_in == 3.5 && on(20270503).state == "wait", "mowing: just cut");
+  int from = on(20270502).from, to = on(20270502).to;
+  CHECK(days_between(20270501, from) >= 6 && days_between(from, to) >= 2 && days_between(from, to) <= 6 &&
+        on(from).state == "due" && on(add_days(to, 1)).state == "late", "mowing: due in a window, then late");
+  // learning
+  int week = 20270510;
+  double k0 = learn_mowing(c, "tall_fescue", true, s, 20270501, week, "third");
+  CHECK(std::fabs(k0 - 1) < 0.15, "mowing: about a third when expected: about right");
+  CHECK(learn_mowing(c, "tall_fescue", true, s, 20270501, week, "more") > 1.1 && learn_mowing(c, "tall_fescue", true, s, 20270501, week, "tips") < 0.9,
+        "mowing: more came off: faster; just the tips: slower");
+  CHECK(learn_mowing(c, "tall_fescue", true, s, 20270501, 20270504, "tips") == 1, "mowing: a trim after three days is no surprise");
+  CHECK(learn_mowing(c, "tall_fescue", true, s, 20270501, week, "") == 1 && learn_mowing(c, "tall_fescue", true, s, 20270201, 20270510, "more") == 1,
+        "mowing: nothing said, or too long ago: nothing learned");
+}
+
 int main() {
+  test_mowing();
   test_proto();
   test_manchester();
   test_controller_and_api();

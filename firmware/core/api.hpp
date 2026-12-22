@@ -13,6 +13,7 @@
 #include "weather.hpp"
 #include "smart.hpp"
 #include "feeding.hpp"
+#include "mowing.hpp"
 #include "alerts.hpp"
 #include <deque>
 
@@ -411,6 +412,14 @@ class Api {
   Response feeding_route(const std::string& method, const std::vector<std::string>& p, const std::string& body);
   std::string feeding_line();
   void feeding_load(const std::string& line);
+  // Mowing (core/api_mowing.cpp)
+  std::map<std::string, MowSettings> mow_;           // by zone group
+  std::map<std::string, std::vector<Mowed>> mowed_;  // mowing log, oldest first
+  bool group_watered(const std::string& group) const;
+  std::string mowing_json();
+  Response mowing_route(const std::string& method, const std::vector<std::string>& p, const std::string& body);
+  std::string mowing_line();
+  void mowing_load(const std::string& line);
   Response smart_route(const std::string& method, const std::vector<std::string>& p, const std::string& body);
   Fetch fetch_;
   WeatherDecision last_wx_;
