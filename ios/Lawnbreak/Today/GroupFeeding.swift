@@ -17,7 +17,12 @@ struct GroupFeedingSections: View {
 
     var body: some View {
         Group {
-            if let g, g.lawn {
+            if f == nil {   // something to hang the load on: an empty view never runs its task
+                Section {
+                    if let error { Text(error).foregroundStyle(Theme.alert) }
+                    else { HStack { ProgressView(); Text("Reading…").foregroundStyle(.secondary) } }
+                } header: { Text("Feeding") }
+            } else if let g, g.lawn {
                 Section {
                     content(g)
                 } header: { Text("Feeding") } footer: {
