@@ -38,6 +38,19 @@ struct TodayView: View {
         Button("Edit zones") { editingNames = true }.font(.lbStrong).opacity(waiting ? 0 : 1)
     }
 
+    /// Two columns; an odd one out takes the full width instead of leaving a hole.
+    private func zoneGrid(_ zones: [ModuleStatus.Zone], _ s: ModuleStatus?, _ waiting: Bool) -> some View {
+        let paired = zones.count % 2 == 0 ? zones : Array(zones.dropLast())
+        return VStack(spacing: 12) {
+            LazyVGrid(columns: columns, spacing: 12) {
+                ForEach(paired) { z in zoneCard(z, s, waiting) }
+            }
+            if zones.count % 2 == 1, let last = zones.last {
+                zoneCard(last, s, waiting).frame(maxWidth: .infinity)
+            }
+        }
+    }
+
     private func zoneCard(_ z: ModuleStatus.Zone, _ s: ModuleStatus?, _ waiting: Bool) -> some View {
         ZoneCard(zone: z, run: s?.current?.zone == z.zone ? s?.current : nil)
             .redacted(reason: waiting ? .placeholder : [])
@@ -105,16 +118,12 @@ struct TodayView: View {
                         }
                         .padding(.horizontal, 4)
                         .padding(.top, 8)
-                        LazyVGrid(columns: columns, spacing: 12) {
-                            ForEach(g.zones) { z in zoneCard(z, s, waiting) }
-                        }
+                        zoneGrid(g.zones, s, waiting)
                     }
                     if groups(s).isEmpty || !ungrouped(s).isEmpty {
                         SectionTitle(text: groups(s).isEmpty ? "Zones" : "Other zones", trailing: AnyView(editButton(waiting)))
                             .redacted(reason: waiting ? .placeholder : [])
-                        LazyVGrid(columns: columns, spacing: 12) {
-                            ForEach(ungrouped(s)) { z in zoneCard(z, s, waiting) }
-                        }
+                        zoneGrid(ungrouped(s), s, waiting)
                     } else {
                         editButton(waiting).frame(maxWidth: .infinity)   // every zone is in a group
                     }
