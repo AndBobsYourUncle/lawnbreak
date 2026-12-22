@@ -83,6 +83,12 @@ The module starts these extras itself, one zone at a time, when nothing else is 
 program holds one run time per zone, and that's the morning watering's. If the module is unplugged, the extras
 stop and the morning program carries on.
 
+## Keep dry
+
+A smart program waters around Keep dry. It never plans a watering inside the dry time, the hours before included, so the grass is dry when people arrive.
+
+If the lawn can last until the first morning after, it just waits. If the forecast says it would get too dry first (a long event, or a hot week), it tops the lawn up the morning before and says so: "Topping up before Party".
+
 ## Lawns and beds
 
 Set up each lawn or bed once, then the zones that water it. Within a lawn, the zones **share** the grass, soil,

@@ -73,6 +73,11 @@ SmartConfig Api::smart_view(int prog) const {
   c.enabled = false;
   for (int i = 0; i < 4; i++) c.enabled |= (prog < 0 || prog == i) && sprogs_[i].on;
   if (prog >= 0 && prog < 4) c.program = prog, c.win_from = sprogs_[prog].win_from, c.win_to = sprogs_[prog].win_to;
+  for (const DryEvent& e : dry_) {   // Keep dry: water around it
+    DryWindow d;
+    d.from = e.from(), d.to = e.until(), d.zones = e.zones, d.label = e.label;
+    c.dry.push_back(d);
+  }
   for (SmartZone& z : c.zones) {
     auto a = groups_.find(z.zone);
     z.group = a != groups_.end() ? a->second : "";

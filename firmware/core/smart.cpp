@@ -347,6 +347,19 @@ bool in_busy(const SmartConfig& c, int m) {
   return false;
 }
 
+// A Keep dry window over this zone overlapping [a, b), if any.
+const DryWindow* dry_over(const SmartConfig& c, int zone, int64_t a, int64_t b) {
+  for (const DryWindow& d : c.dry) if (d.covers(zone) && a < d.to && b > d.from) return &d;
+  return nullptr;
+}
+
+// Kept dry through the whole of that day's start window (and an hour's running after it): no watering that day.
+const DryWindow* dry_day(const SmartConfig& c, int zone, int64_t midnight) {
+  int64_t a = midnight + int64_t(c.win_from) * 60, b = midnight + int64_t(c.win_to) * 60 + 3600;
+  for (const DryWindow& d : c.dry) if (d.covers(zone) && d.from <= a && d.to >= b) return &d;
+  return nullptr;
+}
+
 const SmartZone* find_zone(const SmartConfig& c, int zone) {
   for (const SmartZone& z : c.zones) if (z.zone == zone) return &z;
   return nullptr;
@@ -393,6 +406,7 @@ Slot best_slot(const SmartConfig& c, const std::vector<ZonePlan>& due, const For
           if (wind_mph_at(f, t) < 0 || wind_mph_at(f, t + per[i] - 1) < 0) { ok = false; break; }
           double cold = std::min(temp_at(f, t), temp_at(f, t + per[i] - 1));
           if (cold <= kFreezeC) { coldest = std::min(coldest, cold); ok = false; break; }
+          if (dry_over(c, due[i].zone, t, t + per[i])) { ok = false; break; }   // Keep dry
           sum_loss[i] += loss_over(f, t, per[i]);
           for (int m = int((t - midnight) / 60); m < int((t - midnight + per[i]) / 60); m += 5)
             if (in_no_window(m, no_from, no_to) || in_busy(c, m)) ok = false;
@@ -503,15 +517,33 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
     bool cant_wait = z.deficit_in + use1 * std::max(1, days_to_next) > kHardLimit * b;
     bool heat = heat_c >= 38 && z.deficit_in >= 0.3 * b;   // 100 °F or more coming: start it full
     bool can_wait_a_day = z.deficit_in + use1 <= kHardLimit * b;
+    // Keep dry: kept dry tomorrow, nothing runs; kept dry from the day after, top it up tomorrow, but only if it
+    // couldn't last until the first morning after the window.
+    const DryWindow* kept = dry_day(c, z.zone, day1.midnight);
+    const DryWindow* soon = kept ? nullptr : dry_day(c, z.zone, day1.midnight + 86400);
+    int free_in = 2;
+    if (soon) while (free_in < 14 && dry_day(c, z.zone, day1.midnight + int64_t(free_in) * 86400)) free_in++;
+    bool topup = soon && z.deficit_in >= 0.15 * b && z.deficit_in + use1 * free_in > kHardLimit * b;
+    if (topup) can_wait_a_day = false;
     char why[160];
+    if (day1.allowed && kept) {
+      snprintf(why, sizeof why, "keeping it dry for %s; %s of %s used", kept->label.c_str(), inches(z.deficit_in).c_str(),
+               inches(b).c_str());
+      zp.why = why;
+      p.zones.push_back(zp);
+      continue;
+    }
     if (!day1.allowed) {
       snprintf(why, sizeof why, "%s of %s used", inches(z.deficit_in).c_str(), inches(b).c_str());
     } else if ((trigger || cant_wait) && can_wait_a_day && !heat && eff_rain >= 0.5 * std::min(z.deficit_in, kMaxPerRun)) {
       snprintf(why, sizeof why, "waiting for %s of rain; %s of %s used", inches(rain_next).c_str(), inches(z.deficit_in).c_str(),
                inches(b).c_str());
-    } else if (trigger || cant_wait || heat) {
+    } else if (trigger || cant_wait || heat || topup) {
       zp.need_in = std::min(z.deficit_in + use1 * 0.25, kMaxPerRun);   // what's used, plus the morning so far
-      if (heat && !trigger && !cant_wait)
+      if (topup && !cant_wait)
+        snprintf(why, sizeof why, "topping up before %s; %s of %s used", soon->label.c_str(), inches(z.deficit_in).c_str(),
+                 inches(b).c_str());
+      else if (heat && !trigger && !cant_wait)
         snprintf(why, sizeof why, "topping up before %.0f °F; %s of %s used", heat_c * 9 / 5 + 32, inches(z.deficit_in).c_str(),
                  inches(b).c_str());
       else
@@ -530,7 +562,8 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
   bool added = false;
   for (ZonePlan& zp : p.zones) {
     const SmartZone* z = find_zone(c, zp.zone);
-    if (zp.need_in > 0 || !z || z->group.empty() || zp.why.compare(0, 12, "waiting for ") == 0) continue;
+    if (zp.need_in > 0 || !z || z->group.empty() || zp.why.compare(0, 12, "waiting for ") == 0 ||
+        zp.why.compare(0, 16, "keeping it dry f") == 0) continue;
     bool group_due = false;
     for (const ZonePlan& d : due) {
       const SmartZone* o = find_zone(c, d.zone);
@@ -549,7 +582,11 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
   if (due.empty()) {
     bool rain = false;
     for (const ZonePlan& z : p.zones) rain |= z.why.compare(0, 12, "waiting for ") == 0;
-    p.summary = rain ? "Rain is forecast, so no watering tomorrow" : "Nothing needs water tomorrow";
+    bool dry = false;
+    for (const ZonePlan& z : p.zones) dry |= z.why.compare(0, 16, "keeping it dry f") == 0;
+    p.summary = rain ? "Rain is forecast, so no watering tomorrow"
+              : dry  ? "Keeping it dry tomorrow, and nothing else needs water"
+                     : "Nothing needs water tomorrow";
     return p;
   }
 
@@ -594,6 +631,12 @@ Plan make_plan(const SmartConfig& c, const Forecast& f, double lat, double lon, 
   snprintf(b, sizeof b, "Watering %zu zone%s at %s, %s in all%s. About %.0f%% lost to wind and evaporation, the least in your window",
            s1.runs.size(), s1.runs.size() == 1 ? "" : "s", hhmm(s1.start_min).c_str(), inches(total).c_str(), cyc, s1.loss * 100);
   p.summary = b;
+  for (const ZonePlan& z : p.zones)
+    if (z.seconds > 0 && z.why.compare(0, 18, "topping up before ") == 0) {
+      size_t semi = z.why.find(';');
+      p.summary = "Topping up before " + z.why.substr(18, semi - 18) + ". " + p.summary;
+      break;
+    }
   return p;
 }
 

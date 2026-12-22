@@ -37,6 +37,19 @@ struct SmartZone {
                                  // group share all but sprinklers and sun
 };
 
+// Keep dry (core/api_dry.cpp): no watering of these zones from..to (unix seconds; the event plus its dry-before and
+// after), so the planner waters around it, topping a zone up first only when it couldn't last until after.
+struct DryWindow {
+  int64_t from = 0, to = 0;
+  std::vector<int> zones;   // empty: every zone
+  std::string label;
+  bool covers(int zone) const {
+    if (zones.empty()) return true;
+    for (int z : zones) if (z == zone) return true;
+    return false;
+  }
+};
+
 // What the planner sees for one smart program: the shared settings and zones, with that program's window, and `on`
 // set on the zones it waters. (The Api keeps each program's smart settings with the program.)
 struct SmartConfig {
@@ -44,6 +57,7 @@ struct SmartConfig {
   int program = 3;               // the controller program being planned (0 = A, 3 = D)
   int win_from = 3 * 60, win_to = 9 * 60;   // allowed start window, minutes after local midnight
   std::vector<std::pair<int, int>> busy;    // minutes another smart program already waters (from, to): no overlap
+  std::vector<DryWindow> dry;               // Keep dry events
   bool check_ins = true;         // may it ask now and then how a zone looks
   bool cool = false;             // a short afternoon spray on cool-season grass when 100 °F or more is forecast
   std::vector<SmartZone> zones;

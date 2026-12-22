@@ -1436,6 +1436,34 @@ static void test_smart() {
   p = make_plan(c, f, 35.37, -119.02, {d1, true}, {d1 + 86400, true}, 1, 6 * 60, 8 * 60);
   CHECK(p.water && (p.start_min < 6 * 60 - 30 || p.start_min >= 8 * 60), "keeps the run out of the no-watering window");
 
+  // Keep dry: a two-day event from the night before (days 2 and 3), so nothing can run until day 4
+  {
+    SmartConfig k = c;
+    DryWindow party;
+    party.from = d1 + 86400 - 3600, party.to = d1 + 3 * 86400, party.label = "Party";
+    k.dry = {party};
+    k.zones[0].deficit_in = 0.3;   // a quarter used: not due, but 0.24 in a day for three days is too much
+    Plan t = make_plan(k, f, 35.37, -119.02, {d1, true}, {d1 + 86400, true}, 1, -1, -1);
+    CHECK(t.water && t.zones[0].seconds > 0 && t.zones[0].why.find("topping up before Party") == 0 &&
+          t.summary.find("Topping up before Party. ") == 0, "keep dry: tops up the day before when it couldn't last");
+    CHECK(t.zones[1].seconds == 0, "keep dry: only what needs it (the shrubs can last)");
+    parse_open_meteo(smart_meteo(d1 - 86400, 96, 2.5, calm7), f);   // a cool spell: it can last
+    t = make_plan(k, f, 35.37, -119.02, {d1, true}, {d1 + 86400, true}, 1, -1, -1);
+    CHECK(!t.water && t.zones[0].why.find("not yet") == 0, "keep dry: no top-up when it can last until after");
+    parse_open_meteo(smart_meteo(d1 - 86400, 96, 7.6, calm7), f);
+    k.zones[0].deficit_in = 0.7;   // due, but tomorrow is kept dry
+    party.from = d1 - 3600, party.to = d1 + 86400;
+    k.dry = {party};
+    t = make_plan(k, f, 35.37, -119.02, {d1, true}, {d1 + 86400, true}, 1, -1, -1);
+    CHECK(t.ok && !t.water && t.zones[0].why.find("keeping it dry for Party") == 0 &&
+          t.summary.find("Keeping it dry tomorrow") == 0, "keep dry: nothing runs on a day kept dry");
+    party.from = d1 + 6 * 3600, party.to = d1 + 7 * 3600;   // an hour in the middle of the calm
+    k.dry = {party};
+    t = make_plan(k, f, 35.37, -119.02, {d1, true}, {d1 + 86400, true}, 1, -1, -1);
+    int64_t a = d1 + int64_t(t.start_min) * 60, b = a + t.zones[0].seconds;
+    CHECK(t.water && (b <= party.from || a >= party.to), "keep dry: waters around a short window");
+  }
+
   // Cycle and soak: spray heads (1.5 in/hr) on loam (soaks up about 0.4): 0.77 in goes on in 4 cycles of 0.25 at
   // most, half an hour apart to soak in
   {
