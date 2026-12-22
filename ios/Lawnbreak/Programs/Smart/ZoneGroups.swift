@@ -140,13 +140,13 @@ struct SmartProgramSections: View {
 
     private func lawnRow(_ l: ZoneGroup) -> some View {
         let kind = store.status?.zones.first { $0.zone == l.lead.zone }?.kind ?? ""
-        let used = l.zones.map { $0.bucket_in > 0 ? $0.deficit_in / $0.bucket_in : 0 }.max() ?? 0
+        let left = l.zones.map { $0.bucket_in > 0 ? max(0, 1 - $0.deficit_in / $0.bucket_in) : 1 }.min() ?? 1
         return HStack(spacing: 12) {
             Image(systemName: kind.isEmpty ? "leaf" : ZoneKind.symbol(kind)).foregroundStyle(Theme.water).frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
                 Text(l.name)
                 Text(SmartState.plantName(l.lead.plant) + " · " + ListFormatter.localizedString(byJoining: l.zones.map { zoneName($0.zone) })
-                     + String(format: " · %.0f%% used", used * 100))
+                     + String(format: " · %.0f%% left", left * 100))
                     .font(.lbCaption).foregroundStyle(.secondary)
             }
         }
@@ -361,10 +361,11 @@ struct ZoneGroupSetup: View {
                         NavigationLink {
                             SmartZoneView(controller: controller, zone: z.zone, name: zoneName(z.zone), lawn: l.name, state: $state)
                         } label: {
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: 4) {
                                 Text(zoneName(z.zone))
-                                Text(sprinklerName(z) + String(format: " · %.2f of %.2f in used", z.deficit_in, z.bucket_in))
+                                Text(sprinklerName(z) + " · " + WaterLeft.text(z))
                                     .font(.lbCaption).foregroundStyle(.secondary)
+                                WaterLeft(zone: z)
                             }
                         }
                     }
@@ -571,7 +572,7 @@ struct SmartZoneView: View {
                     Gauge(value: max(0, z.bucket_in - z.deficit_in), in: 0...max(z.bucket_in, 0.01)) {
                         Text("Water in the roots")
                     } currentValueLabel: {
-                        Text(String(format: "%.2f of %.2f in", max(0, z.bucket_in - z.deficit_in), z.bucket_in))
+                        Text(WaterLeft.text(z))
                     }
                 } footer: {
                     FootText("It waters when about half is used.")
@@ -618,6 +619,16 @@ struct SmartZoneView: View {
         Task {
             do { state = try await api.setSmart(["zones": [zf]]); error = nil } catch { self.error = error.localizedDescription }
         }
+    }
+}
+
+/// The water left in a zone's roots, as a thin bar like the group's gauge: full is all the soil holds for the plants.
+struct WaterLeft: View {
+    let zone: SmartState.Zone
+    static func left(_ z: SmartState.Zone) -> Double { max(0, z.bucket_in - z.deficit_in) }
+    static func text(_ z: SmartState.Zone) -> String { String(format: "%.2f of %.2f in left", left(z), z.bucket_in) }
+    var body: some View {
+        ProgressView(value: Self.left(zone), total: max(zone.bucket_in, 0.01)).tint(Theme.sprout)
     }
 }
 

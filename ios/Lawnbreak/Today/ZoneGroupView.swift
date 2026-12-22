@@ -25,7 +25,7 @@ struct ZoneGroupView: View {
                     Gauge(value: max(0, bucket - used), in: 0...max(bucket, 0.01)) {
                         Text("Water in the roots")
                     } currentValueLabel: {
-                        Text(inches(max(0, bucket - used)) + " of " + inches(bucket))
+                        Text(String(format: "%.2f of %.2f in left", max(0, bucket - used), bucket))
                     }
                     if !uses.isEmpty { LabeledContent("Uses a day", value: "about " + inches(uses.reduce(0, +) / Double(uses.count))) }
                 } header: { Text("Right now") } footer: {
@@ -65,10 +65,11 @@ struct ZoneGroupView: View {
                 } header: { Text("What's there") }
                 Section {
                     ForEach(l.zones) { z in
-                        VStack(alignment: .leading, spacing: 2) {
+                        VStack(alignment: .leading, spacing: 4) {
                             Text(zoneName(z.zone))
-                            Text(String(format: "%.2f in/hr · %.2f of %.2f in used", z.rate_in_hr, z.deficit_in, z.bucket_in))
+                            Text(String(format: "%.2f in/hr · ", z.rate_in_hr) + WaterLeft.text(z))
                                 .font(.lbCaption).foregroundStyle(.secondary)
+                            WaterLeft(zone: z)
                         }
                     }
                 } header: { Text("Zones") }
