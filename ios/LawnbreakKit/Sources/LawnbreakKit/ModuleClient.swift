@@ -362,6 +362,22 @@ public struct ModuleAPI {
     /// Tomorrow's plan from now, changing nothing.
     public func previewSmart() async throws -> SmartState { try await call("POST", "api/smart/preview", timeout: 30, as: SmartState.self) }
     /// Plans for real and writes each smart program (one must be on).
+    /// Feeding: the yard's year and each zone group's plan (asking also starts learning the year).
+    public func feeding() async throws -> FeedingState { try await call("GET", "api/feeding", as: FeedingState.self) }
+    /// A group's feeding settings: "area_sqft", "clippings", "budget", "bag" ({n, p, k, slow} or NSNull), "from" (renamed).
+    public func setFeeding(group: String, _ fields: [String: Any]) async throws -> FeedingState {
+        try await call("PUT", "api/feeding", json: fields.merging(["group": group]) { $1 }, as: FeedingState.self)
+    }
+    /// Log a feeding: pounds weighed out (the module works out the nitrogen from the bag), or "iron".
+    public func fed(group: String, lb: Double?, what: String? = nil) async throws -> FeedingState {
+        var j: [String: Any] = ["group": group]
+        if let lb { j["lb"] = lb }
+        if let what { j["what"] = what }
+        return try await call("POST", "api/feeding/fed", json: j, as: FeedingState.self)
+    }
+    public func unfed(group: String, at: Int) async throws -> FeedingState {
+        try await call("POST", "api/feeding/unfed", json: ["group": group, "at": at], as: FeedingState.self)
+    }
     public func runSmart() async throws -> SmartState { try await call("POST", "api/smart/run", timeout: 40, as: SmartState.self) }
     /// What it would decide right now (changes nothing).
     public func checkWeather() async throws -> WeatherState { try await call("POST", "api/weather/check", as: WeatherState.self) }

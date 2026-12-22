@@ -446,6 +446,7 @@ struct ZoneGroupSetup: View {
                 for p in controller.programs where p.smart?.groups.contains(l.name) == true {   // the program waters it by name
                     if let e = await controller.setSmart(program: p.program, ["groups": (p.smart?.groups ?? []).map { $0 == l.name ? n : $0 }]) { error = e; return }
                 }
+                _ = try? await api.setFeeding(group: n, ["from": l.name])   // its feeding moves with it
                 dismiss()   // its id is its name: back to the list, which shows the new one
             } catch { self.error = error.localizedDescription }
         }

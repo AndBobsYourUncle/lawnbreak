@@ -177,6 +177,7 @@ Api::Api(Controller& c, std::function<std::string()> load, std::function<void(co
       int zz;
       if (t2 != std::string::npos && to_int(line.substr(tab + 1, t2 - tab - 1), zz)) kinds_[zz] = line.substr(t2 + 1);
     }
+    else if (line.compare(0, tab, "climate") == 0 || line.compare(0, tab, "gfeed") == 0 || line.compare(0, tab, "gfed") == 0) feeding_load(line);
     else if (line.compare(0, tab, "zgroup") == 0) {   // zgroup \t zone \t Back lawn
       size_t t2 = line.find('\t', tab + 1);
       int zz;
@@ -311,6 +312,7 @@ void Api::save_state() {
       blob += b;
     }
     blob += smart_line();
+    blob += feeding_line();
     for (auto& kv : flow_lpm_) {
       char b[32];
       snprintf(b, sizeof b, "%.2f", kv.second);
@@ -560,6 +562,7 @@ Response Api::serve(const std::string& method, const std::string& path, const st
 
   if (p.size() >= 2 && p[1] == "weather") return weather_route(method, p, body);
   if (p.size() >= 2 && p[1] == "smart") return smart_route(method, p, body);
+  if (p.size() >= 2 && p[1] == "feeding") return feeding_route(method, p, body);
   if (p.size() == 2 && p[1] == "clock") return clock_route(method, body);
   if (p.size() >= 2 && p[1] == "dry") return dry_route(method, p, body);
   if (p.size() == 2 && p[1] == "rules") return rules_route(method, body);
@@ -1674,6 +1677,7 @@ void Api::start_weather() {
       std::this_thread::sleep_for(std::chrono::seconds(30));
       weather_tick();
       smart_tick();
+      feeding_tick();
     }
   }).detach();
 }
@@ -1719,7 +1723,7 @@ Need need_for(const std::string& m, const std::vector<std::string>& p) {
   if (r == "debug") { n.perm = Perm::Manage; return n; }   // talking to the controller directly (core/api_debug.cpp)   // resetting the calendar's key
   if (r == "web" && p.size() == 3 && (p[2] == "login" || p[2] == "logout" || p[2] == "setup" || p[2] == "reset" || p[2] == "unclaim")) { n.open = true; return n; }
   if (r == "web") { n.perm = Perm::Owner; return n; }   // setting or removing the web password from the app
-  if (r == "zones" || r == "programs" || r == "order" || r == "weather" || r == "smart" || r == "rules" || r == "clock" || r == "dry") { n.perm = Perm::Manage; n.zone = -1; return n; }
+  if (r == "zones" || r == "programs" || r == "order" || r == "weather" || r == "smart" || r == "rules" || r == "clock" || r == "dry" || r == "feeding") { n.perm = Perm::Manage; n.zone = -1; return n; }
   n.perm = Perm::Owner;   // info (rename), grants, invites
   return n;
 }
@@ -1747,6 +1751,9 @@ std::string Api::describe(const std::string& m, const std::vector<std::string>& 
     return "Changed the smart watering settings";
   }
   if (r == "smart" && p.size() == 3 && p[2] == "run") return "Ran smart watering's nightly plan";
+  if (r == "feeding" && p.size() == 2) return "Changed a lawn's feeding settings";
+  if (r == "feeding" && p.size() == 3 && p[2] == "fed") return "Logged a feeding";
+  if (r == "feeding" && p.size() == 3 && p[2] == "unfed") return "Removed a logged feeding";
   if (r == "smart" && p.size() == 3 && p[2] == "report") return "Said how a zone looks";
   if (r == "weather" && p.size() == 2) return json::get_bool(body, "enabled", b) && !b ? "Turned weather skip off" : "Changed the weather skip settings";
   if (r == "zones" && p.size() == 3 && json::get_string(body, "name", s)) return "Renamed zone " + p[2] + (s.empty() ? " back to its number" : " to " + s);

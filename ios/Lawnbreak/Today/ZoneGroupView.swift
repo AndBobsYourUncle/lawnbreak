@@ -75,6 +75,7 @@ struct ZoneGroupView: View {
                         Text("Turn it on for a program in Programs.").font(.lbCaption).foregroundStyle(.secondary)
                     }
                 } header: { Text("Next watering") }
+                GroupFeedingSections(name: name)
                 Section {
                     Text(l.lead.learnedText ?? "Nothing yet. Tell it how it looks now and then.")
                     LabeledContent("Looks so far", value: "\(l.lead.looks ?? 0)")

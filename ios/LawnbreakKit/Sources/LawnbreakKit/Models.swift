@@ -505,3 +505,80 @@ extension ZoneKind {
         allCases.map(\.rawValue) + inUse(zones).filter { ZoneKind(rawValue: $0) == nil }
     }
 }
+
+/// GET /api/feeding: the yard's year (learned once from its temperature history) and each zone group's feeding.
+public struct FeedingState: Codable, Equatable {
+    public struct Climate: Codable, Equatable {
+        public var ok: Bool
+        public var loading: Bool
+        public var located: Bool
+        public var years: Int?
+        public var from: Int?
+        public var month_c: [Double]?
+        public var first_frost: Int?
+        public var last_frost: Int?
+        public var error: String?
+    }
+    public struct Bag: Codable, Equatable {
+        public var n: Double
+        public var p: Double
+        public var k: Double
+        public var slow: Int?
+        public init(n: Double, p: Double, k: Double, slow: Int?) { self.n = n; self.p = p; self.k = k; self.slow = slow }
+        /// "32-0-10"
+        public var label: String { [n, p, k].map { $0.formatted(.number.precision(.fractionLength(0...1))) }.joined(separator: "-") }
+    }
+    public struct Settings: Codable, Equatable {
+        public var area_sqft: Int
+        public var clippings: Bool
+        public var budget: Int
+        public var bag: Bag?
+    }
+    public struct Feeding: Codable, Equatable, Identifiable {
+        public var date: String   // "2027-03-15", local
+        public var n: Double      // lb N per 1,000 sq ft
+        public var lb: Double     // of the bag, for the lawn (0: no bag or size yet)
+        public var done: Bool
+        public var id: String { date }
+        public var day: Date? {
+            let p = date.split(separator: "-").compactMap { Int($0) }
+            guard p.count == 3 else { return nil }
+            return Calendar.current.date(from: DateComponents(year: p[0], month: p[1], day: p[2]))
+        }
+    }
+    public struct Fed: Codable, Equatable, Identifiable {
+        public var at: Int
+        public var n: Double
+        public var lb: Double
+        public var what: String
+        public var id: Int { at }
+    }
+    public struct Group: Codable, Equatable, Identifiable {
+        public var group: String
+        public var plant: String
+        public var soil: String
+        public var lawn: Bool
+        public var warm: Bool
+        public var settings: Settings
+        public var ok: Bool
+        public var why: String?
+        public var gp: [Double]?
+        public var year_n: Double?
+        public var dose_cap: Double?
+        public var resting: Bool?
+        public var given_this_year: Double?
+        public var plan: [Feeding]?
+        public var next: Int?
+        public var log: [Fed]
+        public var id: String { group }
+        public var nextFeeding: Feeding? {
+            guard let next, let plan, next >= 0, next < plan.count else { return nil }
+            return plan[next]
+        }
+        public var isSetUp: Bool { settings.area_sqft > 0 }
+    }
+    public var today: String
+    public var climate: Climate
+    public var groups: [Group]
+    public func group(_ name: String) -> Group? { groups.first { $0.group == name } }
+}

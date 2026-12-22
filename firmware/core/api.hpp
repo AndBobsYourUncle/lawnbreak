@@ -12,6 +12,7 @@
 #include "controller.hpp"
 #include "weather.hpp"
 #include "smart.hpp"
+#include "feeding.hpp"
 #include "alerts.hpp"
 #include <deque>
 
@@ -88,6 +89,7 @@ class Api {
   bool update_available();
   bool update_busy() const { return update_busy_; }
   void weather_tick();
+  void feeding_tick();             // learn the yard's year for feeding when it's wanted (core/api_feeding.cpp)
   void smart_tick();               // nightly: update the water balance, plan tomorrow, write the program (core/api_smart.cpp)
   /// The module's name on the home network ("pi-tap.local:8080"): what the app and page share instead of an IP
   /// address that the router may change.
@@ -396,6 +398,19 @@ class Api {
   std::string smart_json(const std::vector<std::pair<int, Plan>>* preview = nullptr, int64_t preview_at = 0);
   std::string smart_line();         // for save_state
   void smart_load(const std::string& line);
+  // Feeding (core/api_feeding.cpp)
+  Climate climate_;
+  bool climate_want_ = false;      // something asked for feeding: learn the yard's year
+  int64_t climate_try_ = 0;
+  std::string climate_error_;
+  std::map<std::string, FeedSettings> feed_;     // by zone group
+  std::map<std::string, std::vector<Fed>> fed_;  // feedings log, by zone group
+  bool group_ground(const std::string& group, std::string& plant, std::string& soil) const;
+  std::set<std::string> group_names() const;
+  std::string feeding_json();
+  Response feeding_route(const std::string& method, const std::vector<std::string>& p, const std::string& body);
+  std::string feeding_line();
+  void feeding_load(const std::string& line);
   Response smart_route(const std::string& method, const std::vector<std::string>& p, const std::string& body);
   Fetch fetch_;
   WeatherDecision last_wx_;

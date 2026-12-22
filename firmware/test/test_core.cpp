@@ -1375,6 +1375,67 @@ static std::string smart_meteo(int64_t h0, int hours, double et0_day_mm, const s
          "],\"et0_fao_evapotranspiration\":[" + e + "]}}";
 }
 
+// A year of Open-Meteo archive days for feeding: each month's mean as given, lows 8 °C under it.
+static std::string archive_year(int year, const double* month_c) {
+  std::string t = "\"time\":[", mean = "\"temperature_2m_mean\":[", low = "\"temperature_2m_min\":[";
+  static const int days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+  bool leap = year % 4 == 0;
+  bool first = true;
+  for (int m = 0; m < 12; m++)
+    for (int d = 1; d <= days[m] + (m == 1 && leap); d++) {
+      char b[64];
+      snprintf(b, sizeof b, "%s\"%04d-%02d-%02d\"", first ? "" : ",", year, m + 1, d);
+      t += b;
+      snprintf(b, sizeof b, "%s%.1f", first ? "" : ",", month_c[m]);
+      mean += b;
+      snprintf(b, sizeof b, "%s%.1f", first ? "" : ",", month_c[m] - 8);
+      low += b;
+      first = false;
+    }
+  return "{\"latitude\":35.37,\"daily_units\":{\"time\":\"iso8601\",\"temperature_2m_mean\":\"C\"},\"daily\":{" + t + "]," + mean + "]," + low + "]}}";
+}
+
+static const double kDryValley[12] = {7, 9, 12, 15.4, 20, 24.6, 28, 27, 23, 17.2, 10.5, 6.5};
+static const double kPhoenix[12] = {13, 15, 18.5, 22.5, 27.5, 32.5, 35, 34.5, 31.5, 25, 17.5, 12.5};
+
+static void test_feeding() {
+  CHECK(growth_potential(20, false) == 1 && growth_potential(31, true) == 1, "feeding: grass grows best at its own temperature");
+  CHECK(std::fabs(growth_potential(12, false) - 0.347) < 0.01, "feeding: cool-season at 12 °C, about a third");
+  CHECK(std::fabs(product_lb(0.5, 2000, 32) - 3.125) < 1e-9, "feeding: 0.5 lb N on 2,000 sq ft of 32-0-10 is 3.1 lb");
+  CHECK(add_days(20261231, 1) == 20270101 && days_between(20260301, 20260228) == -1, "feeding: date arithmetic");
+  ClimateBuild b;
+  bool parsed = true;
+  for (int y = 2016; y < 2026; y++) parsed &= add_archive_year(archive_year(y, kDryValley), b);
+  Climate c = finish_climate(b, 2016, 35.37, -119.02, 1);
+  CHECK(parsed && c.ok() && c.years == 10 && std::fabs(c.month_c[0] - 7) < 1e-6 && std::fabs(c.month_c[6] - 28) < 1e-6,
+        "feeding: ten years of archive days make the yard's monthly means");
+  CHECK(c.first_frost >= 334 && c.first_frost <= 336 && c.last_frost == 31, "feeding: usual first and last frost from the lows");
+  FeedSettings s;
+  s.area_sqft = 2000, s.bag_n = 32, s.bag_k = 10;
+  FeedPlan p = plan_feeding(c, "tall_fescue", "sand", s, {}, 20261221, 0);
+  CHECK(p.ok && std::fabs(p.year_n - 2.475) < 1e-9 && p.dose_cap == 0.5 && p.resting, "feeding: fescue on sand, 2.5 lb a year in half-pound feedings; resting in December");
+  bool months = p.plan.size() == 5 && p.plan[0].date == 20270315 && p.plan[1].date == 20270415 && p.plan[2].date == 20270515 &&
+                p.plan[3].date == 20270915 && p.plan[4].date == 20271015;
+  CHECK(months, "feeding: Bakersfield fescue in March, April, May, September, October (not summer heat, not winter)");
+  CHECK(p.next == 0 && p.plan[0].n == 0.5 && std::fabs(p.plan[0].lb - 3.1) < 1e-9, "feeding: next in mid-March, weigh out 3.1 lb");
+  struct tm fed{};
+  fed.tm_year = 2027 - 1900, fed.tm_mon = 2, fed.tm_mday = 12, fed.tm_hour = 10, fed.tm_isdst = -1;
+  Fed f;
+  f.at = int64_t(mktime(&fed)), f.n = 0.5;
+  p = plan_feeding(c, "tall_fescue", "sand", s, {f}, 20270320, f.at + 8 * 86400);
+  CHECK(p.plan[0].done && p.next == 1 && p.plan[1].date == 20270415 && std::fabs(p.given_this_year - 0.5) < 1e-9 && !p.resting,
+        "feeding: a logged feeding covers March; April is next");
+  ClimateBuild b2;
+  for (int y = 2016; y < 2026; y++) add_archive_year(archive_year(y, kPhoenix), b2);
+  Climate ph = finish_climate(b2, 2016, 33.45, -112.07, 1);
+  p = plan_feeding(ph, "bermuda", "loam", s, {}, 20261221, 0);
+  bool july = false;
+  for (const Feeding& x : p.plan) july |= x.date / 100 % 100 >= 6 && x.date / 100 % 100 <= 8;   // June to August
+  CHECK(ph.first_frost == -1 && p.ok && !p.warm == false && july, "feeding: Phoenix bermuda is fed in summer");
+  CHECK(!plan_feeding(c, "shrubs", "loam", s, {}, 20261221, 0).ok, "feeding: only lawns");
+  CHECK(plan_feeding(Climate(), "tall_fescue", "loam", s, {}, 20261221, 0).why == "Learning your yard's year", "feeding: waits for the yard's year");
+}
+
 static void test_smart() {
   CHECK(std::fabs(wind_loss(0) - 0.02) < 1e-9 && wind_loss(30) == 0.5, "wind loss: small when calm, capped when blowing");
   CHECK(wind_loss(10) > 0.08 && wind_loss(10) < 0.15, "wind loss at 10 mph: about a tenth");
@@ -1888,6 +1949,41 @@ static void test_smart() {
     CHECK(x.handle("GET", "/api/activity", "").body.find("Front lawn is established") != std::string::npos &&
           x.handle("GET", "/api/smart", "").body.find("\"new_until\":0") != std::string::npos, "new lawn: established after its days");
   }
+  {   // feeding on the Api: learns the yard's year once, settings and the log survive a restart
+    int archive = 0;
+    Api fa(ctl, [&] { return store; }, [&](const std::string& x) { store = x; }, "<html>", "lb-test01");
+    fa.set_clock([&] { return now; });
+    fa.set_history_store([] { return std::string(); }, [](const std::string&) {});
+    fa.set_weather_fetch([&](const std::string& host, const std::string& path, std::string& body, std::string& err) {
+      if (host != "archive-api.open-meteo.com" || path.find("latitude=35.37&longitude=-119.02") == std::string::npos) { err = "offline"; return false; }
+      archive++;
+      body = archive_year(atoi(path.c_str() + path.find("start_date=") + 11), kDryValley);
+      return true;
+    });
+    fa.handle("PUT", "/api/weather", "{\"lat\":35.37,\"lon\":-119.02}");
+    r = fa.handle("GET", "/api/feeding", "");
+    CHECK(r.status == 200 && r.body.find("\"climate\":{\"ok\":false,\"loading\":true") != std::string::npos &&
+          r.body.find("\"group\":\"Front lawn\"") != std::string::npos && r.body.find("\"why\":\"Learning your yard's year\"") != std::string::npos,
+          "feeding: asks for the yard's year");
+    fa.feeding_tick();
+    r = fa.handle("GET", "/api/feeding", "");
+    CHECK(archive == 10 && r.body.find("\"climate\":{\"ok\":true,\"loading\":false,\"located\":true,\"years\":10") != std::string::npos,
+          "feeding: ten years, one request each");
+    CHECK(fa.handle("PUT", "/api/feeding", "{\"group\":\"Nowhere\",\"area_sqft\":10}").status == 400, "feeding: only zone groups");
+    CHECK(fa.handle("PUT", "/api/feeding", "{\"group\":\"Front lawn\",\"bag\":{\"n\":60,\"p\":30,\"k\":20}}").status == 400, "feeding: a bag adds up to 100 at most");
+    r = fa.handle("PUT", "/api/feeding", "{\"group\":\"Front lawn\",\"area_sqft\":2000,\"bag\":{\"n\":32,\"p\":0,\"k\":10,\"slow\":null}}");
+    CHECK(r.status == 200 && r.body.find("\"area_sqft\":2000,\"clippings\":true,\"budget\":0,\"bag\":{\"n\":32,\"p\":0,\"k\":10,\"slow\":null}") != std::string::npos &&
+          r.body.find("\"plan\":[{\"date\":") != std::string::npos, "feeding: a lawn's size and bag");
+    r = fa.handle("POST", "/api/feeding/fed", "{\"group\":\"Front lawn\",\"lb\":3}");
+    CHECK(r.status == 200 && r.body.find("\"n\":0.48,\"lb\":3.0,\"what\":\"32-0-10\"") != std::string::npos, "feeding: 3 lb of 32-0-10 on 2,000 sq ft is 0.48 lb N");
+    Api fb(ctl, [&] { return store; }, [&](const std::string& x) { store = x; }, "<html>", "lb-test01");
+    fb.set_clock([&] { return now; });
+    r = fb.handle("GET", "/api/feeding", "");
+    CHECK(r.body.find("\"years\":10") != std::string::npos && r.body.find("\"what\":\"32-0-10\"") != std::string::npos &&
+          r.body.find("\"area_sqft\":2000") != std::string::npos, "feeding: the year, settings and log survive a restart");
+    CHECK(fb.handle("POST", "/api/feeding/unfed", "{\"group\":\"Front lawn\",\"at\":" + std::to_string(now) + "}").status == 200 &&
+          fb.handle("GET", "/api/feeding", "").body.find("\"log\":[]") != std::string::npos, "feeding: a logged feeding can be taken back");
+  }
   ctl.stop();
   th.join();
 }
@@ -1898,6 +1994,7 @@ int main() {
   test_controller_and_api();
   test_compatibility();
   test_smart();
+  test_feeding();
 
   // A deaf controller (the 2026-11-25 outage): after 10 unanswered attempts the module goes quiet for a
   // minute, and a port that only recovers after a quiet spell connects again by itself.
