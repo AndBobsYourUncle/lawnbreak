@@ -354,8 +354,18 @@ class Api {
   std::string rules_json();
   Response rules_route(const std::string& method, const std::string& body);
   WeatherConfig weather_;
-  SmartConfig smart_;
-  Plan smart_plan_;
+  SmartConfig smart_;               // shared: check-ins, cooling and every zone's ground (zones' `on` and area unused here)
+  // Smart watering is a setting on a program: on, its start window, and the lawns (areas) it waters. An area is
+  // in one smart program at most.
+  struct SmartProg { bool on = false; int win_from = 3 * 60, win_to = 9 * 60; std::vector<std::string> areas; };
+  SmartProg sprogs_[4];
+  std::map<int, std::string> areas_;   // zone -> the lawn or bed it's part of ("Back lawn"), a zone setting
+  SmartConfig smart_view(int prog) const;   // with mu_ held: what the planner sees for program `prog` (-1: all of them)
+  bool smart_on() const;                    // with mu_ held: any smart program on
+  void set_area(int zone, const std::string& area);   // with mu_ held: joins it, taking the area's ground settings
+  std::string sprog_json(int index) const;  // with mu_ held
+  Response put_program_smart(int index, const std::string& body);   // PUT /api/programs/{A-D}/meta {"smart": {...}}
+  Plan smart_plans_[4];
   int64_t smart_plan_at_ = 0;
   int64_t smart_from_ = 0;          // the water balance is up to date to here
   int smart_day_ = 0;               // yyyymmdd of the last nightly run
@@ -377,12 +387,12 @@ class Api {
   int smart_ask_day_ = 0;
   void smart_ask_tick(int64_t now);
   bool fetch_forecast(Forecast& f, std::string& err);
-  bool run_smart(int64_t now, bool write, Plan& plan, std::string& err);
+  bool run_smart(int64_t now, bool write, std::vector<std::pair<int, Plan>>& plans, std::string& err);
   // Bring every managed zone's balance in `c` up to `now` from the forecast and the run history; false if the
   // forecast doesn't cover the stretch.
   bool smart_advance(int64_t now, const Forecast& f, SmartConfig& c, int64_t from);
   Response smart_report(const std::string& body);
-  std::string smart_json(const Plan* preview = nullptr, int64_t preview_at = 0);
+  std::string smart_json(const std::vector<std::pair<int, Plan>>* preview = nullptr, int64_t preview_at = 0);
   std::string smart_line();         // for save_state
   void smart_load(const std::string& line);
   Response smart_route(const std::string& method, const std::vector<std::string>& p, const std::string& body);

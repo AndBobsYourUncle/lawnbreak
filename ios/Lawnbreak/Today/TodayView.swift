@@ -22,6 +22,48 @@ struct TodayView: View {
         return s.zones.filter { showHidden || !$0.isHidden || $0.active }
     }
 
+    /// Zones in a lawn or bed you've made (a zone setting on the module), by its name, in zone order.
+    private func groups(_ s: ModuleStatus?) -> [(name: String, zones: [ModuleStatus.Zone])] {
+        guard let s else { return [] }
+        var out: [(name: String, zones: [ModuleStatus.Zone])] = []
+        for z in shownZones(s) {
+            guard let a = z.area, !a.isEmpty else { continue }
+            if let i = out.firstIndex(where: { $0.name == a }) { out[i].zones.append(z) } else { out.append((a, [z])) }
+        }
+        return out
+    }
+    private func ungrouped(_ s: ModuleStatus?) -> [ModuleStatus.Zone] { shownZones(s).filter { ($0.area ?? "").isEmpty } }
+
+    private func editButton(_ waiting: Bool) -> some View {
+        Button("Edit zones") { editingNames = true }.font(.lbStrong).opacity(waiting ? 0 : 1)
+    }
+
+    private func zoneCard(_ z: ModuleStatus.Zone, _ s: ModuleStatus?, _ waiting: Bool) -> some View {
+        ZoneCard(zone: z, run: s?.current?.zone == z.zone ? s?.current : nil)
+            .redacted(reason: waiting ? .placeholder : [])
+            .allowsHitTesting(!waiting)
+            .onTapGesture { if store.canAsk { runZone = z } }
+            .contextMenu {
+                Button("Water…", systemImage: "play.fill") { runZone = z }
+                Button("Rename…", systemImage: "pencil") { newName = z.name; renameZone = z }
+                Button(z.isHidden ? "Show this zone" : "Hide (not in use)", systemImage: z.isHidden ? "eye" : "eye.slash") {
+                    Task { if let e = await store.setHidden([z.zone: !z.isHidden]) { store.errorMessage = e } }
+                }
+                Menu {
+                    ZoneKindChoices(zones: s?.zones ?? [], selection: Binding(get: { z.kind ?? "" }, set: { k in
+                        Task { if let e = await store.setKinds([z.zone: k]) { store.errorMessage = e } }
+                    }), newKind: { newKind = ""; kindZone = z })
+                } label: {
+                    Label("Waters: \(z.kind.map(ZoneKind.title) ?? "not set")", systemImage: "leaf")
+                }
+                if z.note != nil {
+                    Button("See the problem", systemImage: "exclamationmark.triangle") { noteZone = z }
+                } else {
+                    Button("Flag a problem…", systemImage: "exclamationmark.triangle") { flagNote = ""; flagZone = z }
+                }
+            }
+    }
+
     private var isStale: Bool {
         switch store.link { case .offline, .searching: return true; default: return false }
     }
@@ -46,37 +88,34 @@ struct TodayView: View {
                     Group {
                         RainDelayCard(days: s?.rain_delay_days ?? 0)
                         if store.may("manager") || s?.dry != nil { KeepDryCard() }
-                        SectionTitle(text: "Zones", trailing: AnyView(
-                            Button("Edit zones") { editingNames = true }.font(.lbStrong).opacity(waiting ? 0 : 1)))
                     }
                     .redacted(reason: waiting ? .placeholder : [])
                     .allowsHitTesting(!waiting)
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(shownZones(s)) { z in
-                            // one view either way (an if/else would swap views, and that swap is what slid)
-                            ZoneCard(zone: z, run: s?.current?.zone == z.zone ? s?.current : nil)
-                                    .redacted(reason: waiting ? .placeholder : [])
-                                    .allowsHitTesting(!waiting)
-                                    .onTapGesture { if store.canAsk { runZone = z } }
-                                    .contextMenu {
-                                        Button("Water…", systemImage: "play.fill") { runZone = z }
-                                        Button("Rename…", systemImage: "pencil") { newName = z.name; renameZone = z }
-                                        Button(z.isHidden ? "Show this zone" : "Hide (not in use)", systemImage: z.isHidden ? "eye" : "eye.slash") {
-                                            Task { if let e = await store.setHidden([z.zone: !z.isHidden]) { store.errorMessage = e } }
-                                        }
-                                        Menu {
-                                            ZoneKindChoices(zones: s?.zones ?? [], selection: Binding(get: { z.kind ?? "" }, set: { k in
-                                                Task { if let e = await store.setKinds([z.zone: k]) { store.errorMessage = e } }
-                                            }), newKind: { newKind = ""; kindZone = z })
-                                        } label: {
-                                            Label("Waters: \(z.kind.map(ZoneKind.title) ?? "not set")", systemImage: "leaf")
-                                        }
-                                        if z.note != nil {
-                                            Button("See the problem", systemImage: "exclamationmark.triangle") { noteZone = z }
-                                        } else {
-                                            Button("Flag a problem…", systemImage: "exclamationmark.triangle") { flagNote = ""; flagZone = z }
-                                        }
-                                    }
+                    // each lawn or bed you've made gets its own section; its name opens what the model knows about it
+                    ForEach(Array(groups(s).enumerated()), id: \.element.name) { i, g in
+                        HStack {
+                            NavigationLink { ZoneGroupView(name: g.name) } label: {
+                                HStack(spacing: 6) {
+                                    Text(g.name).font(Theme.display(23, relativeTo: .title2)).foregroundStyle(.primary)
+                                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            Spacer()
+                            if i == 0 { editButton(waiting) }
+                        }
+                        .padding(.horizontal, 4)
+                        .padding(.top, 8)
+                        LazyVGrid(columns: columns, spacing: 12) {
+                            ForEach(g.zones) { z in zoneCard(z, s, waiting) }
+                        }
+                    }
+                    if groups(s).isEmpty || !ungrouped(s).isEmpty {
+                        SectionTitle(text: groups(s).isEmpty ? "Zones" : "Other zones",
+                                     trailing: groups(s).isEmpty ? AnyView(editButton(waiting)) : nil)
+                            .redacted(reason: waiting ? .placeholder : [])
+                        LazyVGrid(columns: columns, spacing: 12) {
+                            ForEach(ungrouped(s)) { z in zoneCard(z, s, waiting) }
                         }
                     }
                     if let n = s?.zones.filter(\.isHidden).count, n > 0 {

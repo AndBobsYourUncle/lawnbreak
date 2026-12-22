@@ -1,0 +1,96 @@
+import SwiftUI
+import LawnbreakKit
+
+/// A lawn or bed, opened from its section on Today: what the module's model knows about it right now (the water
+/// in its roots, what it uses a day, its next watering, what it has learned from your looks) and its zones. Its
+/// setup is a tap away.
+struct ZoneGroupView: View {
+    @Environment(ControllerStore.self) private var store
+    let name: String
+    @State private var s: SmartState?
+    @State private var error: String?
+
+    private var lawn: ZoneGroup? { ZoneGroup.all(s).first { $0.name == name } }
+    private var program: Program? { store.programs.first { $0.isSmart && ($0.smart?.areas.contains(name) ?? false) } }
+    private func zoneName(_ z: Int) -> String { store.status?.zones.first { $0.zone == z }?.name ?? "Zone \(z)" }
+    private func inches(_ v: Double) -> String { String(format: "%.2f in", v) }
+
+    var body: some View {
+        Form {
+            if let l = lawn {
+                let bucket = l.zones.map(\.bucket_in).reduce(0, +) / Double(l.zones.count)
+                let used = l.zones.map(\.deficit_in).reduce(0, +) / Double(l.zones.count)
+                let uses = l.zones.compactMap(\.use_in)
+                Section {
+                    Gauge(value: max(0, bucket - used), in: 0...max(bucket, 0.01)) {
+                        Text("Water in the roots")
+                    } currentValueLabel: {
+                        Text(inches(max(0, bucket - used)) + " of " + inches(bucket))
+                    }
+                    if !uses.isEmpty { LabeledContent("Uses a day", value: "about " + inches(uses.reduce(0, +) / Double(uses.count))) }
+                } header: { Text("Right now") } footer: {
+                    FootText("It waters when about half is used.")
+                }
+                Section {
+                    if let p = program {
+                        if let plan = s?.plan(p.program), plan.at > 0 {
+                            Text(plan.summary).font(.lbStrong)
+                            ForEach(plan.zones.filter { z in l.zones.contains { $0.zone == z.zone } }) { z in
+                                Text("\(zoneName(z.zone)): " + (z.seconds > 0 ? String(format: "%.2f in, %d min", z.need_in, (z.seconds + 59) / 60) : z.why))
+                                    .font(.lbCaption).foregroundStyle(.secondary)
+                            }
+                            if let a = plan.ahead, !a.isEmpty {
+                                Text("Then likely " + a.map { Date(timeIntervalSince1970: TimeInterval($0)).formatted(.dateTime.weekday(.abbreviated).day()) }.joined(separator: ", "))
+                                    .font(.lbCaption).foregroundStyle(.secondary)
+                            }
+                        } else {
+                            Text("Planned each evening.").foregroundStyle(.secondary)
+                        }
+                        LabeledContent("Program", value: p.title)
+                    } else {
+                        Text("No smart program waters it yet.").foregroundStyle(.secondary)
+                    }
+                } header: { Text("Next watering") }
+                Section {
+                    Text(l.lead.learnedText ?? "Nothing yet. Tell it how it looks now and then.")
+                    LabeledContent("Looks so far", value: "\(l.lead.looks ?? 0)")
+                } header: { Text("What it's learned") }
+                Section {
+                    LabeledContent("Plants", value: SmartState.plantName(l.lead.plant))
+                    LabeledContent("Soil", value: ["sand": "Sandy", "loam": "Loam", "clay": "Clay"][l.lead.soil] ?? l.lead.soil)
+                    if l.lead.isNew, let until = l.lead.new_until {
+                        LabeledContent("New lawn until", value: Date(timeIntervalSince1970: TimeInterval(until)).formatted(.dateTime.month().day()))
+                    }
+                } header: { Text("What's there") }
+                Section {
+                    ForEach(l.zones) { z in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(zoneName(z.zone))
+                            Text(String(format: "%.2f in/hr · %.2f of %.2f in used", z.rate_in_hr, z.deficit_in, z.bucket_in))
+                                .font(.lbCaption).foregroundStyle(.secondary)
+                        }
+                    }
+                } header: { Text("Zones") }
+                Section {
+                    NavigationLink("Change its setup") { ZoneGroupSetup(controller: store, program: program?.program, id: l.id, state: $s) }
+                }
+            } else if let error {
+                Section { Text(error).foregroundStyle(Theme.alert) }
+            } else if s != nil {
+                Section { Text("Not set up for smart watering yet.").foregroundStyle(.secondary) }
+            } else {
+                Section { HStack { ProgressView(); Text("Reading it…").foregroundStyle(.secondary) } }
+            }
+        }
+        .navigationTitle(name)
+        .navigationBarTitleDisplayMode(.inline)
+        .contentMargins(.bottom, 24, for: .scrollContent)   // room above the tab bar, like the other screens
+        .task { await load() }
+        .refreshable { await load() }
+    }
+
+    private func load() async {
+        guard let api = store.api else { error = "Not connected"; return }
+        do { s = try await api.smart(); error = nil } catch { self.error = error.localizedDescription }
+    }
+}

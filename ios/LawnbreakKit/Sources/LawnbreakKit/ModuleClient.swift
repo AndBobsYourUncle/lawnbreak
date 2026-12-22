@@ -239,6 +239,18 @@ public struct ModuleAPI {
         return progs
     }
 
+    /// Smart watering on one program: any of "on", "win_from", "win_to", "areas" (lawn names).
+    public func setProgramSmart(_ letter: String, _ fields: [String: Any]) async throws -> ProgramsReply {
+        let reply = try await call("PUT", "api/programs/\(letter)/meta", json: ["smart": fields], as: ProgramWriteReply.self)
+        guard reply.ok, let progs = reply.programs else { throw ModuleError.refused(reply.error ?? "Refused") }
+        return progs
+    }
+
+    /// The lawn or bed a zone is part of ("" for none).
+    public func setArea(zone: Int, _ area: String) async throws -> ModuleStatus? {
+        try await send("PUT", "api/zones/\(zone)", ["area": area])
+    }
+
     public func info() async throws -> ModuleInfo { try await call("GET", "api/info", as: ModuleInfo.self) }
 
     /// Sends a firmware image (POST /api/update, owner only). The module writes it, replies, and restarts on it.
@@ -340,7 +352,7 @@ public struct ModuleAPI {
     }
     /// Tomorrow's plan from now, changing nothing.
     public func previewSmart() async throws -> SmartState { try await call("POST", "api/smart/preview", timeout: 30, as: SmartState.self) }
-    /// Plans tomorrow for real and writes it into the program (smart watering must be on).
+    /// Plans for real and writes each smart program (one must be on).
     public func runSmart() async throws -> SmartState { try await call("POST", "api/smart/run", timeout: 40, as: SmartState.self) }
     /// What it would decide right now (changes nothing).
     public func checkWeather() async throws -> WeatherState { try await call("POST", "api/weather/check", as: WeatherState.self) }

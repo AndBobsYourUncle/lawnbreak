@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "weather.hpp"
@@ -14,7 +15,7 @@ namespace rb {
 // One zone as its owner describes it. Plant, soil and sun are names (tables in smart.cpp) so the app stays simple.
 struct SmartZone {
   int zone = 0;                  // 1-based
-  bool on = false;               // managed by smart watering
+  bool on = false;               // watered by a smart program (its area is one of the program's lawns); set by the Api
   double rate_in_hr = 0;         // measured with the cup test, or typical for the heads below
   std::string heads;             // spray, rotor, rotary, drip, bubbler; "measured" after a cup test ("" = not said)
   std::string plant = "cool_grass";   // a grass species (tall_fescue, bermuda, ...) or shrubs, trees, natives, vegetables
@@ -32,13 +33,17 @@ struct SmartZone {
   int sun_from = -1, sun_to = -1;
   int64_t sun_at = 0;
   int64_t new_until = 0;         // a new lawn (seed or sod) until then: kept damp with short waterings, out of the morning plan
-  std::string area;              // the lawn or bed it's part of ("Front lawn"); zones in one area share all but sprinklers and sun                 // how many times the owner has said how it looks (fewer check-ins as it grows)
+  std::string area;              // the lawn or bed it's part of ("Front lawn"), a zone setting the Api fills in; zones in one
+                                 // area share all but sprinklers and sun
 };
 
+// What the planner sees for one smart program: the shared settings and zones, with that program's window, and `on`
+// set on the zones it waters. (The Api keeps each program's smart settings with the program.)
 struct SmartConfig {
   bool enabled = false;
-  int program = 3;               // the controller program smart watering manages (0 = A, 3 = D)
+  int program = 3;               // the controller program being planned (0 = A, 3 = D)
   int win_from = 3 * 60, win_to = 9 * 60;   // allowed start window, minutes after local midnight
+  std::vector<std::pair<int, int>> busy;    // minutes another smart program already waters (from, to): no overlap
   bool check_ins = true;         // may it ask now and then how a zone looks
   bool cool = false;             // a short afternoon spray on cool-season grass when 100 °F or more is forecast
   std::vector<SmartZone> zones;

@@ -342,6 +342,11 @@ bool in_no_window(int m, int no_from, int no_to) {
   return no_from < no_to ? (m >= no_from && m < no_to) : (m >= no_from || m < no_to);
 }
 
+bool in_busy(const SmartConfig& c, int m) {
+  for (const auto& b : c.busy) if (m >= b.first && m < b.second) return true;
+  return false;
+}
+
 const SmartZone* find_zone(const SmartConfig& c, int zone) {
   for (const SmartZone& z : c.zones) if (z.zone == zone) return &z;
   return nullptr;
@@ -390,7 +395,7 @@ Slot best_slot(const SmartConfig& c, const std::vector<ZonePlan>& due, const For
           if (cold <= kFreezeC) { coldest = std::min(coldest, cold); ok = false; break; }
           sum_loss[i] += loss_over(f, t, per[i]);
           for (int m = int((t - midnight) / 60); m < int((t - midnight + per[i]) / 60); m += 5)
-            if (in_no_window(m, no_from, no_to)) ok = false;
+            if (in_no_window(m, no_from, no_to) || in_busy(c, m)) ok = false;
           t += per[i];
         }
       }

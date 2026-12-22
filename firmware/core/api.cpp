@@ -146,7 +146,7 @@ Api::Api(Controller& c, std::function<std::string()> load, std::function<void(co
       if (f.size() >= 6) weather_ = {f[0] == "1", std::atof(f[1].c_str()), std::atof(f[2].c_str()), std::atof(f[3].c_str()),
                                      std::atof(f[4].c_str()), std::atof(f[5].c_str())};
     }
-    else if (line.compare(0, tab, "smart") == 0 || line.compare(0, tab, "szone") == 0) smart_load(line);
+    else if (line.compare(0, tab, "smart") == 0 || line.compare(0, tab, "szone") == 0 || line.compare(0, tab, "sprog") == 0) smart_load(line);
     else if (line.compare(0, tab, "dry") == 0) {   // dry \t id \t start \t end \t before_s \t after_s \t zones \t label
       std::vector<std::string> f;
       size_t a = tab + 1;
@@ -176,6 +176,11 @@ Api::Api(Controller& c, std::function<std::string()> load, std::function<void(co
       size_t t2 = line.find('\t', tab + 1);
       int zz;
       if (t2 != std::string::npos && to_int(line.substr(tab + 1, t2 - tab - 1), zz)) kinds_[zz] = line.substr(t2 + 1);
+    }
+    else if (line.compare(0, tab, "zarea") == 0) {   // zarea \t zone \t Back lawn
+      size_t t2 = line.find('\t', tab + 1);
+      int zz;
+      if (t2 != std::string::npos && to_int(line.substr(tab + 1, t2 - tab - 1), zz)) areas_[zz] = line.substr(t2 + 1);
     }
     else if (line.compare(0, tab, "znote") == 0) {   // znote \t zone \t at \t text
       size_t t2 = line.find('\t', tab + 1), t3 = t2 == std::string::npos ? t2 : line.find('\t', t2 + 1);
@@ -312,6 +317,7 @@ void Api::save_state() {
     }
     if (!hidden_.empty()) blob += "zhide\t" + zones_csv(std::vector<int>(hidden_.begin(), hidden_.end())) + "\n";
     for (auto& kv : kinds_) blob += "zkind\t" + std::to_string(kv.first) + "\t" + kv.second + "\n";
+    for (auto& kv : areas_) blob += "zarea\t" + std::to_string(kv.first) + "\t" + kv.second + "\n";
     for (auto& kv : notes_) blob += "znote\t" + std::to_string(kv.first) + "\t" + std::to_string(kv.second.at) + "\t" + kv.second.text + "\n";
     if (order_.size() > 1) {
       blob += "porder\t";
@@ -391,13 +397,15 @@ std::string Api::status_json() {
     for (int a : s.active) on |= a == z;
     ZoneNote note;
     double flow = 0;
-    std::string kind;
+    std::string kind, area;
     bool hide = false;
     {
       std::lock_guard<std::mutex> g(mu_);
       hide = hidden_.count(z) > 0;
       auto k = kinds_.find(z);
       if (k != kinds_.end()) kind = k->second;
+      auto ar = areas_.find(z);
+      if (ar != areas_.end()) area = ar->second;
       auto it = notes_.find(z);
       if (it != notes_.end()) note = it->second;
       auto f = flow_lpm_.find(z);
@@ -406,6 +414,7 @@ std::string Api::status_json() {
     o << (i ? "," : "") << "{\"zone\":" << z << ",\"name\":" << json::str(zone_name(z))
       << ",\"active\":" << (on ? "true" : "false");
     if (!kind.empty()) o << ",\"kind\":" << json::str(kind);
+    if (!area.empty()) o << ",\"area\":" << json::str(area);
     if (hide) o << ",\"hidden\":true";
     if (!note.text.empty()) o << ",\"note\":" << json::str(note.text) << ",\"note_at\":" << note.at;
     if (flow > 0) { char b[32]; snprintf(b, sizeof b, "%.2f", flow); o << ",\"flow_lpm\":" << b; }
@@ -526,13 +535,13 @@ Response Api::serve(const std::string& method, const std::string& path, const st
       return {200, "application/json", "{\"ok\":true,\"status\":" + status_json() + "}"};
     }
     if (method == "PUT" && p.size() == 3) {
-      std::string nm, kind;
+      std::string nm, kind, area;
       bool hide = false;
       bool has_name = json::get_string(body, "name", nm), has_kind = json::get_string(body, "kind", kind),
-           has_hide = json::get_bool(body, "hidden", hide);
-      if ((!has_name && !has_kind && !has_hide) || nm.size() > 40 || kind.size() > 24)
-        return error(400, "body needs {\"name\": \"...\"} (40 chars max) and/or {\"kind\": \"lawn\"} (24 max)");
-      for (std::string* t : {&nm, &kind})
+           has_hide = json::get_bool(body, "hidden", hide), has_area = json::get_string(body, "area", area);
+      if ((!has_name && !has_kind && !has_hide && !has_area) || nm.size() > 40 || kind.size() > 24 || area.size() > 40)
+        return error(400, "body needs {\"name\": \"...\"} (40 chars max), {\"kind\": \"lawn\"} (24 max) and/or {\"area\": \"Back lawn\"} (40 max)");
+      for (std::string* t : {&nm, &kind, &area})
         for (char& ch : *t)
           if (ch == '\t' || ch == '\n' || ch == '\r') ch = ' ';   // the store is tab/newline separated
       {
@@ -540,6 +549,7 @@ Response Api::serve(const std::string& method, const std::string& path, const st
         if (has_name) { if (nm.empty()) names_.erase(n); else names_[n] = nm; }
         if (has_kind) { if (kind.empty()) kinds_.erase(n); else kinds_[n] = kind; }
         if (has_hide) { if (hide) hidden_.insert(n); else hidden_.erase(n); }
+        if (has_area) set_area(n, area);   // the lawn or bed it's part of
       }
       save_state();
       c_.touch();   // the new name reaches every app and Home Assistant
@@ -636,15 +646,15 @@ std::string Api::programs_json() {
         }
       }
     }
-    std::string follows, pname;
+    std::string follows, pname, smart = "null";
     {
       std::lock_guard<std::mutex> g(mu_);
-      if (p.index >= 0 && p.index < 4) pname = pnames_[p.index];
+      if (p.index >= 0 && p.index < 4) pname = pnames_[p.index], smart = sprog_json(p.index);
       for (size_t k = 1; k < order_.size(); k++)
         if (order_[k] == p.index) follows = std::string(1, char('A' + order_[k - 1]));
     }
     o << "],\"total_s\":" << total << ",\"tag\":" << json::str(tag) << ",\"applied\":" << json::str(applied) << ",\"paused\":" << paused
-      << ",\"follows\":" << json::str(follows) << ",\"name\":" << json::str(pname) << "}";
+      << ",\"follows\":" << json::str(follows) << ",\"name\":" << json::str(pname) << ",\"smart\":" << smart << "}";
   }
   {
     std::lock_guard<std::mutex> g(mu_);
@@ -661,12 +671,18 @@ std::string Api::programs_json() {
 }
 
 // Partial update: only the fields present change; everything else keeps the controller's current value.
-// PUT /api/programs/{A-D}/meta {"tag": "Lawn", "applied": "..."}: either key may be left out.
+// PUT /api/programs/{A-D}/meta {"name", "tag": "Lawn", "applied": "...", "smart": {...}}: any may be left out.
 Response Api::put_program_meta(int index, const std::string& body) {
   std::string tag, applied, name;
   bool has_tag = json::get_string(body, "tag", tag), has_applied = json::get_string(body, "applied", applied),
        has_name = json::get_string(body, "name", name);
-  if (!has_tag && !has_applied && !has_name) return error(400, "body needs {\"name\"}, {\"tag\"} and/or {\"applied\"}");
+  json::Value v;
+  bool has_smart = json::parse(body, v) && v.type == json::Value::Object && v.get("smart");
+  if (!has_tag && !has_applied && !has_name && !has_smart) return error(400, "body needs {\"name\"}, {\"tag\"}, {\"applied\"} and/or {\"smart\"}");
+  if (has_smart) {
+    Response r = put_program_smart(index, body);
+    if (r.status != 200) return r;
+  }
   if (tag.size() > 24 || applied.size() > 200 || name.size() > 40) return error(400, "name is 40 chars max, tag 24, applied 200");
   for (std::string* s : {&tag, &applied, &name})
     for (char& ch : *s)
@@ -683,6 +699,11 @@ Response Api::put_program_meta(int index, const std::string& body) {
 }
 
 Response Api::put_program(int index, const std::string& body) {
+  {
+    std::lock_guard<std::mutex> g(mu_);
+    if (sprogs_[index].on)
+      return error(409, "smart watering sets this program's days, start times and run times; turn it off for the program first");
+  }
   Status s = c_.status();
   if (index >= int(s.programs.size())) return error(503, "programs not read from the controller yet");
   Program p = s.programs[size_t(index)];
@@ -1721,7 +1742,6 @@ std::string Api::describe(const std::string& m, const std::vector<std::string>& 
   if (r == "mqtt") return json::get_bool(body, "enabled", b) && !b ? "Turned Home Assistant off" : "Changed the Home Assistant settings";
   if (r == "rules") return json::get_string(body, "days", s) && s == "any" && body.find("\"no_from\":-1") != std::string::npos ? "Cleared the watering rules" : "Changed the watering rules";
   if (r == "smart" && p.size() == 2) {
-    if (json::get_bool(body, "enabled", b) && !b) return "Turned smart watering off";
     if (json::get_bool(body, "check_ins", b)) return b ? "Turned smart watering's check-ins on" : "Turned smart watering's check-ins off";
     return "Changed the smart watering settings";
   }
@@ -1738,6 +1758,12 @@ std::string Api::describe(const std::string& m, const std::vector<std::string>& 
     if (json::parse(body, v) && v.get("order") && v.get("order")->type == json::Value::Array)
       for (auto& e : v.get("order")->arr) if (e.type == json::Value::String) o += (o.empty() ? "" : ", then ") + e.str;
     return o.find(',') == std::string::npos ? "Cleared the run order" : "Set the run order: " + o;
+  }
+  if (r == "programs" && p.size() == 4 && p[3] == "meta" && body.find("\"smart\"") != std::string::npos) {
+    json::Value v;
+    const json::Value* on = json::parse(body, v) && v.get("smart") ? v.get("smart")->get("on") : nullptr;
+    if (on && on->type == json::Value::Bool) return std::string(on->b ? "Turned smart watering on" : "Turned smart watering off") + " for Program " + p[2];
+    return "Changed Program " + p[2] + "'s smart watering";
   }
   if (r == "programs" && p.size() == 4 && p[3] == "meta" && json::get_string(body, "name", s))
     return s.empty() ? "Took Program " + p[2] + "'s name off" : "Named Program " + p[2] + " " + s;

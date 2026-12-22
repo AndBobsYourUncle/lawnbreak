@@ -588,7 +588,7 @@ function renderPrograms() {
   for (const p of P.programs) {
     const sch = scheduled(p), len = minutes(p), zonesOn = p.run_times.filter(r => r.seconds > 0).length;
     const card = document.createElement("section"); card.className = "card pcard";
-    card.innerHTML = `<div class="row2"><h3>${esc(pname(p))}</h3><span>${p.paused ? '<span class="badge sun">Paused</span>' : ""}${p.follows ? ` <span class="badge sprout">after ${esc(pname(pByLetter(p.follows) || { program: p.follows }))}</span>` : ""}${!sch && !p.paused ? ' <span class="badge">Not scheduled</span>' : ""}</span></div>
+    card.innerHTML = `<div class="row2"><h3>${esc(pname(p))}</h3><span>${p.smart && p.smart.on ? '<span class="badge sprout">Smart</span> ' : ""}${p.paused ? '<span class="badge sun">Paused</span>' : ""}${p.follows ? ` <span class="badge sprout">after ${esc(pname(pByLetter(p.follows) || { program: p.follows }))}</span>` : ""}${!sch && !p.paused ? ' <span class="badge">Not scheduled</span>' : ""}</span></div>
       <div class="sub" style="margin-top:4px">${p.name ? "Program " + p.program + " · " : ""}${schedText(p)}${p.starts.length ? " · " + p.starts.map(t => clock(toMin(t))).join(", ") : p.paused && p.paused.starts ? " · resumes at " + p.paused.starts.map(t => clock(toMin(t))).join(", ") : ""}</div>
       <div class="sub">${zonesOn} zone${zonesOn === 1 ? "" : "s"} · ${durText(len)}${p.seasonal_pct !== 100 ? " · seasonal " + p.seasonal_pct + "%" : ""}${p.paused && p.paused.note ? " · " + esc(p.paused.note) : ""}</div>`;
     card.onclick = () => programSheet(p.program);
@@ -598,24 +598,27 @@ function renderPrograms() {
 
 function programSheet(letter) {
   const p = JSON.parse(JSON.stringify(pByLetter(letter))); if (!p) return;
-  const edit = may("manager"), follower = !!p.follows;
+  const smart = !!(p.smart && p.smart.on), edit = may("manager"), follower = !!p.follows;
+  const sched = edit && !smart;   // a smart program's days, times and minutes are smart watering's to set
   let starts = p.starts.length ? p.starts.slice() : (p.paused && p.paused.starts ? p.paused.starts.slice() : []);
   const el = sheet(`<p class="eyebrow">Program ${p.program}</p><h2>${esc(pname(p))}</h2>
     ${p.paused ? `<div class="note sun"><div><b>Paused${p.paused.note ? ": " + esc(p.paused.note) : ""}</b>It won't start by itself. Its start times are kept for when it resumes.</div></div>` : ""}
     ${edit ? `<label class="f">Name</label><input type="text" id="pName" maxlength="40" value="${esc(p.name)}" placeholder="Program ${p.program}" style="width:100%">` : ""}
+    ${smart ? `<div class="note sprout"><div><b>Smart watering</b>Waters ${esc(p.smart.areas.join(", "))} by the weather, setting its days, start times and run times each evening. Change it in the Lawnbreak app.</div></div>` : ""}
     ${follower ? `<div class="note sprout"><div><b>Runs after ${esc(pname(pByLetter(p.follows) || { program: p.follows }))}</b>Its start time${(P.order_own_days || []).includes(p.program) ? "" : " and days"} come from the run order.</div></div>` : ""}
     <div id="pWhen" ${follower ? "hidden" : ""}>
       <label class="f">Waters on</label>
-      <select id="pMode" ${edit ? "" : "disabled"}><option value="custom">Days of the week</option><option value="odd">Odd days</option><option value="even">Even days</option><option value="cyclic">Every few days</option></select>
+      <select id="pMode" ${sched ? "" : "disabled"}><option value="custom">Days of the week</option><option value="odd">Odd days</option><option value="even">Even days</option><option value="cyclic">Every few days</option></select>
       <div id="pDays" class="days" style="margin-top:8px"></div>
       <div id="pCyc" style="margin-top:8px">Every <input type="number" id="pCycN" min="1" max="14" value="${p.cycle_days}"> days</div>
       <label class="f">Start times (up to 6)</label><div id="pStarts" class="chips"></div>
     </div>
-    <label class="f">Seasonal adjust: <b id="pPctV">${p.seasonal_pct}%</b></label>
-    <input type="range" id="pPct" min="0" max="200" step="5" value="${p.seasonal_pct}" style="width:100%;accent-color:var(--sprout)" ${edit ? "" : "disabled"}>
+    <div ${smart ? "hidden" : ""}><label class="f">Seasonal adjust: <b id="pPctV">${p.seasonal_pct}%</b></label>
+    <input type="range" id="pPct" min="0" max="200" step="5" value="${p.seasonal_pct}" style="width:100%;accent-color:var(--sprout)" ${sched ? "" : "disabled"}></div>
     <label class="f">Run times (minutes)</label><div id="pRT"></div>
     <p class="sub" id="pTotal"></p>
     <div class="bar">
+      ${edit && smart ? '<button class="quiet" id="pSmartOff">Turn off smart watering</button>' : ""}
       ${edit ? (p.paused ? '<button class="quiet" id="pResume">Resume</button>' : '<button class="quiet" id="pPause">Pause…</button>') : ""}
       ${may("operator") && !me.zones.length ? '<button class="quiet" id="pRun">Run now</button>' : ""}
       <button class="quiet" id="pClose">Close</button>${edit ? '<button id="pSave">Save</button>' : ""}
@@ -624,7 +627,7 @@ function programSheet(letter) {
   const days = p.days.slice();
   const drawDays = () => {
     $("pDays").innerHTML = ""; $("pDays").hidden = mode.value !== "custom"; $("pCyc").hidden = mode.value !== "cyclic";
-    DL.forEach((d, i) => { const b = document.createElement("button"); b.textContent = d; b.title = DAYS[i]; b.className = days[i] ? "on" : ""; b.disabled = !edit;
+    DL.forEach((d, i) => { const b = document.createElement("button"); b.textContent = d; b.title = DAYS[i]; b.className = days[i] ? "on" : ""; b.disabled = !sched;
       b.onclick = () => { days[i] = !days[i]; drawDays(); }; $("pDays").append(b); });
   };
   mode.onchange = drawDays; drawDays();
@@ -632,19 +635,19 @@ function programSheet(letter) {
     const box = $("pStarts"); box.innerHTML = "";
     starts.forEach((t, i) => {
       const w = document.createElement("span"); w.className = "chips";
-      w.innerHTML = `<input type="time" value="${t}" ${edit ? "" : "disabled"}>${edit ? '<button class="quiet small" title="Remove">×</button>' : ""}`;
+      w.innerHTML = `<input type="time" value="${t}" ${sched ? "" : "disabled"}>${sched ? '<button class="quiet small" title="Remove">×</button>' : ""}`;
       w.querySelector("input").onchange = e => { starts[i] = e.target.value; };
       const x = w.querySelector("button"); if (x) x.onclick = () => { starts.splice(i, 1); drawStarts(); };
       box.append(w);
     });
-    if (edit && starts.length < 6) { const add = document.createElement("button"); add.className = "quiet small"; add.textContent = "+ Add"; add.onclick = () => { starts.push(starts.length ? hhmm((toMin(starts[starts.length - 1]) + 60) % 1440) : "07:00"); drawStarts(); }; box.append(add); }
-    if (!starts.length && !edit) box.innerHTML = '<span class="sub">None</span>';
+    if (sched && starts.length < 6) { const add = document.createElement("button"); add.className = "quiet small"; add.textContent = "+ Add"; add.onclick = () => { starts.push(starts.length ? hhmm((toMin(starts[starts.length - 1]) + 60) % 1440) : "07:00"); drawStarts(); }; box.append(add); }
+    if (!starts.length && !sched) box.innerHTML = '<span class="sub">None</span>';
   };
   drawStarts();
   const rt = $("pRT");
   for (const r of p.run_times) {
     const row = document.createElement("div"); row.className = "rt";
-    row.innerHTML = `<span>${esc(r.name)}</span><input type="number" min="0" max="199" value="${Math.round(r.seconds / 60)}" data-z="${r.zone}" ${edit ? "" : "disabled"}>`;
+    row.innerHTML = `<span>${esc(r.name)}</span><input type="number" min="0" max="199" value="${Math.round(r.seconds / 60)}" data-z="${r.zone}" ${sched ? "" : "disabled"}>`;
     rt.append(row);
   }
   const total = () => { let t = 0; for (const i of rt.querySelectorAll("input")) t += +i.value || 0; const pct = +$("pPct").value;
@@ -653,6 +656,7 @@ function programSheet(letter) {
   $("pClose").onclick = closeSheet;
   const run = $("pRun"); if (run) run.onclick = async () => { closeSheet(); await act("POST", `/api/programs/${p.program}/run`, undefined, pname(p) + " started"); };
   const pause = $("pPause"); if (pause) pause.onclick = () => pauseSheet(p);
+  const off = $("pSmartOff"); if (off) off.onclick = async () => { try { await api("PUT", `/api/programs/${p.program}/meta`, { smart: { on: false } }); closeSheet(); toast("Smart watering off: it keeps its last schedule"); loadPrograms(); } catch (e) { toast(e.message, true); } };
   const resume = $("pResume"); if (resume) resume.onclick = async () => { try { await api("POST", `/api/programs/${p.program}/resume`, {}); closeSheet(); toast(pname(p) + " resumed"); loadPrograms(); } catch (e) { toast(e.message, true); } };
   const save = $("pSave");
   if (save) save.onclick = async () => {
@@ -666,7 +670,7 @@ function programSheet(letter) {
     try {
       const nm = $("pName").value.trim();
       if (nm !== p.name) await api("PUT", `/api/programs/${p.program}/meta`, { name: nm });
-      await api("PUT", `/api/programs/${p.program}`, body);
+      if (!smart) await api("PUT", `/api/programs/${p.program}`, body);
       closeSheet(); toast("Saved to the controller"); loadPrograms();
     } catch (e) { toast(e.message, true); save.disabled = false; }
   };

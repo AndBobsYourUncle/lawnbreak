@@ -14,6 +14,11 @@ struct ProgramEditor: View {
     @State private var pausing = false
     @State private var nameText = ""
     @FocusState private var editingName: Bool
+    @State private var smart: SmartState?
+    @State private var smartBusy = false
+    @State private var smartAdding = false
+    @State private var smartError: String?
+    @State private var howItWorks = false
 
     private var stored: Program? { store.programs.first { $0.program == letter } }
     private var original: Program? { stored?.editable }
@@ -26,6 +31,8 @@ struct ProgramEditor: View {
     private var anyChange: Bool { dirty || nameChanged }
     private var isFollower: Bool { !(stored?.follows ?? "").isEmpty }
     private var ownsDays: Bool { store.orderOwnDays.contains(letter) }
+    private var isSmart: Bool { stored?.isSmart ?? false }
+    private var inOrder: Bool { store.order.count > 1 && store.order.contains(letter) }
 
     /// Live, before saving: would this draft water at the same time as another program?
     @ViewBuilder private func clashSection(_ d: Program) -> some View {
@@ -72,7 +79,11 @@ struct ProgramEditor: View {
                     FootText("Every phone sees it. The controller's own screen still calls it Program \(letter).")
                 }
                 pauseSection
-                if let f = stored?.follows, !f.isEmpty {
+                if !inOrder { smartToggle }
+                if isSmart {
+                    SmartProgramSections(letter: letter, s: $smart)
+                }
+                if !isSmart, let f = stored?.follows, !f.isEmpty {
                     let fname = store.programs.first { $0.program == f }?.title ?? "Program \(f)"
                     Section {
                         Label {
@@ -89,7 +100,7 @@ struct ProgramEditor: View {
                                  : "Its days and start times come from the run order, and move by themselves when \(fname)'s run times change. Change the order on the Programs screen.")
                     }
                 }
-                if !isFollower || ownsDays {
+                if !isSmart && (!isFollower || ownsDays) {
                 Section {
                     Picker("Water on", selection: d.mode) {
                         Text("Days").tag("custom")
@@ -111,7 +122,7 @@ struct ProgramEditor: View {
                     }
                 } header: { Text("Days") }
                 }
-                if !isFollower {
+                if !isSmart && !isFollower {
 
                 Section {
                     ForEach(Array(d.wrappedValue.starts.enumerated()), id: \.offset) { i, _ in
@@ -132,6 +143,7 @@ struct ProgramEditor: View {
                 }
                 clashSection(d.wrappedValue)
 
+                if !isSmart {
                 Section {
                     ForEach(d.run_times) { $rt in
                         // a hidden (unused) zone stays out of the way, unless this program still waters it
@@ -156,6 +168,7 @@ struct ProgramEditor: View {
                     }
                 } footer: {
                     FootText("Scales every run time: 50% halves them.")
+                }
                 }
 
                 if let o = original { FleetMembershipSection(program: o) }
@@ -202,10 +215,72 @@ struct ProgramEditor: View {
         } message: {
             Text("It won't run until you resume it. Its start times are kept, so nothing needs remembering.")
         }
+        .task(id: isSmart) { if isSmart, smart == nil { await loadSmart() } }
+        .sheet(isPresented: $howItWorks) { SmartHowItWorks() }
+        .sheet(isPresented: $smartAdding) {
+            SmartZoneSetup(controller: store, free: freeZones, taken: ZoneGroup.all(smart).map(\.name), state: $smart) { name in
+                setSmart(["on": true, "areas": [name]])
+            }
+        }
         .confirmationDialog("Run Program \(letter) now?", isPresented: $confirmRun, titleVisibility: .visible) {
             Button("Run now") { store.runProgram(letter) }
         } message: {
             Text("Waters every zone in the program once, using its run times.")
+        }
+    }
+
+    /// Smart watering: the module sets the program's days, times and minutes from the weather each evening.
+    private var smartToggle: some View {
+        Section {
+            Toggle(isOn: Binding(get: { isSmart }, set: { turnSmart($0) })) {
+                Label("Smart watering", systemImage: "drop.degreesign")
+            }
+            .disabled(smartBusy || dirty || !store.canCommand)
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                if let smartError { Text(smartError).font(.lbCaption).foregroundStyle(Theme.alert) }
+                FootText(isSmart ? "Sets its days, times and minutes each evening." : "Waters by the weather, not a fixed schedule.")
+                Button("How it works") { howItWorks = true }.font(.lbCaption)
+            }
+        }
+    }
+
+    /// Zones in no lawn or bed yet.
+    private var freeZones: [Int] {
+        let used = Set(ZoneGroup.all(smart).flatMap { $0.zones.map(\.zone) })
+        return (store.status?.zones ?? []).filter { !$0.isHidden && !used.contains($0.zone) }.map(\.zone)
+    }
+
+    private func loadSmart() async {
+        guard let api = store.api else { return }
+        do { smart = try await api.smart(); smartError = nil } catch { smartError = error.localizedDescription }
+    }
+
+    /// On: with the lawns no other smart program waters, or a new one if there are none. Off: it keeps the last
+    /// schedule smart watering wrote, as an ordinary program.
+    private func turnSmart(_ on: Bool) {
+        smartBusy = true
+        Task {
+            defer { smartBusy = false }
+            if !on { setSmart(["on": false]); return }
+            if smart == nil { await loadSmart() }
+            let owned = Set(store.programs.filter { $0.program != letter && $0.isSmart }.flatMap { $0.smart?.areas ?? [] })
+            let lawns = ZoneGroup.all(smart).map(\.name).filter { !owned.contains($0) }
+            if !lawns.isEmpty { setSmart(["on": true, "areas": lawns]) }
+            else if !freeZones.isEmpty { smartAdding = true }
+            else { smartError = "Every zone is in a lawn another program waters." }
+        }
+    }
+
+    private func setSmart(_ fields: [String: Any]) {
+        smartBusy = true
+        Task {
+            if let e = await store.setSmart(program: letter, fields) { smartError = e } else {
+                smartError = nil
+                await loadSmart()
+                draft = original
+            }
+            smartBusy = false
         }
     }
 

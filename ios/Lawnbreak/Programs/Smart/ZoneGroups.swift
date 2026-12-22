@@ -1,170 +1,146 @@
 import SwiftUI
 import LawnbreakKit
 
-/// A lawn or bed in smart watering: the zones in one area on the module (or a zone set up on its own,
-/// before areas). Its zones share grass, soil and what's learned, and water together; sprinklers and sun are each zone's.
-struct SmartLawn: Identifiable, Equatable {
-    let id: String          // the area's name, or "#3" for a zone on its own
+/// A lawn or bed: the zones in one area (a zone setting on the module). Its zones share grass, soil and what's
+/// learned, and water together; sprinklers and sun are each zone's. A smart program waters some lawns.
+struct ZoneGroup: Identifiable, Equatable {
     let name: String
     let zones: [SmartState.Zone]
-    var area: String { id.hasPrefix("#") ? "" : id }
+    var id: String { name }
+    var area: String { name }
     var lead: SmartState.Zone { zones[0] }
 
-    static func all(_ s: SmartState?, zoneName: (Int) -> String) -> [SmartLawn] {
+    static func all(_ s: SmartState?) -> [ZoneGroup] {
         guard let s else { return [] }
-        var out: [SmartLawn] = []
+        var out: [ZoneGroup] = []
         var seen: Set<String> = []
         for z in s.zones {
             let a = z.area ?? ""
-            if a.isEmpty {
-                if z.on { out.append(SmartLawn(id: "#\(z.zone)", name: zoneName(z.zone), zones: [z])) }
-            } else if seen.insert(a).inserted {
-                out.append(SmartLawn(id: a, name: a, zones: s.zones.filter { $0.area == a }))
-            }
+            if !a.isEmpty, seen.insert(a).inserted { out.append(ZoneGroup(name: a, zones: s.zones.filter { $0.area == a })) }
         }
         return out
     }
 }
 
-/// Settings → Smart watering: your lawns and beds each get what they used, in inches, from the forecast's
-/// evapotranspiration and rain, at the calmest time in the window. The module plans every evening and writes one
-/// program (firmware core/api_smart.cpp); the controller runs it by itself.
-struct SmartWateringView: View {
-    let controller: ControllerStore
-    @State private var s: SmartState?
+/// A smart program's sections in its editor (Programs → a program): its lawns, the next watering, when it may
+/// start, and the extras every smart program shares. The module plans each evening and writes the program
+/// (firmware core/api_smart.cpp); the controller runs it by itself.
+struct SmartProgramSections: View {
+    @Environment(ControllerStore.self) private var store
+    let letter: String
+    @Binding var s: SmartState?
     @State private var working = false
     @State private var error: String?
     @State private var previewPlan: SmartState.Plan?
     @State private var previewError: String?
     @State private var thanks: String?
     @State private var adding = false
-    @State private var howItWorks = false
 
-    private var zones: [Int] { (controller.status?.zones ?? []).filter { !$0.isHidden }.map(\.zone) }
-    private func zoneName(_ z: Int) -> String { controller.status?.zones.first { $0.zone == z }?.name ?? "Zone \(z)" }
-    private var lawns: [SmartLawn] { SmartLawn.all(s, zoneName: zoneName) }
-    /// Zones in no lawn or bed: not in smart watering.
+    private var smart: Program.Smart? { store.programs.first { $0.program == letter }?.smart }
+    private func zoneName(_ z: Int) -> String { store.status?.zones.first { $0.zone == z }?.name ?? "Zone \(z)" }
+    private var allLawns: [ZoneGroup] { ZoneGroup.all(s) }
+    private var lawns: [ZoneGroup] { allLawns.filter { smart?.areas.contains($0.name) == true } }
+    private var others: [ZoneGroup] { allLawns.filter { smart?.areas.contains($0.name) != true } }
+    private var mine: Set<Int> { Set(lawns.flatMap { $0.zones.map(\.zone) }) }
+    /// Zones in no lawn or bed: the ones a new one can take.
     private var free: [Int] {
-        let used = Set(lawns.flatMap { $0.zones.map(\.zone) })
-        return zones.filter { !used.contains($0) }
+        let used = Set(allLawns.flatMap { $0.zones.map(\.zone) })
+        return (store.status?.zones ?? []).filter { !$0.isHidden && !used.contains($0.zone) }.map(\.zone)
     }
-    private func lawnName(_ z: Int) -> String { lawns.first { $0.zones.contains { $0.zone == z } }?.name ?? zoneName(z) }
+    /// The other smart program a lawn is in, if any.
+    private func owner(_ l: ZoneGroup) -> Program? {
+        store.programs.first { $0.program != letter && $0.isSmart && ($0.smart?.areas.contains(l.name) ?? false) }
+    }
 
     var body: some View {
-        Form {
-            if let s {
-                if let ask = s.ask {
-                    Section {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("How's the \(lawnName(ask.zone)) looking?").font(.lbStrong)
-                            Text(ask.reason == "due" ? "It's nearly due for water. Your answer tunes it."
-                                                     : "It was watered lately. Your answer tunes it.")
-                                .font(.lbCaption).foregroundStyle(.secondary)
-                            LookButtons { report(ask.zone, $0) }
-                        }
-                        .padding(.vertical, 4)
-                    }
-                }
-                if lawns.isEmpty {
-                    Section {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label("Add your lawns and beds", systemImage: "leaf.circle.fill").font(.lbStrong).foregroundStyle(Theme.water)
-                            Text("What it is, which zones water it, and a few quick questions. \"Not sure\" is always an answer.")
-                                .font(.lbCaption).foregroundStyle(.secondary)
-                            Button("Add a lawn or bed") { adding = true }.buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout).font(.lbStrong)
-                        }
-                        .padding(.vertical, 4)
-                    }
-                }
-                ForEach(s.also_in ?? [], id: \.self) { a in
-                    Section {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Label("\(zoneName(a.zone)) would get watered twice", systemImage: "exclamationmark.triangle.fill")
-                                .font(.lbStrong).foregroundStyle(Theme.sun)
-                            Text("It's also in program \(a.program) (\((a.seconds + 59) / 60) min). Take it out of \(a.program) and this gives it just what it needs.")
-                                .font(.lbCaption).foregroundStyle(.secondary)
-                            Button("Take it out of program \(a.program)") { removeDouble(a) }.buttonStyle(.bordered).disabled(working)
-                        }
-                        .padding(.vertical, 4)
-                    }
-                }
-                if let thanks {
-                    Section { Label(thanks, systemImage: "leaf.fill").foregroundStyle(Theme.water) }
-                }
+        if let s, let smart {
+            if let ask = s.ask, mine.contains(ask.zone) {
                 Section {
-                    Toggle("Smart watering", isOn: Binding(get: { s.enabled }, set: { save(["enabled": $0]) }))
-                        .disabled(working || lawns.isEmpty)
-                } footer: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        FootText(!lawns.isEmpty
-                                 ? "Learns your lawn, sun and weather."
-                                 : "Add at least one lawn or bed first.")
-                        Button("How it works") { howItWorks = true }.font(.lbCaption)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("How's the \(lawns.first { $0.zones.contains { $0.zone == ask.zone } }?.name ?? zoneName(ask.zone)) looking?").font(.lbStrong)
+                        Text(ask.reason == "due" ? "It's nearly due for water. Your answer tunes it."
+                                                 : "It was watered lately. Your answer tunes it.")
+                            .font(.lbCaption).foregroundStyle(.secondary)
+                        LookButtons { report(ask.zone, $0) }
                     }
+                    .padding(.vertical, 4)
                 }
-                if !lawns.isEmpty {
-                    Section {
-                        ForEach(lawns) { l in
-                            NavigationLink {
-                                SmartLawnView(controller: controller, id: l.id, state: $s)
-                            } label: { lawnRow(l) }
-                        }
-                        if !free.isEmpty {
-                            Button { adding = true } label: { Label("Add a lawn or bed", systemImage: "plus") }
-                        }
-                    } header: { Text("Lawns and beds") } footer: {
-                        if !free.isEmpty {
-                            FootText("Not in smart watering: " + ListFormatter.localizedString(byJoining: free.map(zoneName)) + ".")
-                        }
-                    }
-                }
-                planSection(s)
-                Section {
-                    Picker("Program", selection: Binding(get: { s.program }, set: { save(["program": $0]) })) {
-                        ForEach(["A", "B", "C", "D"], id: \.self) { Text("Program \($0)").tag($0) }
-                    }
-                    DatePicker("Start no earlier than", selection: timeBinding(s.win_from, "win_from"), displayedComponents: .hourAndMinute)
-                    DatePicker("Start no later than", selection: timeBinding(s.win_to, "win_to"), displayedComponents: .hourAndMinute)
-                } header: { Text("When") } footer: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if s.win_to >= 15 * 60 {
-                            Label("Watering at night invites fungus.", systemImage: "exclamationmark.triangle.fill")
-                                .font(.lbCaption).foregroundStyle(Theme.sun)
-                        }
-                        FootText("It starts at the calmest, coolest time in this window.")
-                        FootText("Each evening this replaces program \(s.program)'s times and minutes, so keep \(s.program) just for this.")
-                    }
-                }
-                Section {
-                    Toggle("Cool hot afternoons", isOn: Binding(get: { s.cool ?? false }, set: { save(["cool": $0]) }))
-                } footer: {
-                    FootText("A short spray on 100 °F afternoons.")
-                }
-                Section {
-                    Toggle("Ask how they look", isOn: Binding(get: { s.check_ins ?? true }, set: { save(["check_ins": $0]) }))
-                } footer: {
-                    FootText("Now and then it asks how a lawn looks.")
-                }
-            } else if let error {
-                Section { Text(error).foregroundStyle(Theme.alert) }
-            } else {
-                Section { HStack { ProgressView(); Text("Reading the settings…").foregroundStyle(.secondary) } }
             }
-            if let error, s != nil { Section { Text(error).foregroundStyle(Theme.alert) } }
-        }
-        .navigationTitle("Smart watering")
-        .navigationBarTitleDisplayMode(.inline)
-        .contentMargins(.bottom, 24, for: .scrollContent)   // room above the tab bar, like the other screens
-        .task { await load() }
-        .sheet(isPresented: $howItWorks) { SmartHowItWorks() }
-        .sheet(isPresented: $adding) {
-            SmartZoneSetup(controller: controller, free: free, taken: lawns.map(\.name), state: $s)
+            ForEach((s.also_in ?? []).filter { mine.contains($0.zone) }, id: \.self) { a in
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("\(zoneName(a.zone)) would get watered twice", systemImage: "exclamationmark.triangle.fill")
+                            .font(.lbStrong).foregroundStyle(Theme.sun)
+                        Text("It's also in program \(a.program) (\((a.seconds + 59) / 60) min). Take it out of \(a.program) and this gives it just what it needs.")
+                            .font(.lbCaption).foregroundStyle(.secondary)
+                        Button("Take it out of program \(a.program)") { removeDouble(a) }.buttonStyle(.bordered).disabled(working)
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            if let thanks {
+                Section { Label(thanks, systemImage: "leaf.fill").foregroundStyle(Theme.water) }
+            }
+            Section {
+                ForEach(lawns) { l in
+                    NavigationLink {
+                        ZoneGroupSetup(controller: store, program: letter, id: l.id, state: $s)
+                    } label: { lawnRow(l) }
+                }
+                if !free.isEmpty {
+                    Button { adding = true } label: { Label("Add a lawn or bed", systemImage: "plus") }
+                }
+                if !others.isEmpty {
+                    Menu {
+                        ForEach(others) { l in
+                            Button(owner(l).map { "\(l.name), from \($0.title)" } ?? l.name) { setAreas(smart.areas + [l.name]) }
+                        }
+                    } label: { Label("Add one you've set up", systemImage: "leaf") }
+                }
+            } header: { Text("Lawns and beds") } footer: {
+                if !free.isEmpty, !lawns.isEmpty {
+                    FootText("In no lawn or bed: " + ListFormatter.localizedString(byJoining: free.map(zoneName)) + ".")
+                }
+            }
+            .sheet(isPresented: $adding) {
+                SmartZoneSetup(controller: store, free: free, taken: allLawns.map(\.name), state: $s) { name in
+                    setAreas(smart.areas + [name])
+                }
+            }
+            planSection(s)
+            Section {
+                DatePicker("Start no earlier than", selection: timeBinding(smart.win_from, "win_from"), displayedComponents: .hourAndMinute)
+                DatePicker("Start no later than", selection: timeBinding(smart.win_to, "win_to"), displayedComponents: .hourAndMinute)
+            } header: { Text("When") } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    if smart.win_to >= 15 * 60 {
+                        Label("Watering at night invites fungus.", systemImage: "exclamationmark.triangle.fill")
+                            .font(.lbCaption).foregroundStyle(Theme.sun)
+                    }
+                    FootText("It starts at the calmest, coolest time in this window.")
+                }
+            }
+            Section {
+                Toggle("Cool hot afternoons", isOn: Binding(get: { s.cool ?? false }, set: { save(["cool": $0]) }))
+            } footer: {
+                FootText("A short spray on 100 °F afternoons.")
+            }
+            Section {
+                Toggle("Ask how they look", isOn: Binding(get: { s.check_ins ?? true }, set: { save(["check_ins": $0]) }))
+            } footer: {
+                FootText("Now and then it asks how a lawn looks.")
+            }
+            if let error { Section { Text(error).foregroundStyle(Theme.alert) } }
+        } else if let error {
+            Section { Text(error).foregroundStyle(Theme.alert) }
+        } else {
+            Section { HStack { ProgressView(); Text("Reading the lawns…").foregroundStyle(.secondary) } }
         }
     }
 
-    private func lawnRow(_ l: SmartLawn) -> some View {
-        let kind = controller.status?.zones.first { $0.zone == l.lead.zone }?.kind ?? ""
-        let used = l.zones.filter(\.on).map { $0.bucket_in > 0 ? $0.deficit_in / $0.bucket_in : 0 }.max() ?? 0
+    private func lawnRow(_ l: ZoneGroup) -> some View {
+        let kind = store.status?.zones.first { $0.zone == l.lead.zone }?.kind ?? ""
+        let used = l.zones.map { $0.bucket_in > 0 ? $0.deficit_in / $0.bucket_in : 0 }.max() ?? 0
         return HStack(spacing: 12) {
             Image(systemName: kind.isEmpty ? "leaf" : ZoneKind.symbol(kind)).foregroundStyle(Theme.water).frame(width: 24)
             VStack(alignment: .leading, spacing: 2) {
@@ -180,18 +156,18 @@ struct SmartWateringView: View {
         Section {
             if let p = previewPlan {
                 planView(p, "Checked just now")   // the same plan, worked out again now
-            } else if let p = s.plan, p.at > 0 {
+            } else if let p = s.plan(letter), p.at > 0 {
                 planView(p, "Planned " + Date(timeIntervalSince1970: TimeInterval(p.at)).formatted(.relative(presentation: .named)))
             }
             if let e = previewError ?? (s.error.isEmpty ? nil : s.error) {
                 Label(e, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.sun)
             }
             Button { preview() } label: {
-                if working { ProgressView() } else { Label(previewPlan != nil || (s.plan?.at ?? 0) > 0 ? "Check again" : "Check now", systemImage: "arrow.clockwise") }
+                if working { ProgressView() } else { Label(previewPlan != nil || (s.plan(letter)?.at ?? 0) > 0 ? "Check again" : "Check now", systemImage: "arrow.clockwise") }
             }
             .disabled(working || lawns.isEmpty)
-        } header: { Text("Tomorrow") } footer: {
-            FootText(checkWrites ? "Checking updates program \(s.program) too." : "A check changes nothing. It plans each evening.")
+        } header: { Text("Next watering") } footer: {
+            FootText(checkWrites ? "Checking updates the program too." : "A check changes nothing. It plans each evening.")
         }
     }
 
@@ -222,17 +198,26 @@ struct SmartWateringView: View {
             Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: .now) ?? .now
         }, set: { d in
             let c = Calendar.current.dateComponents([.hour, .minute], from: d)
-            save([key: (c.hour ?? 0) * 60 + (c.minute ?? 0)])
+            setProgram([key: (c.hour ?? 0) * 60 + (c.minute ?? 0)])
         })
     }
 
-    private func load() async {
-        guard let api = controller.api else { error = "Not connected"; return }
-        do { s = try await api.smart() } catch { self.error = error.localizedDescription }
+    private func setAreas(_ areas: [String]) { setProgram(["areas": areas]) }
+
+    /// This program's own smart settings, then the lawns again (which zones it waters changed).
+    private func setProgram(_ fields: [String: Any]) {
+        working = true
+        Task {
+            if let e = await store.setSmart(program: letter, fields) { error = e } else {
+                error = nil
+                if let api = store.api, let n = try? await api.smart() { s = n }
+            }
+            working = false
+        }
     }
 
     private func save(_ fields: [String: Any]) {
-        guard let api = controller.api else { return }
+        guard let api = store.api else { return }
         working = true
         Task {
             do { s = try await api.setSmart(fields); error = nil } catch { self.error = error.localizedDescription }
@@ -241,7 +226,7 @@ struct SmartWateringView: View {
     }
 
     private func removeDouble(_ a: SmartState.AlsoIn) {
-        guard let api = controller.api else { return }
+        guard let api = store.api else { return }
         working = true
         Task {
             do {
@@ -255,7 +240,7 @@ struct SmartWateringView: View {
     }
 
     private func report(_ zone: Int, _ looks: String) {
-        guard let api = controller.api else { return }
+        guard let api = store.api else { return }
         working = true
         Task {
             do {
@@ -268,15 +253,12 @@ struct SmartWateringView: View {
         }
     }
 
-    /// Smart watering on: plan again for real, so the program follows what you just changed. Off, or while its
-    /// program is running (rewriting it mid-run would cut it short): only see what it would do.
-    private var checkWrites: Bool {
-        guard let s, s.enabled else { return false }
-        return controller.status?.current?.program != s.program
-    }
+    /// Plan again for real, so the program follows what you just changed; while it's running (rewriting it mid-run
+    /// would cut it short), only see what it would do.
+    private var checkWrites: Bool { store.status?.current?.program != letter }
 
     private func preview() {
-        guard let api = controller.api else { previewError = "Not connected"; return }
+        guard let api = store.api else { previewError = "Not connected"; return }
         working = true
         Task {
             if checkWrites {
@@ -290,7 +272,7 @@ struct SmartWateringView: View {
             }
             do {
                 let r = try await api.previewSmart()
-                if let p = r.plan { previewPlan = p; previewError = nil } else { previewError = r.error.isEmpty ? "No plan came back" : r.error }
+                if let p = r.plan(letter) { previewPlan = p; previewError = nil } else { previewError = r.error.isEmpty ? "No plan came back" : r.error }
             } catch { previewError = error.localizedDescription }
             working = false
         }
@@ -298,8 +280,9 @@ struct SmartWateringView: View {
 }
 
 /// One lawn or bed: how it looks, what's there (shared by its zones), and its zones.
-struct SmartLawnView: View {
+struct ZoneGroupSetup: View {
     let controller: ControllerStore
+    let program: String?    // the smart program that waters it, if one does
     let id: String
     @Binding var state: SmartState?
     @Environment(\.dismiss) private var dismiss
@@ -311,8 +294,9 @@ struct SmartLawnView: View {
     @FocusState private var nameFocused: Bool
 
     private func zoneName(_ z: Int) -> String { controller.status?.zones.first { $0.zone == z }?.name ?? "Zone \(z)" }
-    private var lawns: [SmartLawn] { SmartLawn.all(state, zoneName: zoneName) }
-    private var lawn: SmartLawn? { lawns.first { $0.id == id } }
+    private var lawns: [ZoneGroup] { ZoneGroup.all(state) }
+    private var programTitle: String { controller.programs.first { $0.program == program }?.title ?? "Program \(program ?? "")" }
+    private var lawn: ZoneGroup? { lawns.first { $0.id == id } }
     private var free: [Int] {
         let used = Set(lawns.flatMap { $0.zones.map(\.zone) })
         return (controller.status?.zones ?? []).filter { !$0.isHidden && !used.contains($0.zone) }.map(\.zone)
@@ -397,10 +381,12 @@ struct SmartLawnView: View {
                         .onSubmit { rename(l) }
                         .onChange(of: nameFocused) { _, f in if !f { rename(l) } }
                 } header: { Text("Name") }
-                Section {
-                    Button("Turn off smart watering for \(l.name)", role: .destructive) { confirmRemove = true }
-                } footer: {
-                    FootText("Its setup is kept if you add it back.")
+                if program != nil {
+                    Section {
+                        Button("Take it out of \(programTitle)", role: .destructive) { confirmRemove = true }
+                    } footer: {
+                        FootText("Its setup is kept if you add it back.")
+                    }
                 }
             }
             if let error { Section { Text(error).foregroundStyle(Theme.alert) } }
@@ -409,8 +395,12 @@ struct SmartLawnView: View {
         .navigationBarTitleDisplayMode(.inline)
         .contentMargins(.bottom, 24, for: .scrollContent)   // room above the tab bar, like the other screens
         .onAppear { name = lawn?.name ?? "" }
-        .confirmationDialog("Turn off smart watering for \(lawn?.name ?? "it")?", isPresented: $confirmRemove, titleVisibility: .visible) {
-            Button("Stop", role: .destructive) { if let l = lawn { remove(l) } }
+        .confirmationDialog("Take \(lawn?.name ?? "it") out of \(programTitle)?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Take it out", role: .destructive) { if let l = lawn { remove(l) } }
+        } message: {
+            if (controller.programs.first { $0.program == program }?.smart?.areas ?? []) == [lawn?.name ?? ""] {
+                Text("It's the only one, so smart watering turns off for the program.")
+            }
         }
         .sheet(item: Binding(get: { adding.map { AddingZone(id: $0) } }, set: { adding = $0?.id })) { a in
             NavigationStack {
@@ -445,49 +435,57 @@ struct SmartLawnView: View {
     }
 
     /// Grass, soil, fine-tune: one zone's change is the whole area's on the module.
-    private func shared(_ l: SmartLawn, _ fields: [String: Any]) {
+    private func shared(_ l: ZoneGroup, _ fields: [String: Any]) {
         send([l.lead.zone], fields)
     }
-    private func each(_ l: SmartLawn, _ fields: [String: Any]) { send(l.zones.map(\.zone), fields) }
+    private func each(_ l: ZoneGroup, _ fields: [String: Any]) { send(l.zones.map(\.zone), fields) }
 
-    private func rename(_ l: SmartLawn) {
+    private func rename(_ l: ZoneGroup) {
         let n = name.trimmingCharacters(in: .whitespaces)
         guard !n.isEmpty, n != l.name else { name = l.name; return }
         guard !lawns.contains(where: { $0.id != l.id && $0.name.caseInsensitiveCompare(n) == .orderedSame }) else {
             error = "There's already one called \(n)."; name = l.name; return
         }
-        send(l.zones.map(\.zone), ["area": n])
-        dismiss()   // its id is its name: back to the list, which shows the new one
-    }
-
-    private func add(_ zone: Int, to l: SmartLawn, heads: String, rate: Double) {
-        var f: [String: Any] = ["zone": zone, "on": true, "heads": heads, "rate_in_hr": rate, "sun": l.lead.sun]
-        if l.area.isEmpty {   // a zone on its own becomes an area named after it
-            sendRaw([["zone": l.lead.zone, "area": l.name], f.merging(["area": l.name]) { $1 }])
-        } else {
-            f["area"] = l.area
-            sendRaw([f])
+        guard let api = controller.api else { return }
+        Task {
+            do {
+                state = try await api.setSmart(["zones": l.zones.map { ["zone": $0.zone, "area": n] }])
+                for p in controller.programs where p.smart?.areas.contains(l.name) == true {   // the program waters it by name
+                    if let e = await controller.setSmart(program: p.program, ["areas": (p.smart?.areas ?? []).map { $0 == l.name ? n : $0 }]) { error = e; return }
+                }
+                dismiss()   // its id is its name: back to the list, which shows the new one
+            } catch { self.error = error.localizedDescription }
         }
     }
 
+    private func add(_ zone: Int, to l: ZoneGroup, heads: String, rate: Double) {
+        sendRaw([["zone": zone, "area": l.area, "heads": heads, "rate_in_hr": rate, "sun": l.lead.sun]])
+    }
+
     /// How much of its water the lawn has used, as the picker's step: Full, Some used, Due for water.
-    private func level(_ l: SmartLawn) -> Double {
+    private func level(_ l: ZoneGroup) -> Double {
         let on = l.zones.filter { $0.on && $0.bucket_in > 0 }
         let f = on.isEmpty ? 0 : on.map { $0.deficit_in / $0.bucket_in }.reduce(0, +) / Double(on.count)
         return f < 0.2 ? 0 : f < 0.5 ? 0.35 : 0.6
     }
     /// Sets the level on every zone (it's per zone, as a share of each one's own roots). Changes nothing it learned.
-    private func setLevel(_ l: SmartLawn, _ f: Double) {
+    private func setLevel(_ l: ZoneGroup, _ f: Double) {
         sendRaw(l.zones.map { ["zone": $0.zone, "deficit_in": f * $0.bucket_in] })
     }
 
-    private func remove(_ l: SmartLawn) {
-        sendRaw(l.zones.map { ["zone": $0.zone, "on": false, "area": ""] })
-        dismiss()
+    /// Out of this program; the lawn and its setup stay. The last one out turns the program's smart watering off.
+    private func remove(_ l: ZoneGroup) {
+        guard let program else { return }
+        let left = (controller.programs.first { $0.program == program }?.smart?.areas ?? []).filter { $0 != l.name }
+        Task {
+            if let e = await controller.setSmart(program: program, left.isEmpty ? ["on": false, "areas": left] : ["areas": left]) { error = e; return }
+            if let api = controller.api, let n = try? await api.smart() { state = n }
+            dismiss()
+        }
     }
 
-    private func report(_ l: SmartLawn, _ looks: String) {
-        guard let api = controller.api, let z = l.zones.first(where: \.on) else { return }
+    private func report(_ l: ZoneGroup, _ looks: String) {
+        guard let api = controller.api, let z = l.zones.first(where: \.on) ?? l.zones.first else { return }
         Task {
             do {
                 let r = try await api.reportSmart(zone: z.zone, looks: looks)
@@ -528,11 +526,6 @@ struct SmartZoneView: View {
 
     var body: some View {
         Form {
-            Section {
-                Toggle("Smart watering", isOn: Binding(get: { z?.on ?? false }, set: { save(["on": $0]) }))
-            } footer: {
-                FootText("Off: it stays in \(lawn) but isn't watered.")
-            }
             Section {
                 Picker("Sprinklers", selection: Binding(get: { z?.heads ?? "" }, set: { h in
                     let typical = ["spray": 1.5, "rotor": 0.5, "rotary": 0.4, "drip": 0.5, "bubbler": 1.0]
@@ -586,7 +579,7 @@ struct SmartZoneView: View {
             }
             Section {
                 Button("Take it out of \(lawn)", role: .destructive) {
-                    save(["on": false, "area": ""])
+                    save(["area": ""])
                     dismiss()
                 }
             }

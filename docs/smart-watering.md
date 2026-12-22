@@ -1,10 +1,13 @@
 # Smart watering
 
-Lawnbreak can work out each lawn's and bed's watering from the weather forecast, every evening, and set one of
-the controller's programs to match. The controller still does the watering, so if the module is ever unplugged,
-the controller keeps running the last plan.
+Lawnbreak can work out each lawn's and bed's watering from the weather forecast, every evening, and set the
+controller's programs to match. The controller still does the watering, so if the module is ever unplugged, the
+controller keeps running the last plan.
 
-Settings → Smart watering in the app. The API is in [api.md](api.md) (`/api/smart`), and the model is in
+Smart watering is a setting on a program: in the app, open a program and turn on Smart watering, then add the
+lawns and beds it waters. A lawn or bed is a group of zones you name ("Back lawn"). Each one shows on the Today
+screen as its own section, and its name opens what the model knows about it: the water in its roots, what it uses
+a day, its next watering and what it has learned. The API is in [api.md](api.md) (`/api/smart`), and the model is in
 `firmware/core/smart.cpp`.
 
 ## How often it waters
@@ -142,7 +145,14 @@ Try two or three spots. If you pick wrong, the looks correct it over a few weeks
 
 ## The program
 
-Pick a program you don't use for anything else (D by default). Every evening at 8 pm it looks a week ahead: it
+Turn it on for a program you don't use for anything else. While it's on, smart watering sets the program's days,
+start times and run times, and the app and the module's web page don't offer to edit them (turn it off first; the
+program then keeps the last schedule it was given, as an ordinary program). You can have more than one smart
+program, say one for the lawns in the morning and one for the beds, each with its own start window. A lawn or
+bed is in one of them at most. The programs are planned in order (A to D), and each fits around the waterings the
+ones before it planned, since the controller waters one zone at a time.
+
+Every evening at 8 pm it looks a week ahead: it
 runs each lawn forward day by day with the forecast (its use, rain, and the waterings it would do) and finds the
 next few waterings. The program gets just those days, with the next watering's start time and minutes (a program
 has one set for all its days; each evening refines them as the forecast firms up). So the controller, and the app

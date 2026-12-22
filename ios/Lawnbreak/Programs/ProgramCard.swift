@@ -30,6 +30,11 @@ struct ProgramCard: View {
                             if program.hasName { Text("Program \(program.program)").font(.lbCaption).foregroundStyle(.tertiary) }
                         }
                         Spacer()
+                        if program.isSmart {
+                            Label("Smart", systemImage: "drop.degreesign").font(.lbCaption.weight(.semibold))
+                                .padding(.horizontal, 8).padding(.vertical, 4)
+                                .background(Theme.sproutSoft, in: Capsule()).foregroundStyle(Theme.sproutText)
+                        }
                         Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                     }
                     if let pz = program.paused {
@@ -51,6 +56,8 @@ struct ProgramCard: View {
                         Text("\(program.run_times.filter { $0.seconds > 0 }.count) zones · \(program.adjustedTotal.durationText)"
                              + (program.seasonal_pct != 100 ? " · \(program.seasonal_pct)%" : ""))
                             .font(.lbCaption).foregroundStyle(.secondary)
+                    } else if program.isSmart && !program.days.contains(true) {
+                        Text("Nothing due this week").font(.lbCaption).foregroundStyle(.secondary)
                     } else if program.isScheduled {
                         Text(program.daysSummary).font(.lbCaption).foregroundStyle(.secondary)
                         FlowChips(items: program.startMinutes.map { $0.clockText })

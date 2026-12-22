@@ -13,6 +13,8 @@ struct SmartZoneSetup: View {
     /// Names already used, so a second lawn gets its own.
     let taken: [String]
     @Binding var state: SmartState?
+    /// Saved: its name (the program adds it to its lawns).
+    var added: (String) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
 
     private enum Step: Equatable { case what, zones, grass, winter, sun, soil, heads(Int), measured(Int), done }
@@ -198,7 +200,7 @@ struct SmartZoneSetup: View {
         saving = true
         let zones: [[String: Any]] = members.map { z in
             let s = sprinklers[z] ?? ("spray", 1.5)
-            return ["zone": z, "on": true, "area": cleanName, "plant": plant, "sun": sun, "soil": soil, "heads": s.heads, "rate_in_hr": s.rate]
+            return ["zone": z, "area": cleanName, "plant": plant, "sun": sun, "soil": soil, "heads": s.heads, "rate_in_hr": s.rate]
         }
         Task {
             do {
@@ -207,6 +209,7 @@ struct SmartZoneSetup: View {
                     for z in members where zoneKind(z).isEmpty { controller.apply(try? await api.setKind(zone: z, kind)) }
                 }
                 error = nil
+                added(cleanName)
                 step = .done
             } catch { self.error = error.localizedDescription }
             saving = false

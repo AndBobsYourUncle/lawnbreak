@@ -125,7 +125,6 @@ private struct ControllerSettings: View {
         .onChange(of: controller.updateOffered, initial: true) { _, offered in if offered { updateOnTop = true } }
         let demo = controller.id == Demo.id
         Section {
-            if !demo { NavigationLink { SmartWateringView(controller: controller) } label: { Label("Smart watering", systemImage: "drop.degreesign") } }
             if !demo { NavigationLink { WeatherView(controller: controller) } label: { Label("Weather skip", systemImage: "cloud.sun.rain") } }
             NavigationLink { RulesView(controller: controller) } label: { Label("Watering rules", systemImage: "building.columns") }
             if !demo { NavigationLink { CalendarView(controller: controller) } label: { Label("Calendar", systemImage: "calendar") } }

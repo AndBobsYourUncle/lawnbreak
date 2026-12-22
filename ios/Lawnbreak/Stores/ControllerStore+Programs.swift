@@ -52,6 +52,12 @@ extension ControllerStore {
         do { take(try await api.setProgramMeta(letter, name: name)); return nil } catch { return error.localizedDescription }
     }
 
+    /// Smart watering on one program ("on", "win_from", "win_to", "areas"); nil on success, or the error.
+    func setSmart(program letter: String, _ fields: [String: Any]) async -> String? {
+        guard let api else { return "Not connected" }
+        do { take(try await api.setProgramSmart(letter, fields)); return nil } catch { return error.localizedDescription }
+    }
+
     /// Sets the run order; nil on success, or the error.
     func setOrder(_ o: [String], ownDays: [String] = []) async -> String? {
         guard let api else { return "Not connected" }

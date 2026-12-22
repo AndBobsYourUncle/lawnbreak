@@ -11,6 +11,7 @@ public struct ModuleStatus: Codable, Equatable {
         public var flow_lpm: Double?    // litres per minute, for water use (set in History → Flow rates)
         public var kind: String?        // ZoneKind: what it waters, so "the whole lawn" can mean just the lawn
         public var hidden: Bool?        // not in use: the apps leave it out (the controller still has it)
+        public var area: String?        // the lawn or bed it's part of ("Back lawn"), kept on the module
         public var id: Int { zone }
         public var isHidden: Bool { hidden == true }
     }
@@ -202,7 +203,17 @@ public struct Program: Codable, Equatable, Identifiable {
     public var name: String?            // the owner's name for it, kept on the module ("Back lawn")
     public var follows: String?         // in a run order: starts when this program finishes (set by the module)
     public var paused: Pause?           // paused on the module: its start times wait there, the controller has none
+    public var smart: Smart?            // smart watering: the module sets its days, start times and run times
     public var id: String { program }
+    public var isSmart: Bool { smart?.on == true }
+
+    /// Smart watering on a program: on, the start window (minutes after midnight) and the lawns (areas) it waters.
+    public struct Smart: Codable, Equatable {
+        public var on: Bool
+        public var win_from: Int
+        public var win_to: Int
+        public var areas: [String]
+    }
 
     public struct Pause: Codable, Equatable {
         public let since: Int           // unix seconds
@@ -319,12 +330,16 @@ public struct SmartState: Codable, Equatable {
         public var adjust: Double
         public var deficit_in: Double
         public var bucket_in: Double
+        /// What it's expected to use the day being planned (inches), once a nightly plan has run.
+        public var use_in: Double?
         public var kc: Double
         public var use_k: Double?
         public var hold_k: Double?
         public var looks: Int?
         /// The lawn or bed it's part of ("" or nil: on its own). An area shares all but its sprinklers.
         public var area: String?
+        /// The smart program that waters it ("" or nil: none).
+        public var program: String?
         public var id: Int { zone }
 
         /// What it has learned from your looks, in plain words (nil: nothing yet, or just as the tables say).
@@ -363,17 +378,21 @@ public struct SmartState: Codable, Equatable {
         public let summary: String
         public let zones: [PlanZone]
     }
-    public var enabled: Bool
-    public var program: String
-    public var win_from: Int
-    public var win_to: Int
+    /// A program with smart watering on, and its last plan.
+    public struct SmartProgram: Codable, Equatable, Identifiable {
+        public let program: String
+        public let smart: Program.Smart
+        public let plan: Plan?
+        public var id: String { program }
+    }
+    public var programs: [SmartProgram]
     public var check_ins: Bool?
     /// A short afternoon spray on cool-season grass when 100 °F or more is forecast.
     public var cool: Bool?
     public let plan_at: Int
     public var zones: [Zone]
     public let error: String
-    public let plan: Plan?
+    public func plan(_ letter: String) -> Plan? { programs.first { $0.program == letter }?.plan }
     /// A check-in waiting for an answer: "how does this zone look?"
     public struct Ask: Codable, Equatable { public let zone: Int; public let at: Int; public let reason: String }
     public var ask: Ask?
