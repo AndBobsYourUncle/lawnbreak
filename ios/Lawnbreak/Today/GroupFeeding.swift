@@ -4,14 +4,25 @@ import LawnbreakKit
 
 /// Feeding on a lawn's page (docs/feeding.md): its growing year here, the next feeding and how much to weigh out,
 /// and what it's had this year. The module works it out from the grass and the yard's own temperature history.
+/// The feeding sheets, shown by the lawn's page itself: a sheet hung on a section inside the Form closes when the
+/// list redraws.
+enum FeedingSheet: Identifiable {
+    case setup(FeedingState.Group), fed(FeedingState.Group), howItWorks
+    var id: String {
+        switch self {
+        case .setup: return "setup"
+        case .fed: return "fed"
+        case .howItWorks: return "how"
+        }
+    }
+}
+
 struct GroupFeedingSections: View {
     @Environment(ControllerStore.self) private var store
     let name: String
-    @State private var f: FeedingState?
-    @State private var error: String?
-    @State private var setup = false
-    @State private var fedSheet = false
-    @State private var howItWorks = false
+    @Binding var f: FeedingState?
+    @Binding var sheet: FeedingSheet?
+    var error: String?
 
     private var g: FeedingState.Group? { f?.group(name) }
 
@@ -29,13 +40,9 @@ struct GroupFeedingSections: View {
             } header: { Text("Feeding") } footer: {
                 VStack(alignment: .leading, spacing: 4) {
                     if f != nil, let error { Text(error).font(.lbCaption).foregroundStyle(Theme.alert) }
-                    Button("How feeding works") { howItWorks = true }.font(.lbCaption)
+                    Button("How feeding works") { sheet = .howItWorks }.font(.lbCaption)
                 }
             }
-            .task { await load() }
-            .sheet(isPresented: $setup) { if let g { FeedingSetup(group: g) { f = $0 } } }
-            .sheet(isPresented: $fedSheet) { if let g { FedSheet(group: g) { f = $0 } } }
-            .sheet(isPresented: $howItWorks) { FeedingHowItWorks() }
             if let g, g.ok, !g.log.isEmpty { logSection(g) }
         }
     }
@@ -61,10 +68,10 @@ struct GroupFeedingSections: View {
                 }
             }
             if g.isSetUp {
-                Button { fedSheet = true } label: { Label("Fed it", systemImage: "checkmark.circle") }
-                Button { setup = true } label: { Label("Lawn size and bag", systemImage: "slider.horizontal.3") }
+                Button { sheet = .fed(g) } label: { Label("Fed it", systemImage: "checkmark.circle") }
+                Button { sheet = .setup(g) } label: { Label("Lawn size and bag", systemImage: "slider.horizontal.3") }
             } else {
-                Button { setup = true } label: { Label("Add its size to see how much", systemImage: "ruler") }
+                Button { sheet = .setup(g) } label: { Label("Add its size to see how much", systemImage: "ruler") }
             }
         }
     }
@@ -98,6 +105,16 @@ struct GroupFeedingSections: View {
         return days <= 14 ? "A good time to feed." : "Planned for when it grows well."
     }
 
+    /// The first time, the module learns the yard's year (a minute or so): ask again until it has.
+    static func load(_ api: ModuleAPI) async throws -> FeedingState {
+        var r = try await api.feeding()
+        for _ in 0..<11 where r.climate.loading {
+            try? await Task.sleep(for: .seconds(10))
+            r = try await api.feeding()
+        }
+        return r
+    }
+
     static func lb(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(0...1))) + " lb" }
 
     private func logSection(_ g: FeedingState.Group) -> some View {
@@ -113,18 +130,9 @@ struct GroupFeedingSections: View {
         } header: { Text("Fed") }
     }
 
-    private func load() async {
-        guard let api = store.api else { return }
-        for attempt in 0..<12 {   // the first time, the module learns the yard's year (a minute or so)
-            do { f = try await api.feeding(); error = nil } catch { self.error = error.localizedDescription; return }
-            if f?.climate.ok == true || f?.climate.loading != true || attempt == 11 { return }
-            try? await Task.sleep(for: .seconds(10))
-        }
-    }
-
     private func unfed(_ at: Int) async {
         guard let api = store.api else { return }
-        do { f = try await api.unfed(group: name, at: at) } catch { self.error = error.localizedDescription }
+        if let r = try? await api.unfed(group: name, at: at) { f = r }
     }
 }
 

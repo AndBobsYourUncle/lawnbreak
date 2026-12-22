@@ -11,6 +11,9 @@ struct ZoneGroupView: View {
     @State private var error: String?
     @State private var learned: String?   // what your last look taught it
     @State private var lookGuide = false
+    @State private var feeding: FeedingState?
+    @State private var feedingError: String?
+    @State private var feedingSheet: FeedingSheet?
 
     private var lawn: ZoneGroup? { ZoneGroup.all(s).first { $0.name == name } }
     private var program: Program? { store.programs.first { $0.isSmart && ($0.smart?.groups.contains(name) ?? false) } }
@@ -75,7 +78,7 @@ struct ZoneGroupView: View {
                         Text("Turn it on for a program in Programs.").font(.lbCaption).foregroundStyle(.secondary)
                     }
                 } header: { Text("Next watering") }
-                GroupFeedingSections(name: name)
+                GroupFeedingSections(name: name, f: $feeding, sheet: $feedingSheet, error: feedingError)
                 Section {
                     Text(l.lead.learnedText ?? "Nothing yet. Tell it how it looks now and then.")
                     LabeledContent("Looks so far", value: "\(l.lead.looks ?? 0)")
@@ -110,6 +113,13 @@ struct ZoneGroupView: View {
         }
         .navigationTitle(name)
         .sheet(isPresented: $lookGuide) { LookGuide() }
+        .sheet(item: $feedingSheet) { k in
+            switch k {
+            case .setup(let g): FeedingSetup(group: g) { feeding = $0 }
+            case .fed(let g): FedSheet(group: g) { feeding = $0 }
+            case .howItWorks: FeedingHowItWorks()
+            }
+        }
         .navigationBarTitleDisplayMode(.inline)
         .contentMargins(.bottom, 24, for: .scrollContent)   // room above the tab bar, like the other screens
         .task { await load() }
@@ -119,5 +129,6 @@ struct ZoneGroupView: View {
     private func load() async {
         guard let api = store.api else { error = "Not connected"; return }
         do { s = try await api.smart(); error = nil } catch { self.error = error.localizedDescription }
+        do { feeding = try await GroupFeedingSections.load(api); feedingError = nil } catch { feedingError = error.localizedDescription }
     }
 }
