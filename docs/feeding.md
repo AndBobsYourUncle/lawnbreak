@@ -2,7 +2,7 @@
 
 Each lawn (zone group) gets a feeding plan worked out for its grass and your own yard's climate: when to feed, how much of your bag to weigh out, and what it's had this year. It's on the lawn's page: tap its name on Today.
 
-## Your yard's growing year
+## Your yard's growing season
 
 Every grass grows best at a temperature of its own. Cool-season grasses (tall fescue, bluegrass, ryegrass) grow fastest around 68 °F. Warm-season grasses (bermuda, St. Augustine, zoysia) grow fastest around 88 °F. Turf researchers call how close a month is to that the *growth potential* (the PACE Turf model, Gelernter and Stowell, 2005): 1 at the best temperature, falling toward 0 as it gets colder or hotter.
 

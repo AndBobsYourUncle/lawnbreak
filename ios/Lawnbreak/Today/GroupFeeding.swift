@@ -173,7 +173,7 @@ struct GrowingYear: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Its growing year here").font(.lbCaption).foregroundStyle(.secondary)
+            Text("Growing season").font(.lbCaption).foregroundStyle(.secondary)
             Chart {
                 ForEach(curve) { p in
                     AreaMark(x: .value("Month", p.x), y: .value("Growth", p.y))
@@ -218,7 +218,7 @@ struct GrowingYear: View {
             }
             .frame(height: 120)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Its growing year here")
+            .accessibilityLabel("Growing season")
             .accessibilityValue(summary)
             HStack(spacing: 14) {
                 legend(filled: false, "Planned")
