@@ -1231,6 +1231,14 @@ static void test_controller_and_api() {
       app.handle("POST", "/api/stop", "", bearer(key));
       CHECK(app.handle("POST", "/api/zones/5/run", "{\"minutes\":1}", bearer(key)).status == 403, "not others");
       CHECK(app.handle("PUT", "/api/programs/A", "{\"seasonal_pct\":90}", bearer(key)).status == 403, "an operator key can't edit programs");
+      std::string v1 = "{\"zones\":[2,5],\"lat\":10.5,\"lon\":20.5}", v2 = "{\"zones\":[6],\"lat\":11.5,\"lon\":21.5}";
+      app.handle("POST", "/api/valves", v1, own.sign("POST", "/api/valves", v1, wnow));
+      app.handle("POST", "/api/valves", v2, own.sign("POST", "/api/valves", v2, wnow));
+      r = app.handle("GET", "/api/valves", "", bearer(key));
+      CHECK(r.status == 200 && r.body.find("\"zones\":[2],\"lat\":10.5") != std::string::npos && r.body.find("11.5") == std::string::npos,
+            "valve boxes: limited to some zones, only theirs");
+      CHECK(app.handle("GET", "/api/valves", "").status == 401 && app.handle("POST", "/api/valves", v1, bearer(t2)).status == 403 &&
+            app.handle("DELETE", "/api/valves/1", "", bearer(key)).status == 403, "valve boxes: nobody without access; an operator can't change them");
       CHECK(app.handle("GET", "/api/status", "", bearer("lbk_" + std::string(32, '0'))).status == 401, "a made-up key gets nothing");
       CHECK(app.handle("GET", "/api/activity", "", bearer(key)).body.find("\"who\":\"Homebridge\",\"what\":\"Ran ") != std::string::npos,
             "the activity log names it");
@@ -2021,6 +2029,31 @@ static void test_smart() {
           r.body.find("\"area_sqft\":2000") != std::string::npos, "feeding: the year, settings and log survive a restart");
     CHECK(fb.handle("POST", "/api/feeding/unfed", "{\"group\":\"Front lawn\",\"at\":" + std::to_string(now) + "}").status == 200 &&
           fb.handle("GET", "/api/feeding", "").body.find("\"log\":[]") != std::string::npos, "feeding: a logged feeding can be taken back");
+  }
+  {   // valve boxes: where they're buried and whose valves are in them
+    Api va(ctl, [&] { return store; }, [&](const std::string& x) { store = x; }, "<html>", "lb-test01");
+    va.set_clock([&] { return now; });
+    CHECK(va.handle("GET", "/api/valves", "").body == "{\"valves\":[]}", "valves: none to start");
+    for (const char* bad : {"{}", "{\"zones\":[],\"note\":\"x\"}", "{\"zones\":[1]}", "{\"zones\":[99],\"note\":\"x\"}", "{\"zones\":[1.5],\"note\":\"x\"}",
+                            "{\"zones\":[1],\"lat\":10}", "{\"zones\":[1],\"lat\":91,\"lon\":0}", "{\"zones\":[1],\"lat\":\"10\",\"lon\":0}"})
+      CHECK(va.handle("POST", "/api/valves", bad).status == 400, "valves: a bad box is refused");
+    r = va.handle("POST", "/api/valves", "{\"zones\":[2,1,2],\"lat\":10.1234567,\"lon\":-20.7654321,\"accuracy_m\":4.5,\"note\":\"3 ft left\\tof the hose bib\"}");
+    CHECK(r.status == 200 && r.body.find("{\"id\":1,\"zones\":[1,2],\"lat\":10.1234567,\"lon\":-20.7654321,\"accuracy_m\":4.5,\"note\":\"3 ft left of the hose bib\"") != std::string::npos,
+          "valves: a box two zones share");
+    CHECK(va.handle("POST", "/api/valves", "{\"zones\":[3],\"note\":\"By the gate\"}").body.find("{\"id\":2,\"zones\":[3],\"note\":\"By the gate\"") != std::string::npos, "valves: a note alone");
+    CHECK(va.status_json().find("10.1234567") == std::string::npos, "valves: the spot isn't in the status");
+    CHECK(va.handle("GET", "/api/activity", "").body.find("hose bib") == std::string::npos, "valves: nor in the activity log");
+    r = va.handle("GET", "/api/valves", "");
+    Api vb(ctl, [&] { return store; }, [&](const std::string& x) { store = x; }, "<html>", "lb-test01");
+    vb.set_clock([&] { return now; });
+    CHECK(vb.handle("GET", "/api/valves", "").body == r.body, "valves: survive a restart");
+    r = vb.handle("PUT", "/api/valves/2", "{\"zones\":[2,3],\"note\":\"By the gate\"}");
+    CHECK(r.body.find("\"id\":1,\"zones\":[1],") != std::string::npos && r.body.find("\"id\":2,\"zones\":[2,3]") != std::string::npos, "valves: a zone moves to its new box");
+    r = vb.handle("PUT", "/api/valves/2", "{\"zones\":[1,2,3],\"note\":\"By the gate\"}");
+    CHECK(r.body.find("\"id\":1,") == std::string::npos, "valves: an empty box goes");
+    CHECK(vb.handle("PUT", "/api/valves/1", "{\"zones\":[1],\"note\":\"x\"}").status == 404 && vb.handle("DELETE", "/api/valves/2x", "").status == 404 &&
+          vb.handle("DELETE", "/api/valves", "").status == 405, "valves: no such box");
+    CHECK(vb.handle("DELETE", "/api/valves/2", "").body == "{\"valves\":[]}" && store.find("valve\t") == std::string::npos, "valves: removed");
   }
   {   // mowing on the Api: uses feeding's climate; heights, the log and what it learned survive a restart
     Api ma(ctl, [&] { return store; }, [&](const std::string& x) { store = x; }, "<html>", "lb-test01");

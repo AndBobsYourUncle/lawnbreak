@@ -420,6 +420,13 @@ class Api {
   Response mowing_route(const std::string& method, const std::vector<std::string>& p, const std::string& body);
   std::string mowing_line();
   void mowing_load(const std::string& line);
+  // Valve boxes (core/api_valves.cpp)
+  struct ValveBox { int id = 0; std::vector<int> zones; bool placed = false; double lat = 0, lon = 0, accuracy_m = 0; int64_t at = 0; std::string note; };
+  std::vector<ValveBox> valves_;
+  std::string valves_json(const std::vector<int>& only);
+  Response valves_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const std::vector<int>& only);
+  std::string valves_line();
+  void valves_load(const std::string& line);
   Response smart_route(const std::string& method, const std::vector<std::string>& p, const std::string& body);
   Fetch fetch_;
   WeatherDecision last_wx_;
