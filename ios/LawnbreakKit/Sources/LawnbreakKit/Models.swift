@@ -583,6 +583,20 @@ public struct FeedingState: Codable, Equatable {
     public func group(_ name: String) -> Group? { groups.first { $0.group == name } }
 }
 
+/// A buried valve box: where it is and which zones' valves are in it (GET /api/valves).
+public struct ValveBox: Codable, Equatable, Identifiable {
+    public var id: Int           // 0: not saved yet
+    public var zones: [Int]
+    public var lat: Double?      // missing: only a note
+    public var lon: Double?
+    public var accuracy_m: Double?
+    public var note: String
+    public var at: Int
+    public init(id: Int, zones: [Int], lat: Double?, lon: Double?, accuracy_m: Double?, note: String, at: Int) {
+        self.id = id; self.zones = zones; self.lat = lat; self.lon = lon; self.accuracy_m = accuracy_m; self.note = note; self.at = at
+    }
+}
+
 /// Mowing (GET /api/mowing): each lawn's height, and about when it's next due.
 public struct MowingState: Codable, Equatable {
     public struct Mowed: Codable, Equatable, Identifiable {

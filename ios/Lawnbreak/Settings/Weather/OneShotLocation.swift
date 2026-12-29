@@ -6,10 +6,12 @@ import LawnbreakKit
 @MainActor
 final class OneShotLocation: NSObject, CLLocationManagerDelegate {
     private let m = CLLocationManager()
-    private var cont: CheckedContinuation<CLLocationCoordinate2D?, Never>?
-    func get() async -> CLLocationCoordinate2D? {
+    private var cont: CheckedContinuation<CLLocation?, Never>?
+    /// Roughly here: enough for the weather.
+    func get() async -> CLLocationCoordinate2D? { await fix(accuracy: kCLLocationAccuracyKilometer)?.coordinate }
+    func fix(accuracy: CLLocationAccuracy) async -> CLLocation? {
+        m.desiredAccuracy = accuracy
         m.delegate = self
-        m.desiredAccuracy = kCLLocationAccuracyKilometer
         return await withCheckedContinuation { c in
             cont = c
             if m.authorizationStatus == .notDetermined { m.requestWhenInUseAuthorization() } else { m.requestLocation() }
@@ -25,13 +27,13 @@ final class OneShotLocation: NSObject, CLLocationManagerDelegate {
         }
     }
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        let c = locations.last?.coordinate
+        let c = locations.last
         Task { @MainActor in self.finish(c) }
     }
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         Task { @MainActor in self.finish(nil) }
     }
-    private func finish(_ c: CLLocationCoordinate2D?) {
+    private func finish(_ c: CLLocation?) {
         cont?.resume(returning: c)
         cont = nil
     }

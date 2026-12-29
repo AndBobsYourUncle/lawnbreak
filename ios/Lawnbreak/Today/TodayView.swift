@@ -174,6 +174,10 @@ struct TodayView: View {
                     try? await Task.sleep(for: .seconds(3))
                     walkTest = true
                 }
+                if UserDefaults.standard.integer(forKey: "debugValve") > 0, store.id.hasPrefix("sim-") {   // -debugValve 4: zone 4's box
+                    try? await Task.sleep(for: .seconds(3))
+                    runZone = store.status?.zones.first { $0.zone == UserDefaults.standard.integer(forKey: "debugValve") }
+                }
             }
             #endif
             .sheet(item: $noteZone) { z in ZoneNoteSheet(zone: z).environment(store) }

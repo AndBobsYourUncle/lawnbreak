@@ -382,6 +382,17 @@ public struct ModuleAPI {
     public func unfed(group: String, at: Int) async throws -> FeedingState {
         try await call("POST", "api/feeding/unfed", json: ["group": group, "at": at], as: FeedingState.self)
     }
+    private struct Valves: Codable { let valves: [ValveBox] }
+    /// Valve boxes: where they're buried. People limited to some zones only get those zones' boxes.
+    public func valves() async throws -> [ValveBox] { try await call("GET", "api/valves", as: Valves.self).valves }
+    /// Adds a box (id 0) or replaces one; its zones leave any other box.
+    public func saveValve(_ b: ValveBox) async throws -> [ValveBox] {
+        var j: [String: Any] = ["zones": b.zones, "note": b.note]
+        if let lat = b.lat, let lon = b.lon { j["lat"] = lat; j["lon"] = lon }
+        if let a = b.accuracy_m { j["accuracy_m"] = a }
+        return try await call(b.id > 0 ? "PUT" : "POST", b.id > 0 ? "api/valves/\(b.id)" : "api/valves", json: j, as: Valves.self).valves
+    }
+    public func removeValve(_ id: Int) async throws -> [ValveBox] { try await call("DELETE", "api/valves/\(id)", as: Valves.self).valves }
     /// Mowing: each lawn's height and about when it's next due.
     public func mowing() async throws -> MowingState { try await call("GET", "api/mowing", as: MowingState.self) }
     /// "height" (inches, or NSNull for the recommended one), "from" (renamed).

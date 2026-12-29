@@ -54,6 +54,8 @@ struct RunSheet: View {
     @Environment(\.dismiss) private var dismiss
     let zone: ModuleStatus.Zone
     @AppStorage("lastMinutes") private var minutes = 10
+    @State private var boxes: [ValveBox]?   // nil: not read yet, or the firmware doesn't have them
+    @State private var showBox = false
     private let choices = [1, 2, 3, 5, 10, 15, 20, 30, 45, 60]
 
     var body: some View {
@@ -64,6 +66,8 @@ struct RunSheet: View {
                 Text("Zone \(zone.zone)").foregroundStyle(.secondary)
             }
             .padding(.top, 24)
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .topTrailing) { valveButton.padding(16) }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
                 ForEach(choices, id: \.self) { m in
                     Button { minutes = m } label: {
@@ -99,6 +103,29 @@ struct RunSheet: View {
                     .font(.lbCaption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
+        }
+        .task {
+            boxes = try? await store.routedAPI()?.valves()
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: "debugValveOpen"), store.id.hasPrefix("sim-") { showBox = boxes != nil }
+            #endif
+        }
+        .sheet(isPresented: $showBox) {
+            ValveBoxSheet(zone: zone, boxes: Binding(get: { boxes ?? [] }, set: { boxes = $0 })).environment(store)
+        }
+    }
+
+    /// Where its valve is buried: to look at when it's marked, or to mark it if you may.
+    @ViewBuilder private var valveButton: some View {
+        if let boxes {
+            let marked = boxes.contains { $0.zones.contains(zone.zone) }
+            if marked || store.may("manager") {
+                Button { showBox = true } label: {
+                    Label("Valve box", systemImage: marked ? "mappin.and.ellipse" : "mappin.slash").font(.lbCaption.weight(.semibold))
+                }
+                .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
+                .accessibilityHint(marked ? "Shows where it is" : "Marks where it is")
+            }
         }
     }
 }
