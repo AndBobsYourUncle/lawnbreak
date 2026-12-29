@@ -15,6 +15,7 @@ struct TodayView: View {
     @State private var noteZone: ModuleStatus.Zone?
     @State private var flagZone: ModuleStatus.Zone?
     @State private var flagNote = ""
+    @State private var valves = false      // the module keeps valve boxes (firmware from 0.1.4 on), and there's something to see or add
 
     /// The zone cards: hidden (unused) zones only when asked for, or while one is watering anyway (from the dial).
     private func shownZones(_ s: ModuleStatus?) -> [ModuleStatus.Zone] {
@@ -150,6 +151,22 @@ struct TodayView: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(!store.canCommand)
+                        if valves {
+                            NavigationLink { ValveMapView() } label: {
+                                Card(padding: 14) {
+                                    HStack(spacing: 12) {
+                                        Image(systemName: "mappin.and.ellipse").font(.title2).foregroundStyle(Theme.sproutText).frame(width: 34)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text("Valve boxes").font(.lbCardTitle)
+                                            Text("Find where each one is buried.").font(.lbCaption).foregroundStyle(.secondary)
+                                        }
+                                        Spacer(minLength: 0)
+                                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
                     }
                 }
@@ -163,6 +180,13 @@ struct TodayView: View {
             .background(Color(.systemGroupedBackground))
             .navigationTitle(store.name)
             .toolbar { ControllerSwitcher() }
+            .task(id: "\(store.id) \(store.link == .live) \(store.may("manager"))") {
+                guard store.link == .live, let all = try? await store.routedAPI()?.valves() else { return }
+                valves = !all.isEmpty || store.may("manager")
+            }
+            #if DEBUG
+            .navigationDestination(isPresented: .constant(UserDefaults.standard.bool(forKey: "debugValveMap") && valves)) { ValveMapView() }
+            #endif
             .refreshable { store.activate(); await store.refreshPrograms() }
             .sheet(item: $runZone) { z in RunSheet(zone: z).presentationDetents([.height(420)]) }
             .sheet(isPresented: $editingNames) { ZoneNamesSheet() }

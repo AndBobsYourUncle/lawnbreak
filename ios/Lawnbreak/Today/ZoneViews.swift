@@ -111,7 +111,7 @@ struct RunSheet: View {
             #endif
         }
         .sheet(isPresented: $showBox) {
-            ValveBoxSheet(zone: zone, boxes: Binding(get: { boxes ?? [] }, set: { boxes = $0 })).environment(store)
+            ValveBoxSheet(pick: .zone(zone.zone), boxes: Binding(get: { boxes ?? [] }, set: { boxes = $0 })).environment(store)
         }
     }
 

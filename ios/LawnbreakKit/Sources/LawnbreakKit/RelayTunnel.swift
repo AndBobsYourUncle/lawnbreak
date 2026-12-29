@@ -130,7 +130,8 @@ public actor RelayTunnel {
         var h: [String: String] = [:]
         for (k, v) in headers { h[k.lowercased()] = v }
         return try JSONSerialization.data(withJSONObject: ["id": id, "m": method, "p": path, "h": h,
-                                                           "b": (body ?? Data()).base64EncodedString()])
+                                                           "b": (body ?? Data()).base64EncodedString()],
+                                              options: .withoutEscapingSlashes)   // a 40 KB photo has to fit the relay's 64 KB frame
     }
 
     private func cancel(_ id: Int) async {

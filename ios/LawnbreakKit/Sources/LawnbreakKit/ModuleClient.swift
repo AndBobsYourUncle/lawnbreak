@@ -104,27 +104,37 @@ public struct ModuleAPI {
         var req = URLRequest(url: base.appendingPathComponent(path))
         req.httpMethod = method
         if let json {
-            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            req.httpBody = try JSONSerialization.data(withJSONObject: json)
+            req.setValue(json is Data ? "application/octet-stream" : "application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try Self.body(json)
         }
         for (k, v) in DeviceKey.headers(method: method, path: "/" + path, body: req.httpBody) { req.setValue(v, forHTTPHeaderField: k) }
         return req
     }
 
+    /// JSON, or bytes as they are (a photo).
+    private static func body(_ json: Any) throws -> Data { try json as? Data ?? JSONSerialization.data(withJSONObject: json) }
+
     /// Sends and decodes; a refusal ({"ok":false,"error":...} or a 4xx) becomes ModuleError.refused.
     private func call<T: Decodable>(_ method: String, _ path: String, json: Any? = nil, timeout: TimeInterval? = nil, as type: T.Type) async throws -> T {
-        do { return try await callOnce(method, path, json: json, timeout: timeout, as: type) }
+        let data = try await fetch(method, path, json: json, timeout: timeout)
+        guard let v = try? JSONDecoder().decode(T.self, from: data) else { throw ModuleError.badReply }
+        return v
+    }
+
+    /// The reply as it came.
+    private func fetch(_ method: String, _ path: String, json: Any? = nil, timeout: TimeInterval? = nil) async throws -> Data {
+        do { return try await fetchOnce(method, path, json: json, timeout: timeout) }
         catch ModuleError.noAccess(let why) where why.contains("(replay)") && method != "POST" {
             // iOS resends a GET or PUT by itself when a connection drops mid-request, signature and all, and the
             // module refuses the copy. That isn't lost access: sign it afresh and send it once more.
-            return try await callOnce(method, path, json: json, timeout: timeout, as: type)
+            return try await fetchOnce(method, path, json: json, timeout: timeout)
         }
     }
 
-    private func callOnce<T: Decodable>(_ method: String, _ path: String, json: Any?, timeout: TimeInterval?, as type: T.Type) async throws -> T {
+    private func fetchOnce(_ method: String, _ path: String, json: Any?, timeout: TimeInterval?) async throws -> Data {
         let data: Data, code: Int
         if let tunnel {
-            let body = try json.map { try JSONSerialization.data(withJSONObject: $0) }
+            let body = try json.map(Self.body)
             (code, data) = try await tunnel.request(method: method, path: "/" + path, body: body,
                                                     headers: DeviceKey.headers(method: method, path: "/" + path, body: body))
         } else {
@@ -138,8 +148,7 @@ public struct ModuleAPI {
             let msg = (try? JSONDecoder().decode(ErrorReply.self, from: data))?.error ?? "Refused (\(code))"
             throw code == 401 || code == 403 ? ModuleError.noAccess(msg) : ModuleError.refused(msg)
         }
-        guard let v = try? JSONDecoder().decode(T.self, from: data) else { throw ModuleError.badReply }
-        return v
+        return data
     }
 
     public func status() async throws -> ModuleStatus { try await call("GET", "api/status", as: ModuleStatus.self) }
@@ -393,6 +402,11 @@ public struct ModuleAPI {
         return try await call(b.id > 0 ? "PUT" : "POST", b.id > 0 ? "api/valves/\(b.id)" : "api/valves", json: j, as: Valves.self).valves
     }
     public func removeValve(_ id: Int) async throws -> [ValveBox] { try await call("DELETE", "api/valves/\(id)", as: Valves.self).valves }
+    /// A box's photo: JPEG or HEIC, up to `ValveBox.maxPhoto` bytes.
+    public func valvePhoto(_ id: Int) async throws -> Data { try await fetch("GET", "api/valves/\(id)/photo", timeout: 20) }
+    public func setValvePhoto(_ id: Int, _ image: Data?) async throws -> [ValveBox] {
+        try await call(image == nil ? "DELETE" : "PUT", "api/valves/\(id)/photo", json: image, timeout: 30, as: Valves.self).valves
+    }
     /// Mowing: each lawn's height and about when it's next due.
     public func mowing() async throws -> MowingState { try await call("GET", "api/mowing", as: MowingState.self) }
     /// "height" (inches, or NSNull for the recommended one), "from" (renamed).

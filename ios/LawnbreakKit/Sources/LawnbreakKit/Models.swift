@@ -590,8 +590,10 @@ public struct ValveBox: Codable, Equatable, Identifiable {
     public var lat: Double?      // missing: only a note
     public var lon: Double?
     public var accuracy_m: Double?
+    public var photo: Int?       // when its photo was taken (missing: none)
     public var note: String
     public var at: Int
+    public static let maxPhoto = 40_000
     public init(id: Int, zones: [Int], lat: Double?, lon: Double?, accuracy_m: Double?, note: String, at: Int) {
         self.id = id; self.zones = zones; self.lat = lat; self.lon = lon; self.accuracy_m = accuracy_m; self.note = note; self.at = at
     }
