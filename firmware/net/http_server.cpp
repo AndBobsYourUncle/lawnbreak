@@ -145,7 +145,8 @@ void HttpServer::connection(int fd) {
     }
   }
   bool update = method == "POST" && path == "/api/update";
-  if (clen > (update ? kMaxUpdate : kMaxBody)) {
+  bool photo = method == "PUT" && path.rfind("/api/valves/", 0) == 0 && path.size() > 6 && path.compare(path.size() - 6, 6, "/photo") == 0;
+  if (clen > (update ? kMaxUpdate : photo ? Api::kMaxPhoto : kMaxBody)) {
     send_all(fd, "HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     return;
   }

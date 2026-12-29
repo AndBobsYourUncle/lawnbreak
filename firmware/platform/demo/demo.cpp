@@ -70,6 +70,14 @@ extern "C" int lawnbreak_demo_start(const char* state_path) {
     static rb::Controller ctl(sim);
     std::thread([] { ctl.run(); }).detach();
     static rb::Api api(ctl, [] { std::lock_guard<std::mutex> g(g_mu); return g_state; }, save_state, kPage, "demo");
+    {   // valve box photos: files beside the settings, which outlive a run too
+      auto file = [](int n) { return g_path + ".valve" + std::to_string(n); };
+      rb::Api::PhotoStore ps;
+      ps.load = [file](int n) { std::stringstream ss; ss << std::ifstream(file(n), std::ios::binary).rdbuf(); return ss.str(); };
+      ps.save = [file](int n, const std::string& image) { std::ofstream f(file(n), std::ios::trunc | std::ios::binary); f << image; f.close(); return bool(f); };
+      ps.remove = [file](int n) { std::remove(file(n).c_str()); };
+      api.set_photo_store(ps);
+    }
     g_hist = month_of_history();
     api.set_history_store([] { return g_hist; }, [](const std::string& line) { g_hist += line; });
     api.start_history();

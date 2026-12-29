@@ -42,6 +42,14 @@ class Api {
   void set_activity_store(std::function<std::string()> load, std::function<void(const std::string&)> append);
   // Watering history (docs/api.md): one line per zone run, kept beside the state file on the Pi.
   void set_history_store(std::function<std::string()> load, std::function<void(const std::string&)> append);
+  // Valve box photos (core/api_valves.cpp), one small file each. Without a store, photos are refused.
+  struct PhotoStore {
+    std::function<std::string(int id)> load;                          // "" if there isn't one
+    std::function<bool(int id, const std::string& image)> save;       // false: no room
+    std::function<void(int id)> remove;
+  };
+  void set_photo_store(PhotoStore s) { photos_ = std::move(s); }
+  static constexpr size_t kMaxPhoto = 40000;   // base64 in a tunnel frame, it stays under the relay's 64 KB
   // Looks at the live status and records zone runs as they start and finish. start_history() calls it once a
   // second on its own thread; tests call it directly.
   void history_tick();
@@ -421,12 +429,14 @@ class Api {
   std::string mowing_line();
   void mowing_load(const std::string& line);
   // Valve boxes (core/api_valves.cpp)
-  struct ValveBox { int id = 0; std::vector<int> zones; bool placed = false; double lat = 0, lon = 0, accuracy_m = 0; int64_t at = 0; std::string note; };
+  struct ValveBox { int id = 0; std::vector<int> zones; bool placed = false; double lat = 0, lon = 0, accuracy_m = 0; int64_t at = 0; int64_t photo = 0; std::string note; };   // photo: when it was taken (0: none)
   std::vector<ValveBox> valves_;
   std::string valves_json(const std::vector<int>& only);
   Response valves_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const std::vector<int>& only);
   std::string valves_line();
   void valves_load(const std::string& line);
+  Response valve_photo(const std::string& method, int id, const std::string& body, const std::vector<int>& only);
+  PhotoStore photos_;
   Response smart_route(const std::string& method, const std::vector<std::string>& p, const std::string& body);
   Fetch fetch_;
   WeatherDecision last_wx_;

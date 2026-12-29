@@ -1756,6 +1756,7 @@ std::string Api::describe(const std::string& m, const std::vector<std::string>& 
     return "Changed the smart watering settings";
   }
   if (r == "smart" && p.size() == 3 && p[2] == "run") return "Ran smart watering's nightly plan";
+  if (r == "valves" && p.size() == 4) return m == "DELETE" ? "Removed a valve box's photo" : "Saved a valve box's photo";
   if (r == "valves") return m == "DELETE" ? "Removed a valve box" : "Saved where a valve box is";
   if (r == "mowing") return p.size() == 2 ? "Changed a lawn's mowing height" : p[2] == "mowed" ? "Logged a mowing" : "Removed a logged mowing";
   if (r == "feeding" && p.size() == 2) return "Changed a lawn's feeding settings";

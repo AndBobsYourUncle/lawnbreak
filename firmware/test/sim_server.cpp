@@ -28,6 +28,15 @@ int main(int argc, char** argv) {
   if (const char* r = getenv("LB_SIM_RELAY")) state += std::string("relay\t") + r + "\tsimtoken" + "\n";
   std::string id = argc > 2 ? argv[2] : "sim-" + std::to_string(port);
   static rb::Api api(ctl, [] { return state; }, [](const std::string& s) { state = s; }, kWebPage, id);
+  {   // valve box photos, in memory
+    static std::map<int, std::string> photos;
+    static std::mutex photos_mu;
+    rb::Api::PhotoStore ps;
+    ps.load = [](int n) { std::lock_guard<std::mutex> g(photos_mu); return photos.count(n) ? photos[n] : std::string(); };
+    ps.save = [](int n, const std::string& image) { std::lock_guard<std::mutex> g(photos_mu); photos[n] = image; return true; };
+    ps.remove = [](int n) { std::lock_guard<std::mutex> g(photos_mu); photos.erase(n); };
+    api.set_photo_store(ps);
+  }
   // remote access: dial out to the owner's relay, if one is set (docs/relay.md)
   static rb::RelayClient relay(api, id, [] { return ctl.status().version; });
   api.on_relay_change([] { relay.restart(); });

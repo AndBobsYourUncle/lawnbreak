@@ -1,5 +1,5 @@
 // Valve boxes on the Api (docs/api.md): where each one is buried, and which zones' valves are in it, so the next
-// person can find it under the grass. GET/POST /api/valves, PUT/DELETE /api/valves/{id}.
+// person can find it under the grass. GET/POST /api/valves, PUT/DELETE /api/valves/{id}, GET/PUT/DELETE /api/valves/{id}/photo.
 // The spot is exact, so it's kept apart from the status: it never goes to Home Assistant, and someone whose access is
 // limited to some zones only gets those zones' boxes.
 #include <algorithm>
@@ -39,6 +39,7 @@ std::string Api::valves_json(const std::vector<int>& only) {
     o << (first ? "" : ",") << "{\"id\":" << b.id << ",\"zones\":[" << zones << "]";
     if (b.placed) o << ",\"lat\":" << num(b.lat, "%.7f") << ",\"lon\":" << num(b.lon, "%.7f");
     if (b.placed && b.accuracy_m > 0) o << ",\"accuracy_m\":" << num(b.accuracy_m, "%.1f");
+    if (b.photo) o << ",\"photo\":" << b.photo;
     o << ",\"note\":" << json::str(b.note) << ",\"at\":" << b.at << "}";
     first = false;
   }
@@ -50,7 +51,8 @@ std::string Api::valves_json(const std::vector<int>& only) {
 Response Api::valves_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const std::vector<int>& only) {
   if (method == "GET" && p.size() == 2) return {200, "application/json", valves_json(only)};
   bool add = method == "POST" && p.size() == 2, put = method == "PUT" && p.size() == 3, del = method == "DELETE" && p.size() == 3;
-  if (!add && !put && !del) return error(405, "GET or POST /api/valves, PUT or DELETE /api/valves/{id}");
+  bool photo = p.size() == 4 && p[3] == "photo" && (method == "GET" || method == "PUT" || method == "DELETE");
+  if (!add && !put && !del && !photo) return error(405, "GET or POST /api/valves, PUT or DELETE /api/valves/{id}, GET, PUT or DELETE /api/valves/{id}/photo");
   int id = 0;
   if (!add) {
     char* end = nullptr;
@@ -58,6 +60,7 @@ Response Api::valves_route(const std::string& method, const std::vector<std::str
     if (p[2].empty() || *end || n < 1 || n > 1000000000) return error(404, "no valve box with that id");
     id = int(n);
   }
+  if (photo) return valve_photo(method, id, body, only);
 
   ValveBox b;
   if (!del) {
@@ -91,11 +94,13 @@ Response Api::valves_route(const std::string& method, const std::vector<std::str
     if (!b.placed && b.note.empty()) return error(400, "a place (lat and lon), a note, or both");
     b.at = clock_ ? clock_() : int64_t(time(nullptr));
   }
+  std::vector<int> gone;   // boxes that went, for their photos
   {
     std::lock_guard<std::mutex> g(mu_);
     auto it = std::find_if(valves_.begin(), valves_.end(), [&](const ValveBox& x) { return x.id == id; });
     if (!add && it == valves_.end()) return error(404, "no valve box with that id");
     if (del) {
+      if (it->photo) gone.push_back(id);
       valves_.erase(it);
     } else {
       if (add) {
@@ -103,31 +108,75 @@ Response Api::valves_route(const std::string& method, const std::vector<std::str
         id++;
       }
       b.id = id;
+      if (put) b.photo = it->photo;
       if (add) valves_.push_back(b); else *it = b;
       // a zone's valve is in one box: it leaves the one it was in, and a box with none left goes
       for (ValveBox& x : valves_)
         if (x.id != id)
           x.zones.erase(std::remove_if(x.zones.begin(), x.zones.end(), [&](int z) { return std::count(b.zones.begin(), b.zones.end(), z) > 0; }), x.zones.end());
+      for (const ValveBox& x : valves_)
+        if (x.zones.empty() && x.photo) gone.push_back(x.id);
       valves_.erase(std::remove_if(valves_.begin(), valves_.end(), [](const ValveBox& x) { return x.zones.empty(); }), valves_.end());
     }
   }
   save_state();
+  for (int g : gone)
+    if (photos_.remove) photos_.remove(g);
   return {200, "application/json", valves_json(only)};
 }
 
-// valve \t id \t zones \t lat \t lon \t accuracy \t at \t note   (lat and lon empty: only a note)
+// The photo itself, as the body: a JPEG or HEIC of up to 40 KB (the app shrinks it).
+Response Api::valve_photo(const std::string& method, int id, const std::string& body, const std::vector<int>& only) {
+  auto find = [&] {   // with mu_ held
+    return std::find_if(valves_.begin(), valves_.end(), [&](const ValveBox& x) { return x.id == id; });
+  };
+  int64_t had = 0;
+  {
+    std::lock_guard<std::mutex> g(mu_);
+    auto it = find();
+    bool theirs = it != valves_.end() && (only.empty() || std::any_of(it->zones.begin(), it->zones.end(), [&](int z) {
+      return std::find(only.begin(), only.end(), z) != only.end();
+    }));
+    if (!theirs) return error(404, "no valve box with that id");
+    had = it->photo;
+  }
+  if (!photos_.load || !photos_.save || !photos_.remove) return error(503, "this module can't keep photos");
+  auto heic = [](const std::string& s) { return s.size() > 12 && s.compare(4, 4, "ftyp") == 0; };
+  if (method == "GET") {
+    std::string image = had ? photos_.load(id) : "";
+    if (image.empty()) return error(404, "no photo");
+    return {200, heic(image) ? "image/heic" : "image/jpeg", image};
+  }
+  int64_t at = 0;
+  if (method == "PUT") {
+    if (body.size() > kMaxPhoto) return error(413, "a photo of up to 40 KB");
+    if (!heic(body) && !(body.size() > 3 && body.compare(0, 3, "\xFF\xD8\xFF") == 0)) return error(400, "the body is a JPEG or HEIC photo");
+    if (!photos_.save(id, body)) return error(503, "no room left for the photo");
+    at = std::max(had + 1, clock_ ? clock_() : int64_t(time(nullptr)));   // always changes, so apps drop the old one
+  }
+  bool kept = false;
+  {
+    std::lock_guard<std::mutex> g(mu_);
+    if (auto it = find(); it != valves_.end()) it->photo = at, kept = at != 0;
+  }
+  if (!kept) photos_.remove(id);
+  save_state();
+  return {200, "application/json", valves_json(only)};
+}
+
+// valve \t id \t zones \t lat \t lon \t accuracy \t at \t photo \t note   (lat and lon empty: only a note)
 std::string Api::valves_line() {   // with mu_ held
   std::string o;
   for (const ValveBox& b : valves_)
     o += "valve\t" + std::to_string(b.id) + "\t" + zones_csv(b.zones) + "\t" + (b.placed ? num(b.lat, "%.7f") : "") + "\t" +
-         (b.placed ? num(b.lon, "%.7f") : "") + "\t" + num(b.accuracy_m, "%.1f") + "\t" + std::to_string(b.at) + "\t" + b.note + "\n";
+         (b.placed ? num(b.lon, "%.7f") : "") + "\t" + num(b.accuracy_m, "%.1f") + "\t" + std::to_string(b.at) + "\t" + std::to_string(b.photo) + "\t" + b.note + "\n";
   return o;
 }
 
 void Api::valves_load(const std::string& line) {   // with mu_ held, at start-up
   std::vector<std::string> f;
   size_t a = 0;
-  while (f.size() < 7) {
+  while (f.size() < 8) {
     size_t t = line.find('\t', a);
     if (t == std::string::npos) return;
     f.push_back(line.substr(a, t - a));
@@ -140,6 +189,7 @@ void Api::valves_load(const std::string& line) {   // with mu_ held, at start-up
   b.lat = std::atof(f[3].c_str()), b.lon = std::atof(f[4].c_str());
   b.accuracy_m = std::atof(f[5].c_str());
   b.at = std::atoll(f[6].c_str());
+  b.photo = std::atoll(f[7].c_str());
   b.note = line.substr(a);
   if (b.id > 0 && !b.zones.empty()) valves_.push_back(b);
 }

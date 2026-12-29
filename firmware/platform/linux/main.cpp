@@ -111,6 +111,19 @@ int main(int argc, char** argv) {
     std::ofstream f(activity_file, std::ios::app);
     f << line;
   });
+  static std::string photo_base = state.substr(0, state.rfind('/')) + "/valve";   // valve box photos: valve3.jpg
+  auto photo_file = [](int n) { return photo_base + std::to_string(n) + ".jpg"; };
+  rb::Api::PhotoStore ps;
+  ps.load = [photo_file](int n) { return read_file(photo_file(n)); };
+  ps.save = [photo_file](int n, const std::string& image) {
+    std::string p = photo_file(n), tmp = p + ".tmp";
+    std::ofstream f(tmp, std::ios::trunc | std::ios::binary);
+    f << image;
+    f.close();
+    return bool(f) && rename(tmp.c_str(), p.c_str()) == 0;
+  };
+  ps.remove = [photo_file](int n) { remove(photo_file(n).c_str()); };
+  api.set_photo_store(ps);
   // remote access: dial out to the owner's relay, if one is set (docs/relay.md)
   static rb::RelayClient relay(api, id, [] { return ctl.status().version; });
   api.on_relay_change([] { relay.restart(); });

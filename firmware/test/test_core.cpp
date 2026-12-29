@@ -1237,6 +1237,9 @@ static void test_controller_and_api() {
       r = app.handle("GET", "/api/valves", "", bearer(key));
       CHECK(r.status == 200 && r.body.find("\"zones\":[2],\"lat\":10.5") != std::string::npos && r.body.find("11.5") == std::string::npos,
             "valve boxes: limited to some zones, only theirs");
+      CHECK(app.handle("GET", "/api/valves/2/photo", "", bearer(key)).body.find("no valve box") != std::string::npos &&
+            app.handle("GET", "/api/valves/1/photo", "", bearer(key)).body.find("no valve box") == std::string::npos &&
+            app.handle("GET", "/api/valves/1/photo", "").status == 401, "valve boxes: nor other boxes' photos");
       CHECK(app.handle("GET", "/api/valves", "").status == 401 && app.handle("POST", "/api/valves", v1, bearer(t2)).status == 403 &&
             app.handle("DELETE", "/api/valves/1", "", bearer(key)).status == 403, "valve boxes: nobody without access; an operator can't change them");
       CHECK(app.handle("GET", "/api/status", "", bearer("lbk_" + std::string(32, '0'))).status == 401, "a made-up key gets nothing");
@@ -2053,7 +2056,42 @@ static void test_smart() {
     CHECK(r.body.find("\"id\":1,") == std::string::npos, "valves: an empty box goes");
     CHECK(vb.handle("PUT", "/api/valves/1", "{\"zones\":[1],\"note\":\"x\"}").status == 404 && vb.handle("DELETE", "/api/valves/2x", "").status == 404 &&
           vb.handle("DELETE", "/api/valves", "").status == 405, "valves: no such box");
-    CHECK(vb.handle("DELETE", "/api/valves/2", "").body == "{\"valves\":[]}" && store.find("valve\t") == std::string::npos, "valves: removed");
+    // photos
+    std::string jpg = std::string("\xFF\xD8\xFF\xE0") + std::string(5000, 'x'), heic = std::string("\0\0\0\x18", 4) + "ftypheic" + std::string(100, '\0');
+    CHECK(vb.handle("PUT", "/api/valves/2/photo", jpg).status == 503, "valve photos: refused with nowhere to keep them");
+    std::map<int, std::string> kept;
+    bool room = true;
+    Api::PhotoStore ps;
+    ps.load = [&](int n) { return kept.count(n) ? kept[n] : std::string(); };
+    ps.save = [&](int n, const std::string& s) { if (room) kept[n] = s; return room; };
+    ps.remove = [&](int n) { kept.erase(n); };
+    vb.set_photo_store(ps);
+    CHECK(vb.handle("GET", "/api/valves/2/photo", "").status == 404 && vb.handle("PUT", "/api/valves/9/photo", jpg).status == 404 &&
+          vb.handle("PUT", "/api/valves/2/photo", "hello there").status == 400 && vb.handle("PUT", "/api/valves/2/photo", jpg + std::string(40000, 'x')).status == 413 &&
+          vb.handle("POST", "/api/valves/2/photo", jpg).status == 405, "valve photos: bad requests");
+    r = vb.handle("PUT", "/api/valves/2/photo", jpg);
+    std::string first = "\"photo\":" + std::to_string(now), second = "\"photo\":" + std::to_string(now + 1);
+    CHECK(r.status == 200 && r.body.find(first) != std::string::npos, "valve photos: saved, and the box says so");
+    r = vb.handle("GET", "/api/valves/2/photo", "");
+    CHECK(r.body == jpg && r.type == "image/jpeg", "valve photos: the same bytes back");
+    r = vb.handle("PUT", "/api/valves/2/photo", heic);
+    CHECK(r.body.find(second) != std::string::npos && vb.handle("GET", "/api/valves/2/photo", "").type == "image/heic", "valve photos: a new one, marked as changed");
+    room = false;
+    CHECK(vb.handle("PUT", "/api/valves/2/photo", jpg).status == 503 && kept[2] == heic, "valve photos: no room: the old one stays");
+    room = true;
+    r = vb.handle("PUT", "/api/valves/2", "{\"zones\":[1,2,3],\"note\":\"By the back gate\"}");
+    CHECK(r.body.find(second) != std::string::npos, "valve photos: kept when the box changes");
+    {
+      Api vc(ctl, [&] { return store; }, [](const std::string&) {}, "<html>", "lb-test01");
+      CHECK(vc.handle("GET", "/api/valves", "").body == r.body, "valve photos: remembered after a restart");
+    }
+    CHECK(vb.handle("DELETE", "/api/valves/2/photo", "").body.find("\"photo\"") == std::string::npos && kept.empty(), "valve photos: removed");
+    vb.handle("PUT", "/api/valves/2/photo", jpg);
+    r = vb.handle("POST", "/api/valves", "{\"zones\":[1,2,3],\"note\":\"New\"}");
+    CHECK(r.body.find("\"id\":3") != std::string::npos && r.body.find("\"id\":2") == std::string::npos && kept.empty(), "valve photos: go when their box does");
+    vb.handle("PUT", "/api/valves/3", "{\"zones\":[1],\"note\":\"New\"}");
+    vb.handle("PUT", "/api/valves/3/photo", jpg);
+    CHECK(vb.handle("DELETE", "/api/valves/3", "").body == "{\"valves\":[]}" && kept.empty() && store.find("valve\t") == std::string::npos, "valves: removed");
   }
   {   // mowing on the Api: uses feeding's climate; heights, the log and what it learned survive a restart
     Api ma(ctl, [&] { return store; }, [&](const std::string& x) { store = x; }, "<html>", "lb-test01");

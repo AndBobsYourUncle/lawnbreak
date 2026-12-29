@@ -2,6 +2,9 @@
 // The same module as the Pi's (platform/linux/main.cpp): the controller session, the API and web page, the relay,
 // Home Assistant, weather, alerts, history. Only this layer differs: Wi-Fi, flash storage, mDNS, NTP, and the
 // controller line on core 1.
+#include <dirent.h>
+#include <strings.h>
+
 #include <cstdio>
 #include <mutex>
 #include <functional>
@@ -11,6 +14,7 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "api.hpp"
 #include "controller.hpp"
@@ -61,6 +65,30 @@ void write_file(const std::string& p, const std::string& data) {
   }
   remove(p.c_str());   // FAT's rename won't replace an existing file
   rename(tmp.c_str(), p.c_str());
+}
+// a valve box's photo, by the box's id
+std::string photo_file(int id) { return "/data/valve" + std::to_string(id) + ".jpg"; }
+bool write_photo(int id, const std::string& image) {
+  std::string p = photo_file(id), tmp = p + ".tmp";
+  bool ok;
+  {
+    std::ofstream f(tmp, std::ios::trunc | std::ios::binary);
+    f.write(image.data(), std::streamsize(image.size()));
+    f.close();
+    ok = bool(f);
+  }
+  if (!ok) { remove(tmp.c_str()); return false; }   // full: the photo it had stays
+  remove(p.c_str());
+  return rename(tmp.c_str(), p.c_str()) == 0;
+}
+void remove_photos() {
+  std::vector<std::string> all;
+  if (DIR* d = opendir("/data")) {
+    while (dirent* e = readdir(d))
+      if (strncasecmp(e->d_name, "valve", 5) == 0) all.push_back(std::string("/data/") + e->d_name);
+    closedir(d);
+  }
+  for (auto& p : all) remove(p.c_str());
 }
 void append_file(const std::string& p, const std::string& line) {
   std::ofstream f(p, std::ios::app);
@@ -150,6 +178,7 @@ extern "C" void app_main() {
   // logs, its key) and it starts over as new. Before anything else, so it works even if the rest won't start.
   lbbutton::start([] {
     remove(kState); remove(kActivity); remove(kHistory);
+    remove_photos();
     nvs_flash_erase();   // the saved Wi-Fi network
   });
 
@@ -181,6 +210,13 @@ extern "C" void app_main() {
 
   static rb::Api api(ctl, [] { return read_file(kState); }, [](const std::string& s) { on_flash_task([&] { write_file(kState, s); }); }, kWebPage, id);
   api.set_activity_store([] { return read_file(kActivity); }, [](const std::string& line) { on_flash_task([&] { append_file(kActivity, line); }); });
+  {   // reading goes through the flash task too: a web request's stack is in PSRAM, which is off while flash is read
+    rb::Api::PhotoStore ps;
+    ps.load = [](int n) { std::string s; on_flash_task([&] { s = read_file(photo_file(n)); }); return s; };
+    ps.save = [](int n, const std::string& image) { bool ok = false; on_flash_task([&] { ok = write_photo(n, image); }); return ok; };
+    ps.remove = [](int n) { on_flash_task([&] { remove(photo_file(n).c_str()); }); };
+    api.set_photo_store(ps);
+  }
   static rb::RelayClient relay(api, id, [] { return ctl.status().version; });
   api.on_relay_change([] { relay.restart(); });
   api.start_order_keeper();
