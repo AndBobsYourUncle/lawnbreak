@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Network
 
@@ -308,6 +309,24 @@ public struct ModuleAPI {
     /// The password is sealed to the module's key (Seal.swift) before it goes: the setup network is open.
     public func joinWifi(ssid: String, password: String, box: String) async throws -> WifiJoining {
         try await call("PUT", "api/wifi", json: ["ssid": ssid, "sealed": try Seal.seal(password, toBox: box)], as: WifiJoining.self)
+    }
+
+    private struct SealedBackup: Codable { let id: String; let name: String; let at: Int; let sealed: String }
+    private struct Restored: Codable { let id: String }
+    /// Everything the module keeps, its valve box photos included (docs/moving-a-module.md). Straight to the module,
+    /// not through a relay: it's bigger than a relay carries.
+    public func backup() async throws -> ModuleBackup {
+        let key = P256.KeyAgreement.PrivateKey()
+        let to = key.publicKey.rawRepresentation.map { String(format: "%02x", $0) }.joined()
+        let r = try await call("POST", "api/backup", json: ["to": to], timeout: 60, as: SealedBackup.self)
+        guard let contents = try? Seal.open(r.sealed, with: key) else { throw ModuleError.badReply }
+        var photos: [Int: Data] = [:]
+        for b in try await valves() where b.photo != nil { photos[b.id] = try await valvePhoto(b.id) }
+        return ModuleBackup(id: r.id, name: r.name, at: r.at, contents: contents, photos: photos)
+    }
+    /// The module takes on the backup and restarts as the module it came from. Its photos go after that (setValvePhoto).
+    public func restore(_ b: ModuleBackup, box: String) async throws {
+        _ = try await call("POST", "api/restore", json: ["sealed": try Seal.seal(b.contents, toBox: box)], timeout: 60, as: Restored.self)
     }
 
     public func relayState() async throws -> RelayState { try await call("GET", "api/relay", as: RelayState.self) }

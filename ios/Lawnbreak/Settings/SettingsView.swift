@@ -8,6 +8,7 @@ struct SettingsView: View {
     @State private var showAbout = UserDefaults.standard.bool(forKey: "debugAbout")   // -debugAbout YES (screenshots)
     @State private var showPeople = false   // -debugPeople YES opens it (screenshots)
     @State private var showWebPage = false  // -debugWebPage YES opens it (screenshots)
+    @State private var showBackup = false
     @State private var showLockScreen = UserDefaults.standard.bool(forKey: "debugLockScreen")   // -debugLockScreen YES (screenshots)
     @State private var showWeather = UserDefaults.standard.bool(forKey: "debugWeather")         // -debugWeather YES (screenshots)
     @State private var showHA = UserDefaults.standard.bool(forKey: "debugHomeAssistant")        // -debugHomeAssistant YES (screenshots)
@@ -80,8 +81,12 @@ struct SettingsView: View {
             .navigationDestination(isPresented: $showAbout) { AboutView() }
             .navigationDestination(isPresented: $showPeople) { if let c = fleet.selected { PeopleView(controller: c) } }
             .navigationDestination(isPresented: $showWebPage) { if let c = fleet.selected { WebPageView(controller: c) } }
+            #if DEBUG
+            .navigationDestination(isPresented: $showBackup) { if let c = fleet.selected { BackupView(controller: c) } }
+            #endif
             .task {
                 if UserDefaults.standard.bool(forKey: "debugPeople") { try? await Task.sleep(for: .seconds(2)); showPeople = true }
+                if UserDefaults.standard.bool(forKey: "debugBackup") { try? await Task.sleep(for: .seconds(5)); showBackup = true }
                 if UserDefaults.standard.bool(forKey: "debugWebPage") { try? await Task.sleep(for: .seconds(8)); showWebPage = true }
             }
         }
@@ -154,6 +159,9 @@ private struct ControllerSettings: View {
             }
             LabeledContent("Address", value: controller.viaRelay ? "Via relay" : (controller.moduleURL?.host() ?? "Searching…"))
             LabeledContent("ID") { Text(controller.id).font(.lbData).foregroundStyle(.secondary) }
+            if !demo, controller.myGrant == nil || controller.myGrant?.role == "owner" {
+                NavigationLink { BackupView(controller: controller) } label: { Label("Backup and move", systemImage: "arrow.right.arrow.left") }
+            }
         }
         if let s = controller.status {
             Section("Controller") {
