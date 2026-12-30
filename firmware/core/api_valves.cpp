@@ -23,6 +23,14 @@ std::string num(double v, const char* fmt) {
   return b;
 }
 
+// Metres: a survey is good to a centimetre or two, a phone to a few metres.
+std::string metres(double v) { return num(v, v < 1 ? "%.3f" : "%.1f"); }
+
+void one_line(std::string& s) {   // the store is tab/newline separated
+  for (char& ch : s)
+    if (ch == '\t' || ch == '\n' || ch == '\r') ch = ' ';
+}
+
 bool in_range(const json::Value* v, double max) { return v && v->type == json::Value::Number && std::fabs(v->num) <= max; }
 }  // namespace
 
@@ -38,7 +46,9 @@ std::string Api::valves_json(const std::vector<int>& only) {
     if (zones.empty()) continue;
     o << (first ? "" : ",") << "{\"id\":" << b.id << ",\"zones\":[" << zones << "]";
     if (b.placed) o << ",\"lat\":" << num(b.lat, "%.7f") << ",\"lon\":" << num(b.lon, "%.7f");
-    if (b.placed && b.accuracy_m > 0) o << ",\"accuracy_m\":" << num(b.accuracy_m, "%.1f");
+    if (b.placed && b.accuracy_m > 0) o << ",\"accuracy_m\":" << metres(b.accuracy_m);
+    if (b.placed && !b.source.empty()) o << ",\"source\":" << json::str(b.source);
+    if (!b.point.empty()) o << ",\"point\":" << json::str(b.point);
     if (b.photo) o << ",\"photo\":" << b.photo;
     o << ",\"note\":" << json::str(b.note) << ",\"at\":" << b.at << "}";
     first = false;
@@ -63,6 +73,7 @@ Response Api::valves_route(const std::string& method, const std::vector<std::str
   if (photo) return valve_photo(method, id, body, only);
 
   ValveBox b;
+  bool said_source = false, said_point = false;
   if (!del) {
     json::Value v;
     if (!json::parse(body, v) || v.type != json::Value::Object) return error(400, "a JSON object");
@@ -76,7 +87,7 @@ Response Api::valves_route(const std::string& method, const std::vector<std::str
     std::sort(b.zones.begin(), b.zones.end());
     b.zones.erase(std::unique(b.zones.begin(), b.zones.end()), b.zones.end());
     auto given = [&](const char* k) { const json::Value* x = v.get(k); return x && x->type != json::Value::Null ? x : nullptr; };
-    const json::Value *lat = given("lat"), *lon = given("lon"), *acc = given("accuracy_m"), *note = given("note");
+    const json::Value *lat = given("lat"), *lon = given("lon"), *acc = given("accuracy_m"), *note = given("note"), *source = given("source"), *point = given("point");
     if (lat || lon) {
       if (!in_range(lat, 90) || !in_range(lon, 180)) return error(400, "lat and lon: both, in degrees");
       b.placed = true, b.lat = lat->num, b.lon = lon->num;
@@ -87,9 +98,17 @@ Response Api::valves_route(const std::string& method, const std::vector<std::str
     }
     if (note) {
       if (note->type != json::Value::String || note->str.size() > 120) return error(400, "note: 120 chars max");
-      b.note = note->str;
-      for (char& ch : b.note)
-        if (ch == '\t' || ch == '\n' || ch == '\r') ch = ' ';   // the store is tab/newline separated
+      one_line(b.note = note->str);
+    }
+    if (source) {
+      if (source->type != json::Value::String || (source->str != "phone" && source->str != "map" && source->str != "survey"))
+        return error(400, "source: phone, map or survey");
+      b.source = source->str, said_source = true;
+    }
+    if (point) {
+      if (point->type != json::Value::String || point->str.size() > 40) return error(400, "point: 40 chars max");
+      one_line(b.point = point->str);
+      said_point = true;
     }
     if (!b.placed && b.note.empty()) return error(400, "a place (lat and lon), a note, or both");
     b.at = clock_ ? clock_() : int64_t(time(nullptr));
@@ -108,7 +127,11 @@ Response Api::valves_route(const std::string& method, const std::vector<std::str
         id++;
       }
       b.id = id;
-      if (put) b.photo = it->photo;
+      if (put) {   // what an older app doesn't know about stays
+        b.photo = it->photo;
+        if (!said_point) b.point = it->point;
+        if (!said_source && b.placed && it->placed && std::fabs(b.lat - it->lat) < 1e-7 && std::fabs(b.lon - it->lon) < 1e-7) b.source = it->source;
+      }
       if (add) valves_.push_back(b); else *it = b;
       // a zone's valve is in one box: it leaves the one it was in, and a box with none left goes
       for (ValveBox& x : valves_)
@@ -164,12 +187,13 @@ Response Api::valve_photo(const std::string& method, int id, const std::string& 
   return {200, "application/json", valves_json(only)};
 }
 
-// valve \t id \t zones \t lat \t lon \t accuracy \t at \t photo \t note   (lat and lon empty: only a note)
+// valve \t id \t zones \t lat \t lon \t accuracy \t at \t photo \t note \t source \t point   (lat and lon empty: only a note;
+// lines from before source and point end at the note)
 std::string Api::valves_line() {   // with mu_ held
   std::string o;
   for (const ValveBox& b : valves_)
     o += "valve\t" + std::to_string(b.id) + "\t" + zones_csv(b.zones) + "\t" + (b.placed ? num(b.lat, "%.7f") : "") + "\t" +
-         (b.placed ? num(b.lon, "%.7f") : "") + "\t" + num(b.accuracy_m, "%.1f") + "\t" + std::to_string(b.at) + "\t" + std::to_string(b.photo) + "\t" + b.note + "\n";
+         (b.placed ? num(b.lon, "%.7f") : "") + "\t" + metres(b.accuracy_m) + "\t" + std::to_string(b.at) + "\t" + std::to_string(b.photo) + "\t" + b.note + "\t" + b.source + "\t" + b.point + "\n";
   return o;
 }
 
@@ -191,6 +215,13 @@ void Api::valves_load(const std::string& line) {   // with mu_ held, at start-up
   b.at = std::atoll(f[6].c_str());
   b.photo = std::atoll(f[7].c_str());
   b.note = line.substr(a);
+  if (size_t t = b.note.find('\t'); t != std::string::npos) {
+    std::string rest = b.note.substr(t + 1);
+    b.note.resize(t);
+    size_t u = rest.find('\t');
+    b.source = rest.substr(0, u);
+    if (u != std::string::npos) b.point = rest.substr(u + 1);
+  }
   if (b.id > 0 && !b.zones.empty()) valves_.push_back(b);
 }
 

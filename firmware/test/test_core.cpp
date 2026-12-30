@@ -2091,6 +2091,21 @@ static void test_smart() {
     CHECK(r.body.find("\"id\":3") != std::string::npos && r.body.find("\"id\":2") == std::string::npos && kept.empty(), "valve photos: go when their box does");
     vb.handle("PUT", "/api/valves/3", "{\"zones\":[1],\"note\":\"New\"}");
     vb.handle("PUT", "/api/valves/3/photo", jpg);
+    r = vb.handle("PUT", "/api/valves/3", "{\"zones\":[1],\"lat\":10,\"lon\":20,\"accuracy_m\":0.014,\"source\":\"survey\",\"point\":\"V001\",\"note\":\"New\"}");
+    CHECK(r.body.find("\"accuracy_m\":0.014,\"source\":\"survey\",\"point\":\"V001\"") != std::string::npos, "valves: a surveyed point, to the centimetre");
+    {
+      Api vd(ctl, [&] { return store; }, [&](const std::string& x) { store = x; }, "<html>", "lb-test01");
+      CHECK(vd.handle("GET", "/api/valves", "").body == r.body, "valves: where it came from survives a restart");
+      std::string old = "valve\t7\t2\t10.0000000\t20.0000000\t4.5\t99\t0\tBy the gate\n";
+      Api ve(ctl, [&] { return old; }, [&](const std::string&) {}, "<html>", "lb-test01");
+      CHECK(ve.handle("GET", "/api/valves", "").body.find("\"accuracy_m\":4.5,\"note\":\"By the gate\",\"at\":99}") != std::string::npos, "valves: boxes saved by older firmware load");
+    }
+    CHECK(vb.handle("PUT", "/api/valves/3", "{\"zones\":[1],\"lat\":10,\"lon\":20,\"note\":\"Old app\"}").body.find("\"source\":\"survey\",\"point\":\"V001\"") != std::string::npos,
+          "valves: an app that doesn't know the source keeps it");
+    r = vb.handle("PUT", "/api/valves/3", "{\"zones\":[1],\"lat\":11,\"lon\":20,\"note\":\"Old app\"}");
+    CHECK(r.body.find("\"source\"") == std::string::npos && r.body.find("\"point\":\"V001\"") != std::string::npos, "valves: moved, it's no longer the survey's spot");
+    CHECK(vb.handle("PUT", "/api/valves/3", "{\"zones\":[1],\"note\":\"x\",\"source\":\"guess\"}").status == 400 &&
+          vb.handle("PUT", "/api/valves/3", "{\"zones\":[1],\"note\":\"x\",\"point\":\"" + std::string(41, 'x') + "\"}").status == 400, "valves: bad source or point");
     CHECK(vb.handle("DELETE", "/api/valves/3", "").body == "{\"valves\":[]}" && kept.empty() && store.find("valve\t") == std::string::npos, "valves: removed");
   }
   {   // mowing on the Api: uses feeding's climate; heights, the log and what it learned survive a restart
