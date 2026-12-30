@@ -115,12 +115,8 @@ struct BackupView: View {
     }
 
     private func read(_ url: URL) {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         do {
-            let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-            guard size < 20_000_000 else { throw ModuleBackup.Failure.notABackup }
-            chosen = try Data(contentsOf: url)
+            chosen = try ModuleMove.read(url)
             opened = nil
             password = ""
             again = ""

@@ -8,6 +8,14 @@ import LawnbreakKit
     /// Straight to the module on the home network: a whole backup is too big for a relay.
     static func direct(_ c: ControllerStore) -> ModuleAPI? { c.viaRelay ? nil : c.moduleURL.map { ModuleAPI(base: $0) } }
 
+    /// A backup file picked in Files, still locked with its password.
+    static func read(_ url: URL) throws -> Data {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0 < 20_000_000 else { throw ModuleBackup.Failure.notABackup }
+        return try Data(contentsOf: url)
+    }
+
     /// Put `b` on `controller` and wait for it to come back as the old module. Returns how many photos didn't copy.
     static func restore(_ b: ModuleBackup, on controller: ControllerStore, fleet: FleetStore, say: (String) -> Void) async throws -> Int {
         say("Looking for the old module…")

@@ -13,13 +13,15 @@ struct ModuleSetupView: View {
 
     var finishing: ControllerStore?
     var closeAll: (() -> Void)?      // pushed inside Add controller: Done closes that too
-    enum Step { case kind, saving, start, joining, networks, sending, finding, claim, restoring, name, done }
+    enum Step { case kind, file, saving, start, joining, networks, sending, finding, claim, restoring, name, done }
     @State private var step: Step?
     @State private var moving: ModuleBackup?       // the module this one replaces
     @State private var target: ControllerStore?    // the new one, once it's on the home Wi-Fi
     @State private var claiming = false
     @State private var became: String?             // restored: whose place it took
     @State private var newName = ""
+    @State private var choosing = false           // a backup file, and what was picked
+    @State private var file: Data?
     @State private var info: ModuleInfo?
     @State private var networks: [WifiNetwork] = []
     @State private var chosen: WifiNetwork?
@@ -43,6 +45,7 @@ struct ModuleSetupView: View {
             switch step {
             case nil: EmptyView()
             case .kind: kindSection
+            case .file: fileSection
             case .saving: Section { HStack { ProgressView(); Text(message ?? "").padding(.leading, 8) } }
             case .start: startSection
             case .joining: Section { HStack { ProgressView(); Text("Joining its network…").padding(.leading, 8) } }
@@ -58,6 +61,9 @@ struct ModuleSetupView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { if finishing != nil { ToolbarItem(placement: .cancellationAction) { Button("Close") { close() } } } }
         .interactiveDismissDisabled(step == .saving || (step == .restoring && problem == nil))
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.json]) { r in
+            do { file = try ModuleMove.read(r.get()); problem = nil; password = ""; step = .file } catch { problem = error.localizedDescription }
+        }
         .sheet(isPresented: $claiming, onDismiss: { if target?.myGrant?.role == "owner" { claimed() } }) {
             if let target { ClaimSheet(controller: target, closesWhenClaimed: true) }
         }
@@ -75,15 +81,31 @@ struct ModuleSetupView: View {
         fleet.controllers.filter { $0.id != finishing?.id && $0.id != Demo.id && $0.myGrant?.role == "owner" && ($0.takesUpdates || $0.moduleURL?.port == nil) }
     }
 
+    /// Nothing here to replace: straight to plugging it in, with the backup file as an aside.
+    private var noChoice: Bool { replaceable.isEmpty && finishing == nil }
+
     private var kindSection: some View {
         Section {
             Button { problem = nil; step = finishing == nil ? .start : .claim } label: { Label("It's for a new controller", systemImage: "plus") }
             ForEach(replaceable, id: \.id) { c in
                 Button { Task { await save(c) } } label: { Label("It replaces \(fleet.label(c.name, c.id))", systemImage: "arrow.triangle.swap") }
             }
+            backupButton
         } header: { Text("What's this module for?") } footer: {
             FootText("Replacing keeps every phone, setting and photo. Leave the old one in for now.")
         }
+    }
+
+    private var backupButton: some View {
+        Button { choosing = true } label: { Label("I have a backup file", systemImage: "doc") }
+    }
+
+    private var fileSection: some View {
+        Section {
+            SecureField("The file's password", text: $password).textContentType(.password).submitLabel(.go).onSubmit { Task { await openFile() } }
+            Button("Open") { Task { await openFile() } }.disabled(password.isEmpty)
+            Button("Go back") { password = ""; problem = nil; file = nil; step = noChoice ? .start : .kind }
+        } header: { Text("Backup file") } footer: { FootText("This module takes over from the one in the file.") }
     }
 
     private var claimSection: some View {
@@ -119,8 +141,8 @@ struct ModuleSetupView: View {
             Button { Task { await joinModule() } } label: { Label("Find it", systemImage: "wifi") }
                 .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout)
             if moving != nil {
-                Button("Not replacing it after all", role: .destructive) { ModuleMove.forget(); moving = nil; step = .kind }
-            }
+                Button("Not replacing it after all", role: .destructive) { ModuleMove.forget(); moving = nil; step = noChoice ? .start : .kind }
+            } else if noChoice { backupButton }
         } footer: {
             FootText("iPhone asks before joining. Its network is open only for setup: your Wi-Fi password is sent encrypted to the module's own key.")
         }
@@ -179,13 +201,21 @@ struct ModuleSetupView: View {
         guard step == nil else { return }
         target = finishing
         moving = ModuleMove.pending
-        step = moving != nil || replaceable.isEmpty ? (finishing == nil ? .start : .claim) : .kind
+        step = moving == nil && !noChoice ? .kind : finishing == nil ? .start : .claim
         #if DEBUG
         // -debugSetupAuto YES [-debugSetupReplace ID]: goes through it all against simulators, dial aside
         guard UserDefaults.standard.bool(forKey: "debugSetupAuto"), debugging || finishing?.id.hasPrefix("sim-") == true else { return }
         if let id = UserDefaults.standard.string(forKey: "debugSetupReplace"), id.hasPrefix("sim-"), moving == nil {
             for _ in 0..<20 where fleet.stores[id]?.myGrant == nil { try? await Task.sleep(for: .seconds(1)) }
             if let c = fleet.stores[id] { await save(c) }
+        }
+        // -debugSetupFile PATH: a backup file, with password "test-password"; a wrong one first
+        if let p = UserDefaults.standard.string(forKey: "debugSetupFile"), moving == nil {
+            try? await Task.sleep(for: .seconds(3))
+            file = try? Data(contentsOf: URL(fileURLWithPath: p))
+            password = "wrong-password"; await openFile()
+            try? await Task.sleep(for: .seconds(4))
+            password = "test-password"; await openFile()
         }
         if step == .kind { try? await Task.sleep(for: .seconds(6)); step = finishing == nil ? .start : .claim }
         if step == .start { try? await Task.sleep(for: .seconds(4)); await joinModule() }
@@ -201,7 +231,7 @@ struct ModuleSetupView: View {
         step = .saving
         do {
             guard let base = ModuleMove.direct(c), let i = try? await base.info(), i.id == c.id else {
-                throw SetupError("\(c.name)'s old module isn't answering on this Wi-Fi. Plug it back in, then try again.")
+                throw SetupError("\(c.name)'s old module isn't answering on this Wi-Fi. Plug it back in, or use a backup file.")
             }
             guard i.supports("backup") else { throw SetupError("Update \(c.name)'s firmware first, in Settings.") }
             let b = try await base.backup()
@@ -212,6 +242,25 @@ struct ModuleSetupView: View {
             step = .kind
             problem = (error as? SetupError)?.text ?? error.localizedDescription
         }
+    }
+
+    private func openFile() async {
+        guard let file, !password.isEmpty else { return }
+        let pw = password
+        problem = nil
+        message = "Opening the backup…"
+        step = .saving
+        do {
+            let b = try await Task.detached { try ModuleBackup(file: file, password: pw) }.value
+            try ModuleMove.keep(b)
+            moving = b
+            self.file = nil
+            step = finishing == nil ? .start : .claim
+        } catch {
+            step = .file
+            problem = error.localizedDescription
+        }
+        password = ""   // the Wi-Fi's is typed in the same place later
     }
 
     private func claimed() {

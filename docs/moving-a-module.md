@@ -8,7 +8,8 @@ the relay, alerts, the calendar link and Home Assistant all carry on.
 
 With the old module still plugged in, tap **+** in Fleet (or Add a controller in Settings), then **Set up a new Lawnbreak
 module → It replaces …**. The app saves everything from the old one, tells you when to swap them, puts the new one on your
-Wi-Fi, has you turn the dial, and restores. If you close it partway, the new module says **Finish setup** and carries on.
+Wi-Fi, has you turn the dial, and restores. If the old one is
+dead or gone, choose **I have a backup file** instead. If you close it partway, the new module says **Finish setup** and carries on.
 
 In between, the backup stays on that iPhone: readable only while it's unlocked, not in iCloud backups, and deleted once
 it's restored or after a week.
