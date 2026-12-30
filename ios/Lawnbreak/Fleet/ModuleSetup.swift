@@ -1,3 +1,4 @@
+import Network
 import NetworkExtension
 import SwiftUI
 import LawnbreakKit
@@ -305,6 +306,8 @@ struct ModuleSetupView: View {
     private func joinModule() async {
         problem = nil
         step = .joining
+        let hello = debugging ? nil : Task { await sayHello() }   // until the module has answered
+        defer { hello?.cancel() }
         if !debugging {
             let cfg = NEHotspotConfiguration(ssidPrefix: "Lawnbreak-")
             cfg.joinOnce = true
@@ -327,6 +330,26 @@ struct ModuleSetupView: View {
         networks = (try? await api.wifiScan()) ?? []
         chosen = networks.first
         step = .networks
+    }
+
+    /// Tell the module the app is here, from the very moment this iPhone is on its network. iOS checks a new network for
+    /// internet and opens the module's web page on top of the app, unless the module knows (firmware/core/api_wifi.cpp).
+    private func sayHello() async {
+        while !Task.isCancelled {
+            await Self.hello()
+            try? await Task.sleep(for: .milliseconds(200))
+        }
+    }
+
+    /// Over Wi-Fi by name: until iOS has finished that check, ordinary requests go out over cellular.
+    private static func hello() async {
+        let p = NWParameters.tcp
+        p.requiredInterfaceType = .wifi
+        let c = NWConnection(host: "192.168.4.1", port: 80, using: p)
+        c.start(queue: .global())
+        c.send(content: Data("POST /api/wifi/app HTTP/1.1\r\nHost: 192.168.4.1\r\nContent-Length: 0\r\n\r\n".utf8), completion: .idempotent)
+        try? await Task.sleep(for: .milliseconds(600))
+        c.cancel()
     }
 
     private func send() {
