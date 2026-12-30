@@ -35,9 +35,10 @@ bool same(const std::string& a, const std::string& b) {   // constant time
 }
 }  // namespace
 
-bool open_sealed(const std::string& module_priv, const std::string& module_pub, const std::string& sealed_b64, std::string& plain) {
+bool open_sealed(const std::string& module_priv, const std::string& module_pub, const std::string& sealed_b64, std::string& plain,
+                 size_t max_plain) {
   std::string raw;
-  if (!unbase64(sealed_b64, raw) || raw.size() < 64 + 16 + 32 || raw.size() > 64 + 16 + 256 + 32) return false;
+  if (!unbase64(sealed_b64, raw) || raw.size() < 64 + 16 + 32 || raw.size() > 64 + 16 + max_plain + 32) return false;
   std::string eph = raw.substr(0, 64), nonce = raw.substr(64, 16);
   std::string ct = raw.substr(80, raw.size() - 80 - 32), tag = raw.substr(raw.size() - 32);
   std::string shared, k_enc, k_mac;

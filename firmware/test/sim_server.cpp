@@ -2,7 +2,10 @@
 // server and the clients without a Pi:   make sim && ./build/rbmod-sim [port] [id] [name]
 // tools/sim-fleet.sh starts several, each advertised over Bonjour, as a test fleet.
 #include <cstdlib>
+#include <fstream>
+#include <sstream>
 #include <thread>
+#include <fcntl.h>
 #include <unistd.h>
 
 #include "../core/api.hpp"
@@ -27,7 +30,26 @@ int main(int argc, char** argv) {
   // LB_SIM_RELAY=ws://127.0.0.1:8799: start already dialling that relay (testing the relay link without claiming)
   if (const char* r = getenv("LB_SIM_RELAY")) state += std::string("relay\t") + r + "\tsimtoken" + "\n";
   std::string id = argc > 2 ? argv[2] : "sim-" + std::to_string(port);
-  static rb::Api api(ctl, [] { return state; }, [](const std::string& s) { state = s; }, kWebPage, id);
+  // LB_SIM_STATE=file: keep the settings there, and take on backups as the ESP32 does (by starting over)
+  static const char* state_file = getenv("LB_SIM_STATE");
+  auto slurp = [](const std::string& f) { std::ifstream in(f); std::stringstream s; s << in.rdbuf(); return s.str(); };
+  if (state_file) { std::string had = slurp(state_file); if (!had.empty()) state = had; }
+  id = rb::Api::saved_id(state, id);
+  static rb::Api api(ctl, [] { return state; }, [](const std::string& s) { state = s; if (state_file) std::ofstream(state_file) << s; }, kWebPage, id);
+  if (state_file) {
+    static char** args = argv;
+    api.set_restorer([](const std::string& s, const std::string& history, const std::string& activity, std::string&) {
+      std::ofstream(state_file) << s;
+      std::ofstream(std::string(state_file) + ".history") << history;
+      std::ofstream(std::string(state_file) + ".activity") << activity;
+      std::thread([] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+        for (int fd = 3; fd < 256; fd++) fcntl(fd, F_SETFD, FD_CLOEXEC);
+        execv(args[0], args);
+      }).detach();
+      return true;
+    });
+  }
   {   // valve box photos, in memory
     static std::map<int, std::string> photos;
     static std::mutex photos_mu;
@@ -74,7 +96,7 @@ int main(int argc, char** argv) {
   }
   // LB_SIM_HISTORY=1: a month of believable history (A on Mon/Wed/Fri/Sat at 7:00, some app and panel runs),
   // so the History screen has something to show. Demo data, simulators only.
-  static std::string hist;
+  static std::string hist = state_file ? slurp(std::string(state_file) + ".history") : "";
   if (getenv("LB_SIM_HISTORY")) {
     time_t now = time(nullptr);
     for (int d = 30; d >= 1; d--) {

@@ -77,6 +77,12 @@ class Api {
   // checks it; on success the platform restarts into it a moment later (and rolls back if it doesn't run cleanly).
   using Updater = std::function<bool(const std::string& image, std::string& version, std::string& err)>;
   void set_updater(Updater u) { updater_ = std::move(u); }
+  // Taking on another module's backup (core/api_backup.cpp): stores the three files, then restarts a moment later.
+  using Restorer = std::function<bool(const std::string& state, const std::string& history, const std::string& activity, std::string& err)>;
+  void set_restorer(Restorer r) { restorer_ = std::move(r); }
+  static constexpr size_t kMaxRestore = 1024 * 1024;
+  // The id a module answers to: the one it took on with a backup, or its own.
+  static std::string saved_id(const std::string& state, const std::string& own);
   void set_version(const std::string& v) { version_ = v; }
   // Updates from published releases (core/api_release.cpp, docs/releases.md): a small release file says the
   // latest version and where its image is; the module downloads it, checks its size and SHA-256, and installs it like an
@@ -431,6 +437,12 @@ class Api {
   // Valve boxes (core/api_valves.cpp)
   struct ValveBox { int id = 0; std::vector<int> zones; bool placed = false; double lat = 0, lon = 0, accuracy_m = 0; int64_t at = 0; int64_t photo = 0; std::string note, source, point; };   // photo: when it was taken (0: none); source: phone, map or survey; point: its id in the survey
   std::vector<ValveBox> valves_;
+  Response backup_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const Grant* who);
+  std::string state_blob();
+  Restorer restorer_;
+  std::mutex store_mu_;            // held while settings and logs are written
+  bool restored_ = false;          // a backup is in place: nothing else is written until the restart
+  bool adopted_ = false;           // id_ came with a backup
   std::string valves_json(const std::vector<int>& only);
   Response valves_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const std::vector<int>& only);
   std::string valves_line();

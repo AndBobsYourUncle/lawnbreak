@@ -171,8 +171,12 @@ extern "C" void app_main() {
   char idb[16], own[24], host[24];
   snprintf(idb, sizeof idb, "lb-%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
   snprintf(own, sizeof own, "Lawnbreak-%02X%02X", mac[4], mac[5]);
-  snprintf(host, sizeof host, "lawnbreak-%02x%02x", mac[4], mac[5]);
-  static std::string id = idb;
+  // unless it took on another module's backup: then it's that one to everybody (core/api_backup.cpp), its name on the
+  // network and Home Assistant's id for it included. The setup network keeps this board's own name.
+  static std::string id = rb::Api::saved_id(read_file(kState), idb);
+  std::string machex = std::string(idb).substr(3);
+  if (id.size() == 15 && id.rfind("lb-", 0) == 0 && id.find_first_not_of("0123456789abcdef", 3) == std::string::npos) machex = id.substr(3);
+  snprintf(host, sizeof host, "lawnbreak-%s", machex.substr(8).c_str());
 
   // the last resort: BOOT held 10 s forgets everything the module knows (its Wi-Fi, who has access, its settings and
   // logs, its key) and it starts over as new. Before anything else, so it works even if the rest won't start.
@@ -247,8 +251,6 @@ extern "C" void app_main() {
   api.set_version(lbota::version());
   // Home Assistant's ESPHome integration (docs/home-assistant.md): found by itself over mDNS, added with the key
   {
-    char machex[13];
-    snprintf(machex, sizeof machex, "%02x%02x%02x%02x%02x%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
     static rb::EsphomeServer esph(api, host, machex, [] { return ctl.status().version; }, kPort);
     api.on_esphome_change([] { esph.restart(); });
     esph.start();
@@ -268,6 +270,22 @@ extern "C" void app_main() {
     bool ok = false;
     on_flash_task([&] { ok = lbota::apply(image, version, err); });
     return ok;
+  });
+  api.set_restorer([](const std::string& state, const std::string& history, const std::string& activity, std::string& err) {
+    bool ok = false;
+    on_flash_task([&] {
+      write_file(kHistory, history);
+      write_file(kActivity, activity);
+      write_file(kState, state);   // last: until it's there, this is still the module it was
+      ok = read_file(kState) == state;
+      if (ok) { remove_photos(); lbota::confirm(); }   // a restart within a minute of an update mustn't roll it back
+    });
+    if (!ok) { err = "couldn't write the backup"; return false; }
+    std::thread([] {   // let the reply go out first
+      std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+      esp_restart();
+    }).detach();
+    return true;
   });
   // updates from published releases, checked a minute after starting and every 6 hours (core/api_release.cpp)
   api.set_download([](const std::string& host, const std::string& path, std::string& body, std::string& err) {

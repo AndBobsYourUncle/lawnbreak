@@ -1205,6 +1205,71 @@ static void test_controller_and_api() {
     std::string st7 = "name\tHome\ngrant\t" + own.key() + "\towner\t\t0\t\t0\tNick\n";
     Api app(ctl, [&] { return st7; }, [&](const std::string& x) { st7 = x; }, "<html>", "lb-test01");
     app.set_clock([&] { return wnow; });
+    {   // moving to another module (core/api_backup.cpp)
+      Phone stranger;
+      std::string tpriv, tpub, sealed, plain, box, wrote, wrote_h, wrote_a;
+      p256_keypair(tpriv, tpub);
+      std::string olds = "name\tSmith\n4\tRoses\nrelay\twss://r.example\t00ff\twss://r.example\nvalve\t7\t2\t10.0000000\t20.0000000\t4.5\t99\t0\tBy the gate\tphone\t\ngrant\t" + own.key() + "\towner\t\t0\t\t0\tNick\n";
+      std::string news = "grant\t" + stranger.key() + "\towner\t\t0\t\t0\tNew phone\n";
+      Api a(ctl, [&] { return olds; }, [&](const std::string& x) { olds = x; }, "<html>", "lb-0000000000aa");
+      a.set_clock([&] { return wnow; });
+      a.set_history_store([] { return std::string("100\t60\t4\tA\tschedule\t\n"); }, [](const std::string&) {});
+      std::string ask = "{\"to\":\"" + to_hex(tpub) + "\"}";
+      CHECK(a.handle("POST", "/api/backup", ask).status == 401 && a.handle("POST", "/api/backup", ask, stranger.sign("POST", "/api/backup", ask, wnow)).status >= 401, "backup: owners only");
+      CHECK(a.handle("POST", "/api/backup", "{\"to\":\"00\"}", own.sign("POST", "/api/backup", "{\"to\":\"00\"}", wnow)).status == 400, "backup: needs a key to seal to");
+      r = a.handle("POST", "/api/backup", ask, own.sign("POST", "/api/backup", ask, wnow));
+      CHECK(r.status == 200 && r.body.find("Roses") == std::string::npos && json::get_string(r.body, "sealed", sealed) &&
+            open_sealed(tpriv, tpub, sealed, plain, Api::kMaxRestore) && plain.find("Roses") != std::string::npos, "backup: everything, sealed to the phone");
+      {
+        std::string open_state = "";
+        Api u(ctl, [&] { return open_state; }, [&](const std::string& x) { open_state = x; }, "<html>", "lb-0000000000cc");
+        u.set_restorer([](const std::string&, const std::string&, const std::string&, std::string&) { return true; });
+        CHECK(u.handle("POST", "/api/restore", "{}").status == 409 && u.handle("POST", "/api/backup", ask).status == 409, "restore: not before it's claimed at the controller");
+      }
+      Api b(ctl, [&] { return news; }, [&](const std::string& x) { news = x; }, "<html>", "lb-0000000000bb");
+      b.set_clock([&] { return wnow; });
+      auto restore = [&](const std::string& body) { return b.handle("POST", "/api/restore", body, stranger.sign("POST", "/api/restore", body, wnow)); };
+      auto to_b = [&](const std::string& what) {
+        std::string pub;
+        json::get_string(b.handle("GET", "/api/info", "").body, "box", box);
+        from_hex(box, pub);
+        return "{\"sealed\":\"" + seal_for(pub, what) + "\"}";
+      };
+      CHECK(restore(to_b(plain)).status == 501 && b.handle("GET", "/api/info", "").body.find("\"restore\"") == std::string::npos, "restore: only where the platform can");
+      bool room = false;
+      b.set_restorer([&](const std::string& s, const std::string& h, const std::string& ac, std::string& err) {
+        if (!room) { err = "no room"; return false; }
+        wrote = s, wrote_h = h, wrote_a = ac;
+        return true;
+      });
+      CHECK(restore("{\"sealed\":\"" + sealed + "\"}").status == 400 && restore(to_b("{\"backup\":1,\"state\":\"name\\tx\\n\"}")).status == 400 &&
+            restore(to_b("{\"backup\":2,\"state\":\"\"}")).status == 409, "restore: for another module, incomplete, or newer: refused");
+      CHECK(restore(to_b(plain)).status == 503, "restore: no room: refused");
+      b.handle("PUT", "/api/zones/1", "{\"name\":\"Still me\"}", stranger.sign("PUT", "/api/zones/1", "{\"name\":\"Still me\"}", wnow));
+      CHECK(news.find("Still me") != std::string::npos, "restore: refused, it carries on as itself");
+      room = true;
+      r = restore(to_b(plain));
+      CHECK(r.status == 200 && r.body.find("lb-0000000000aa") != std::string::npos && wrote_h == "100\t60\t4\tA\tschedule\t\n" &&
+            wrote_a.find("Moved to this module from a backup") != std::string::npos, "restore: taken on, history and activity too");
+      wnow++;
+      b.handle("PUT", "/api/zones/1", "{\"name\":\"Too late\"}", stranger.sign("PUT", "/api/zones/1", "{\"name\":\"Too late\"}", wnow));
+      CHECK(news.find("Too late") == std::string::npos, "restore: nothing written over it before the restart");
+      // after the restart
+      CHECK(Api::saved_id(wrote, "lb-0000000000bb") == "lb-0000000000aa" && Api::saved_id("name\tx\n", "lb-0000000000bb") == "lb-0000000000bb" &&
+            Api::saved_id("modid\t../x\n", "own") == "own", "restore: the platform learns the id it took on");
+      Api c(ctl, [&] { return wrote; }, [&](const std::string& x) { wrote = x; }, "<html>", "lb-0000000000bb");
+      c.set_clock([&] { return wnow; });
+      std::string was = a.handle("GET", "/api/info", "").body, is = c.handle("GET", "/api/info", "").body, boxa, boxc;
+      json::get_string(was, "box", boxa);
+      json::get_string(is, "box", boxc);
+      CHECK(is.find("\"id\":\"lb-0000000000aa\",\"name\":\"Smith\"") != std::string::npos && !boxa.empty() && boxa == boxc && c.relay_token() == "00ff",
+            "restore: the same id, name, key and relay token to every phone");
+      CHECK(c.handle("GET", "/api/valves", "", own.sign("GET", "/api/valves", "", wnow)).body == a.handle("GET", "/api/valves", "", own.sign("GET", "/api/valves", "", wnow + 1)).body,
+            "restore: phones that had access still do, and see the same");
+      CHECK(c.handle("GET", "/api/grants", "", stranger.sign("GET", "/api/grants", "", wnow)).status == 200, "restore: the phone that did it has access");
+      c.handle("PUT", "/api/zones/1", "{\"name\":\"Later\"}", own.sign("PUT", "/api/zones/1", "{\"name\":\"Later\"}", wnow));
+      CHECK(wrote.find("Later") != std::string::npos && Api::saved_id(wrote, "x") == "lb-0000000000aa", "restore: the id stays through later changes");
+    }
     std::string pb = "{\"password\":\"for-maria\",\"role\":\"operator\"}";
     CHECK(app.handle("PUT", "/api/web", pb, own.sign("PUT", "/api/web", pb, wnow)).status == 200, "the owner turns on the web page as operator");
     CHECK(app.handle("PUT", "/api/web", pb).status == 401, "...which needs the owner");

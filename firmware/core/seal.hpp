@@ -12,7 +12,8 @@
 
 namespace rb {
 
-bool open_sealed(const std::string& module_priv, const std::string& module_pub, const std::string& sealed_b64, std::string& plain);
+bool open_sealed(const std::string& module_priv, const std::string& module_pub, const std::string& sealed_b64, std::string& plain,
+                 size_t max_plain = 256);
 // The same, in C++: for tests and tools.
 std::string seal_for(const std::string& module_pub, const std::string& plain);
 

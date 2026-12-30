@@ -70,7 +70,11 @@ bool to_int(const std::string& s, int& out) {
 
 Api::Api(Controller& c, std::function<std::string()> load, std::function<void(const std::string&)> save,
          const char* web_page, std::string id)
-    : c_(c), save_(std::move(save)), web_(web_page), id_(std::move(id)) {
+    : c_(c), web_(web_page), id_(std::move(id)) {
+  save_ = [this, save = std::move(save)](const std::string& s) {
+    std::lock_guard<std::mutex> g(store_mu_);
+    if (!restored_) save(s);
+  };
   // stored as lines of "<zone>\t<name>", plus "name\t<module name>"
   std::istringstream in(load());
   std::string line;
@@ -80,6 +84,7 @@ Api::Api(Controller& c, std::function<std::string()> load, std::function<void(co
     if (tab == std::string::npos) continue;
     int z;
     if (line.compare(0, tab, "name") == 0) name_ = line.substr(tab + 1);
+    else if (line.compare(0, tab, "modid") == 0) { adopted_ = true; id_ = saved_id(line + "\n", id_); }
     else if (line.compare(0, tab, "box") == 0) {   // box \t priv hex \t pub hex
       size_t t2 = line.find('\t', tab + 1);
       if (t2 != std::string::npos) { from_hex(line.substr(tab + 1, t2 - tab - 1), box_priv_); from_hex(line.substr(t2 + 1), box_pub_); }
@@ -271,11 +276,14 @@ std::string Api::module_name() {
   return name_.empty() ? "Lawnbreak" : name_;
 }
 
-void Api::save_state() {
+void Api::save_state() { save_(state_blob()); }
+
+std::string Api::state_blob() {
   std::string blob;
   {
     std::lock_guard<std::mutex> g(mu_);
     if (!name_.empty()) blob += "name\t" + name_ + "\n";
+    if (adopted_) blob += "modid\t" + id_ + "\n";
     if (!box_priv_.empty()) blob += "box\t" + to_hex(box_priv_) + "\t" + to_hex(box_pub_) + "\n";
     if (!relay_token_.empty()) blob += "relay\t" + relay_url_ + "\t" + relay_token_ + "\t" + relay_token_url_ + "\n";
     if (!relay_token_.empty()) blob += "relayoff\t" + relay_last_ + "\n";   // written even when "", so a load can tell
@@ -344,7 +352,7 @@ void Api::save_state() {
     }
     blob += auth_.dump();
   }
-  save_(blob);
+  return blob;
 }
 
 std::string Api::info_json() {
@@ -366,6 +374,8 @@ std::string Api::info_json() {
 std::string Api::features_json() {
   std::string f = "[";
   auto add = [&f](const char* n) { f += (f.size() > 1 ? ",\"" : "\"") + std::string(n) + "\""; };
+  add("backup");     // POST /api/backup
+  if (restorer_) add("restore");   // POST /api/restore
   if (updater_) {
     add("updates");   // POST /api/update with an image
     add("release");   // GET /api/update, POST /api/update/check and /install: the published release, installed by the module
@@ -1019,7 +1029,10 @@ Response Api::resume_program(int index, const std::string& body) {
 // ---------------------------------------------------------------- access (keys, not accounts)
 
 void Api::set_activity_store(std::function<std::string()> load, std::function<void(const std::string&)> append) {
-  activity_append_ = std::move(append);
+  activity_append_ = [this, append = std::move(append)](const std::string& l) {
+    std::lock_guard<std::mutex> g(store_mu_);
+    if (!restored_) append(l);
+  };
   std::istringstream in(load());
   std::string line;
   while (std::getline(in, line)) {
@@ -1031,7 +1044,10 @@ void Api::set_activity_store(std::function<std::string()> load, std::function<vo
 }
 
 void Api::set_history_store(std::function<std::string()> load, std::function<void(const std::string&)> append) {
-  history_append_ = std::move(append);
+  history_append_ = [this, append = std::move(append)](const std::string& l) {
+    std::lock_guard<std::mutex> g(store_mu_);
+    if (!restored_) append(l);
+  };
   std::istringstream in(load());
   std::string line;
   while (std::getline(in, line)) {   // t \t seconds \t zone \t program \t source \t who
@@ -1846,6 +1862,7 @@ Response Api::handle(const std::string& method, const std::string& path, const s
   }
   if (p.size() >= 2 && (p[1] == "claim" || p[1] == "grants" || p[1] == "invites" || p[1] == "keys" || p[1] == "whoami" || p[1] == "activity"))
     return access_route(method, p, body, signed_in ? &who : nullptr);
+  if (p.size() >= 2 && (p[1] == "backup" || p[1] == "restore")) return backup_route(method, p, body, signed_in ? &who : nullptr);
   if (p.size() >= 2 && p[1] == "web") return web_route(method, p, body, signed_in ? &who : nullptr, headers);
   if (p.size() >= 2 && p[1] == "alerts") return alerts_route(method, p, body, signed_in ? who.id() : "");
   if (p.size() >= 2 && p[1] == "update") return update_route(method, p, body, signed_in ? who.name : "On its own network");

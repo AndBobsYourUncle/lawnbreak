@@ -146,11 +146,12 @@ void HttpServer::connection(int fd) {
   }
   bool update = method == "POST" && path == "/api/update";
   bool photo = method == "PUT" && path.rfind("/api/valves/", 0) == 0 && path.size() > 6 && path.compare(path.size() - 6, 6, "/photo") == 0;
-  if (clen > (update ? kMaxUpdate : photo ? Api::kMaxPhoto : kMaxBody)) {
+  bool restore = method == "POST" && path == "/api/restore";   // sealed and in base64: a third bigger
+  if (clen > (update ? kMaxUpdate : restore ? Api::kMaxRestore * 3 / 2 : photo ? Api::kMaxPhoto : kMaxBody)) {
     send_all(fd, "HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     return;
   }
-  if (update) body.reserve(clen);   // one allocation (PSRAM on the ESP32), not a doubling string
+  if (update || restore) body.reserve(clen);   // one allocation (PSRAM on the ESP32), not a doubling string
   while (body.size() < clen) {
     ssize_t n = recv(fd, tmp, sizeof tmp, 0);
     if (n <= 0) return;
