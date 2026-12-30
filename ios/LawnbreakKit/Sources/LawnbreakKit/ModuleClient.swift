@@ -399,6 +399,8 @@ public struct ModuleAPI {
         var j: [String: Any] = ["zones": b.zones, "note": b.note]
         if let lat = b.lat, let lon = b.lon { j["lat"] = lat; j["lon"] = lon }
         if let a = b.accuracy_m { j["accuracy_m"] = a }
+        if let s = b.source { j["source"] = s }
+        if let p = b.point { j["point"] = p }
         return try await call(b.id > 0 ? "PUT" : "POST", b.id > 0 ? "api/valves/\(b.id)" : "api/valves", json: j, as: Valves.self).valves
     }
     public func removeValve(_ id: Int) async throws -> [ValveBox] { try await call("DELETE", "api/valves/\(id)", as: Valves.self).valves }

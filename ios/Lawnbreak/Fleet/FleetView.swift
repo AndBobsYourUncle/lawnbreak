@@ -8,6 +8,7 @@ struct FleetView: View {
     let open: (String) -> Void
     @State private var bulk = false
     @State private var adding = false
+    @State private var importing = false
     // -debugFleetProgram Lawn opens that fleet program (screenshots)
     @State private var path: [String] = []
 
@@ -43,6 +44,23 @@ struct FleetView: View {
                             }
                         }
                     }
+                    if fleet.controllers.contains(where: { $0.may("manager") }) {
+                        SectionTitle(text: "Valve boxes")
+                        Button { importing = true } label: {
+                            Card(padding: 14) {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "mappin.and.ellipse").font(.title2).foregroundStyle(Theme.sproutText).frame(width: 34)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Import from a survey").font(.lbCardTitle)
+                                        Text("GPS points in a CSV, for any controller.").font(.lbCaption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 .padding(.horizontal)
                 .padding(.bottom, 24)
@@ -51,6 +69,9 @@ struct FleetView: View {
             .navigationTitle("Fleet")
             .navigationDestination(for: String.self) { tag in FleetProgramView(tag: tag) }
             .task {
+                #if DEBUG
+                if UserDefaults.standard.string(forKey: "debugImport") != nil { try? await Task.sleep(for: .seconds(4)); importing = true }
+                #endif
                 if let t = UserDefaults.standard.string(forKey: "debugFleetProgram"), path.isEmpty {
                     try? await Task.sleep(for: .seconds(2))
                     path = [t]
@@ -65,6 +86,7 @@ struct FleetView: View {
                         .disabled(fleet.records.isEmpty)
                 }
             }
+            .sheet(isPresented: $importing) { ValveImportSheet() }
             .sheet(isPresented: $bulk) { BulkSheet() }
             .sheet(isPresented: $adding) { AddControllerSheet().presentationDetents([.medium, .large]) }
         }

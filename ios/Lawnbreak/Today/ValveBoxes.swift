@@ -22,6 +22,7 @@ struct ValveBoxSheet: View {
     @State private var editing = false
     @State private var spot: CLLocationCoordinate2D?
     @State private var accuracy: Double?
+    @State private var source: String?
     @State private var note = ""
     @State private var zones: Set<Int> = []
     @State private var camera: MapCameraPosition = .automatic
@@ -101,8 +102,9 @@ struct ValveBoxSheet: View {
                 Button { directions(c) } label: { Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") }
             }
             if !b.note.isEmpty { Label(b.note, systemImage: "text.alignleft") }
+            if let p = b.point { LabeledContent("Survey point", value: p) }
         } footer: {
-            if let a = b.accuracy_m, a > 0, b.coordinate != nil { Text("Good to about \(Self.distance(a)).") }
+            if let t = b.trust { Text(t) }
         }
         if b.photo != nil {
             Section {
@@ -139,7 +141,7 @@ struct ValveBoxSheet: View {
                     }
                     .mapStyle(.hybrid)
                     .onTapGesture { p in
-                        if let c = proxy.convert(p, from: .local) { self.spot = c; accuracy = nil }   // placed by hand
+                        if let c = proxy.convert(p, from: .local) { self.spot = c; accuracy = nil; source = "map" }   // placed by hand
                     }
                 }
                 .frame(height: 280)
@@ -151,7 +153,7 @@ struct ValveBoxSheet: View {
             }
             .disabled(locating)
         } footer: {
-            Text(spot == nil ? "Stand at the box, then tap." : accuracy.map { "Good to about \(Self.distance($0)). Tap to move it." } ?? "Tap the map to move it.")
+            Text(spot == nil ? "Stand at the box, then tap." : accuracy.map { "Good to about \(ValveBox.distance($0)). Tap to move it." } ?? "Tap the map to move it.")
         }
         Section {
             if let shown = newPhoto ?? (dropPhoto ? nil : photo) { picture(shown) }
@@ -197,6 +199,7 @@ struct ValveBoxSheet: View {
         let b = box
         spot = b?.coordinate
         accuracy = b?.accuracy_m
+        source = b?.source
         note = b?.note ?? ""
         if let b { zones = Set(b.zones) } else if case .zone(let z) = pick { zones = [z] } else { zones = [] }
         newPhoto = nil
@@ -217,18 +220,19 @@ struct ValveBoxSheet: View {
                 return
             }
             guard l.horizontalAccuracy >= 0, l.horizontalAccuracy <= 100 else {
-                error = "That's only good to \(Self.distance(l.horizontalAccuracy)). Turn on Precise Location for Lawnbreak, or try again outside."
+                error = "That's only good to \(ValveBox.distance(l.horizontalAccuracy)). Turn on Precise Location for Lawnbreak, or try again outside."
                 return
             }
             spot = l.coordinate
             accuracy = l.horizontalAccuracy
+            source = "phone"
             camera = .region(Self.near(l.coordinate))
         }
     }
 
     /// The box first, then its photo: the module keeps them apart.
     private func save() {
-        let b = ValveBox(id: box?.id ?? 0, zones: zones.sorted(), lat: spot?.latitude, lon: spot?.longitude, accuracy_m: accuracy, note: trimmed, at: 0)
+        let b = ValveBox(id: box?.id ?? 0, zones: zones.sorted(), lat: spot?.latitude, lon: spot?.longitude, accuracy_m: accuracy, source: source, note: trimmed, at: 0)
         let image = newPhoto, drop = dropPhoto && box?.photo != nil
         send { api in
             var all = try await api.saveValve(b)
@@ -290,9 +294,6 @@ struct ValveBoxSheet: View {
         while t.utf8.count > 120 { t.removeLast() }
         return t
     }
-    private static func distance(_ m: Double) -> String {
-        WaterUnit.gallons ? "\(max(1, Int((m * 3.281).rounded()))) ft" : "\(max(1, Int(m.rounded()))) m"
-    }
     private static func near(_ c: CLLocationCoordinate2D) -> MKCoordinateRegion {
         MKCoordinateRegion(center: c, latitudinalMeters: 60, longitudinalMeters: 60)
     }
@@ -302,6 +303,21 @@ extension ValveBox {
     var coordinate: CLLocationCoordinate2D? {
         guard let lat, let lon else { return nil }
         return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+    }
+    /// How much to trust the pin: where it came from, and how close it is.
+    var trust: String? {
+        guard coordinate != nil else { return nil }
+        let from = ["phone": "From a phone.", "map": "Placed by hand.", "survey": "Surveyed."][source ?? ""]
+        let good = accuracy_m.flatMap { $0 > 0 ? "Good to about \(Self.distance($0))." : nil }
+        return from == nil && good == nil ? nil : [from, good].compactMap { $0 }.joined(separator: " ")
+    }
+    /// A survey is good to an inch, a phone to a few yards.
+    static func distance(_ m: Double) -> String {
+        if WaterUnit.gallons {
+            let inches = m * 39.37
+            return inches < 11.5 ? "\(max(1, Int(inches.rounded()))) in" : "\(max(1, Int((m * 3.281).rounded()))) ft"
+        }
+        return m < 0.95 ? "\(max(1, Int((m * 100).rounded()))) cm" : "\(Int(m.rounded())) m"
     }
 }
 
