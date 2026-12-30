@@ -4,14 +4,22 @@ import LawnbreakKit
 
 /// Setting up a new ESP32 module from the app: iOS joins its open "Lawnbreak-…" network
 /// (asking first), the app shows the networks the module sees, sends the chosen one's password sealed to the
-/// module's key, lets go of the setup network, and adds the module once it turns up on the home Wi-Fi. Claiming it
-/// (the dial) is the usual next step on Today.
+/// module's key, lets go of the setup network, and adds the module once it turns up on the home Wi-Fi. Then the dial
+/// claims it. Replacing a module: the old one is backed up first, while it's still plugged in, and the new one becomes it
+/// at the end. `finishing`: one already on the Wi-Fi (set up from its own page, or left halfway).
 struct ModuleSetupView: View {
     @Environment(FleetStore.self) private var fleet
     @Environment(\.dismiss) private var dismiss
 
-    enum Step { case start, joining, networks, sending, finding, done }
-    @State private var step: Step = .start
+    var finishing: ControllerStore?
+    var closeAll: (() -> Void)?      // pushed inside Add controller: Done closes that too
+    enum Step { case kind, saving, start, joining, networks, sending, finding, claim, restoring, name, done }
+    @State private var step: Step?
+    @State private var moving: ModuleBackup?       // the module this one replaces
+    @State private var target: ControllerStore?    // the new one, once it's on the home Wi-Fi
+    @State private var claiming = false
+    @State private var became: String?             // restored: whose place it took
+    @State private var newName = ""
     @State private var info: ModuleInfo?
     @State private var networks: [WifiNetwork] = []
     @State private var chosen: WifiNetwork?
@@ -33,28 +41,86 @@ struct ModuleSetupView: View {
     var body: some View {
         Form {
             switch step {
+            case nil: EmptyView()
+            case .kind: kindSection
+            case .saving: Section { HStack { ProgressView(); Text(message ?? "").padding(.leading, 8) } }
             case .start: startSection
             case .joining: Section { HStack { ProgressView(); Text("Joining its network…").padding(.leading, 8) } }
             case .networks: networksSection
+            case .claim: claimSection
+            case .restoring: restoringSection
+            case .name: nameSection
             case .sending, .finding, .done: progressSection
             }
             if let problem { Section { Text(problem).foregroundStyle(Theme.alert) } }
         }
-        .navigationTitle("New module")
+        .navigationTitle(finishing == nil ? "New module" : "Finish setup")
         .navigationBarTitleDisplayMode(.inline)
-        .onDisappear { leaveSetupNetwork() }
-        .task { if debugging && UserDefaults.standard.bool(forKey: "debugSetupAuto") { await joinModule() } }
+        .toolbar { if finishing != nil { ToolbarItem(placement: .cancellationAction) { Button("Close") { close() } } } }
+        .interactiveDismissDisabled(step == .saving || (step == .restoring && problem == nil))
+        .sheet(isPresented: $claiming, onDismiss: { if target?.myGrant?.role == "owner" { claimed() } }) {
+            if let target { ClaimSheet(controller: target, closesWhenClaimed: true) }
+        }
+        .onDisappear {
+            leaveSetupNetwork()
+            if let board = target?.id, let became { ModuleMove.tidy(fleet, board: board, became: became) }   // however it was closed
+        }
+        .task { await begin() }
     }
 
     // MARK: steps
 
+    /// Modules this one could take over from.
+    private var replaceable: [ControllerStore] {
+        fleet.controllers.filter { $0.id != finishing?.id && $0.id != Demo.id && $0.myGrant?.role == "owner" && ($0.takesUpdates || $0.moduleURL?.port == nil) }
+    }
+
+    private var kindSection: some View {
+        Section {
+            Button { problem = nil; step = finishing == nil ? .start : .claim } label: { Label("It's for a new controller", systemImage: "plus") }
+            ForEach(replaceable, id: \.id) { c in
+                Button { Task { await save(c) } } label: { Label("It replaces \(fleet.label(c.name, c.id))", systemImage: "arrow.triangle.swap") }
+            }
+        } header: { Text("What's this module for?") } footer: {
+            FootText("Replacing keeps every phone, setting and photo. Leave the old one in for now.")
+        }
+    }
+
+    private var claimSection: some View {
+        Section {
+            if let moving, finishing != nil { Label("Unplug \(moving.name)'s old module, if you haven't.", systemImage: "powerplug") }
+            Label("Go to the controller: turning its dial proves it's yours.", systemImage: "dial.low")
+            Button("Claim it") { claiming = true }
+                .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout)
+        } header: { Text("Make it yours") } footer: { FootText("Watering isn't affected.") }
+    }
+
+    private var restoringSection: some View {
+        Section {
+            if problem == nil { HStack { ProgressView(); Text(message ?? "").padding(.leading, 8) } }
+            else { Button("Try again") { Task { await restore() } } }
+        }
+    }
+
+    private var nameSection: some View {
+        Section {
+            TextField("Home", text: $newName).submitLabel(.done).onSubmit { Task { await rename() } }
+            Button("Save") { Task { await rename() } }.disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Skip") { finish("It's set up, and it's yours.") }
+        } header: { Text("Name this controller") }
+    }
+
     private var startSection: some View {
         Section {
-            Label("Plug the module into the controller's accessory port, where a Wi-Fi module goes.", systemImage: "1.circle")
-            Label("Give it half a minute to start its own Wi-Fi, \u{201C}Lawnbreak-…\u{201D}.", systemImage: "2.circle")
-            Label("Then iPhone joins it for a moment to set it up.", systemImage: "3.circle")
+            Label(moving.map { "Unplug \($0.name)'s old module and plug the new one in its place." }
+                  ?? "Plug the module into the controller's accessory port, where a Wi-Fi module goes.", systemImage: "1.circle")
+            Label("Wait for its light to blink slowly.", systemImage: "2.circle")
+            Label("Tap Find it: iPhone joins its network for a moment.", systemImage: "3.circle")
             Button { Task { await joinModule() } } label: { Label("Find it", systemImage: "wifi") }
                 .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout)
+            if moving != nil {
+                Button("Not replacing it after all", role: .destructive) { ModuleMove.forget(); moving = nil; step = .kind }
+            }
         } footer: {
             FootText("iPhone asks before joining. Its network is open only for setup: your Wi-Fi password is sent encrypted to the module's own key.")
         }
@@ -103,11 +169,89 @@ struct ModuleSetupView: View {
                 if step != .done { ProgressView() } else { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.sproutText) }
                 Text(message ?? "").fixedSize(horizontal: false, vertical: true)
             }
-            if step == .done { Button("Done") { dismiss() }.fontWeight(.semibold) }
+            if step == .done { Button("Done") { close() }.fontWeight(.semibold) }
         }
     }
 
     // MARK: work
+
+    private func begin() async {
+        guard step == nil else { return }
+        target = finishing
+        moving = ModuleMove.pending
+        step = moving != nil || replaceable.isEmpty ? (finishing == nil ? .start : .claim) : .kind
+        #if DEBUG
+        // -debugSetupAuto YES [-debugSetupReplace ID]: goes through it all against simulators, dial aside
+        guard UserDefaults.standard.bool(forKey: "debugSetupAuto"), debugging || finishing?.id.hasPrefix("sim-") == true else { return }
+        if let id = UserDefaults.standard.string(forKey: "debugSetupReplace"), id.hasPrefix("sim-"), moving == nil {
+            for _ in 0..<20 where fleet.stores[id]?.myGrant == nil { try? await Task.sleep(for: .seconds(1)) }
+            if let c = fleet.stores[id] { await save(c) }
+        }
+        if step == .kind { try? await Task.sleep(for: .seconds(6)); step = finishing == nil ? .start : .claim }
+        if step == .start { try? await Task.sleep(for: .seconds(4)); await joinModule() }
+        if step == .networks { password = "right-password"; send() }
+        if step == .claim { claiming = true }
+        #endif
+    }
+
+    /// The old module's backup, taken while it's still on.
+    private func save(_ c: ControllerStore) async {
+        problem = nil
+        message = "Saving everything from \(c.name)…"
+        step = .saving
+        do {
+            guard let base = ModuleMove.direct(c), let i = try? await base.info(), i.id == c.id else {
+                throw SetupError("\(c.name)'s old module isn't answering on this Wi-Fi. Plug it back in, then try again.")
+            }
+            guard i.supports("backup") else { throw SetupError("Update \(c.name)'s firmware first, in Settings.") }
+            let b = try await base.backup()
+            try ModuleMove.keep(b)
+            moving = b
+            step = finishing == nil ? .start : .claim
+        } catch {
+            step = .kind
+            problem = (error as? SetupError)?.text ?? error.localizedDescription
+        }
+    }
+
+    private func claimed() {
+        problem = nil
+        if moving != nil { Task { await restore() } }
+        else if target?.name == "Lawnbreak" { step = .name }
+        else { finish("It's set up, and it's yours.") }
+    }
+
+    private func restore() async {
+        guard let b = moving, let target else { return }
+        problem = nil
+        step = .restoring
+        do {
+            let lost = try await ModuleMove.restore(b, on: target, fleet: fleet) { message = $0 }
+            ModuleMove.forget()
+            moving = nil
+            finish(lost == 0 ? "This is \(b.name) now. Keep the old module unplugged." : "This is \(b.name) now, but \(lost) of \(b.photos.count) photos didn't copy.")
+            became = b.id
+        } catch {
+            problem = error.localizedDescription
+            #if DEBUG
+            if UserDefaults.standard.bool(forKey: "debugSetupAuto"), target.id.hasPrefix("sim-") { try? await Task.sleep(for: .seconds(5)); await restore() }
+            #endif
+        }
+    }
+
+    private func rename() async {
+        let n = newName.trimmingCharacters(in: .whitespaces)
+        guard let id = target?.id, !n.isEmpty else { return }
+        if let e = await fleet.rename(id, to: n) { problem = e } else { problem = nil; finish("\(n) is set up, and it's yours.") }
+    }
+
+    private func finish(_ text: String) { message = text; step = .done }
+
+    /// Switching to it, and dropping the board's own entry, come last: this screen may be sitting on another controller's.
+    private func close() {
+        if let closeAll { closeAll() } else { dismiss() }
+        if became == nil, let board = target?.id { fleet.selectedID = board }
+    }
 
     private func joinModule() async {
         problem = nil
@@ -159,6 +303,7 @@ struct ModuleSetupView: View {
                         break
                     }
                 }
+                try? await api.wifiDone()   // its setup network can go now
                 await findAtHome()
             } catch {
                 step = .networks
@@ -172,18 +317,21 @@ struct ModuleSetupView: View {
         message = "It's on \(ssid). Bringing iPhone back to your Wi-Fi and finding it there…"
         leaveSetupNetwork()
         guard let id = info?.id else { return }
+        if debugging { fleet.add(.init(id: id, name: info?.name ?? id, url: base, box: info?.box, relay: info?.relay)) }
         for _ in 0..<45 {   // Bonjour, once iPhone is back on the home network
             if fleet.record(id) != nil { break }
             if let f = fleet.found.first(where: { $0.id == id }) { fleet.add(f); break }
             try? await Task.sleep(for: .seconds(1))
         }
         if fleet.record(id) != nil {
-            fleet.selectedID = id
-            step = .done
-            message = "\(info?.name ?? "The module") is set up and added. Next, make it yours: Settings → Access → Claim this controller."
+            target = fleet.stores[id]
+            for _ in 0..<10 where target?.access == .unknown { try? await Task.sleep(for: .seconds(1)) }
+            if target?.access == .unclaimed { step = .claim; claiming = true }
+            else if target?.myGrant?.role == "owner" { claimed() }
+            else { finish("It's on \(ssid) and added.") }
         } else {
             step = .done
-            message = "It joined \(ssid), but this iPhone hasn't found it there yet. Make sure iPhone is on \(ssid): it'll show under \u{201C}Found on this network\u{201D}."
+            message = "It joined \(ssid), but this iPhone hasn't found it there yet. Make sure iPhone is on \(ssid): it'll show in Fleet, where you can finish setting it up."
         }
     }
 

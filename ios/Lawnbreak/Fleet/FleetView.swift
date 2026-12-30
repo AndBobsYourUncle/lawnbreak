@@ -7,7 +7,7 @@ struct FleetView: View {
     /// Opens one controller (switches to its Today screen).
     let open: (String) -> Void
     @State private var bulk = false
-    @State private var adding = false
+    @State private var adding = UserDefaults.standard.bool(forKey: "debugAdding")
     @State private var importing = false
     // -debugFleetProgram Lawn opens that fleet program (screenshots)
     @State private var path: [String] = []

@@ -1,8 +1,21 @@
 # Moving to another module
 
 A new board, or a replacement for a broken one, can take over from an old module without anyone being invited again. The
-app saves everything the old module keeps to a file, and the new module becomes the old one: same ID, same keys. Phones,
+app saves everything the old module keeps, and the new module becomes the old one: same ID, same keys. Phones,
 the relay, alerts, the calendar link and Home Assistant all carry on.
+
+## The easy way: the app walks you through it
+
+With the old module still plugged in, tap **+** in Fleet (or Add a controller in Settings), then **Set up a new Lawnbreak
+module → It replaces …**. The app saves everything from the old one, tells you when to swap them, puts the new one on your
+Wi-Fi, has you turn the dial, and restores. If you close it partway, the new module says **Finish setup** and carries on.
+
+In between, the backup stays on that iPhone: readable only while it's unlocked, not in iCloud backups, and deleted once
+it's restored or after a week.
+
+## With a backup file
+
+For keeping a copy, or when another phone does the restoring.
 
 1. **Save a backup** of the old module: Settings → Backup and move. Choose a password for the file. Both modules need
    firmware with this screen, so update the old one first.

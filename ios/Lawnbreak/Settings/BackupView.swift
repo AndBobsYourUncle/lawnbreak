@@ -137,50 +137,18 @@ struct BackupView: View {
     }
 
     private func move() async {
-        guard let b = opened, let api = direct, let url = controller.moduleURL, let box = info?.box else { return }
-        working = "Looking for the old module…"
+        guard let b = opened else { return }
         defer { working = nil }
-        // Two modules with one identity would fight over the relay and confuse every phone.
-        if b.id != controller.id, let old = fleet.stores[b.id]?.moduleURL, old != url,
-           let i = try? await ModuleAPI(base: old).info(), i.id == b.id {
-            error = "\(b.name)'s old module is still on. Unplug it, then try again."
-            return
-        }
         do {
-            working = "Restoring \(b.name)…"
-            try await api.restore(b, box: box)
-            working = "Restarting…"
-            guard let now = await back(at: url, as: b.id) else {
-                error = "It took the backup but hasn't come back yet. Give it a minute, then look for \(b.name)."
-                return
-            }
-            working = b.photos.isEmpty ? working : "Copying photos…"
-            var lost = 0
-            for (box, photo) in b.photos {
-                if (try? await ModuleAPI(base: url).setValvePhoto(box, photo)) == nil { lost += 1 }
-            }
-            fleet.add(FleetStore.Found(id: b.id, name: now.name, url: url, box: now.box, relay: now.relay))
-            moved = lost == 0 ? "This is \(now.name) now." : "This is \(now.name) now, but \(lost) of \(b.photos.count) photos didn't copy."
+            let lost = try await ModuleMove.restore(b, on: controller, fleet: fleet) { working = $0 }
+            moved = lost == 0 ? "This is \(b.name) now." : "This is \(b.name) now, but \(lost) of \(b.photos.count) photos didn't copy."
         } catch { self.error = error.localizedDescription }
     }
 
-    /// Wait for it to restart as the other module, at the same address.
-    private func back(at url: URL, as id: String) async -> ModuleInfo? {
-        for _ in 0..<45 {
-            try? await Task.sleep(for: .seconds(2))
-            if let i = try? await ModuleAPI(base: url).info(), i.id == id { return i }
-        }
-        return nil
-    }
-
-    /// The new board's own entry goes; the old module's stays, with its site and groups.
     private func finish() {
-        let old = controller.id, new = opened?.id
+        let board = controller.id, id = opened?.id
         dismiss()
-        if let new, new != old {
-            fleet.selectedID = new
-            fleet.remove(old)
-        }
+        if let id { ModuleMove.tidy(fleet, board: board, became: id) }
     }
 
     // MARK: reaching it
@@ -189,7 +157,7 @@ struct BackupView: View {
     @MainActor private static var debugMoved = false
     #endif
 
-    private var direct: ModuleAPI? { controller.viaRelay ? nil : controller.moduleURL.map { ModuleAPI(base: $0) } }
+    private var direct: ModuleAPI? { ModuleMove.direct(controller) }
 
     private func check() async {
         guard info == nil, problem == nil else { return }

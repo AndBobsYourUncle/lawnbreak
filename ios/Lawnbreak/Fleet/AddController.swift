@@ -17,7 +17,7 @@ struct FoundCard: View {
                 ForEach(fleet.found) { f in
                     HStack {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(f.name).font(.lbBody)
+                            Text(fleet.label(f.name, f.id)).font(.lbBody)
                             Text(f.url.host() ?? "").font(.lbData).foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -47,7 +47,7 @@ struct AddControllerSheet: View {
                     Section("Found on this network") {
                         ForEach(fleet.found) { f in
                             Button { fleet.add(f, site: site); if fleet.found.isEmpty { dismiss() } } label: {
-                                Label(f.name, systemImage: "plus.circle.fill")
+                                Label(fleet.label(f.name, f.id), systemImage: "plus.circle.fill")
                             }
                         }
                     }
@@ -66,7 +66,7 @@ struct AddControllerSheet: View {
                     else { Text("Controllers on this network show up by themselves. Controllers at other properties arrive with remote access.") }
                 }
             }
-            .navigationDestination(isPresented: $settingUp) { ModuleSetupView() }
+            .navigationDestination(isPresented: $settingUp) { ModuleSetupView(closeAll: { dismiss() }) }
             .navigationTitle("Add controller")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

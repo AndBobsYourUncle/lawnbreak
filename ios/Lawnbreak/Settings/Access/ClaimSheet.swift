@@ -7,6 +7,7 @@ struct ClaimSheet: View {
     let controller: ControllerStore
     enum Mode { case claim, reset, unclaim }
     var mode = Mode.claim
+    var closesWhenClaimed = false      // the guided setup carries on by itself
     private var reset: Bool { mode == .reset }        // ownership reset: three turns, everyone else loses access, this phone owns it
     private var unclaim: Bool { mode == .unclaim }    // reset access: three turns, everyone loses access, nobody owns it
     private var threeTurns: Bool { mode != .claim }
@@ -109,7 +110,7 @@ struct ClaimSheet: View {
         .interactiveDismissDisabled(stage == "turn_off" || stage == "turn_back")
         #if DEBUG
         // -debugClaimGo YES: press Start/Reset straight away (sims only), to run the dial flow in the simulator
-        .task { if UserDefaults.standard.bool(forKey: "debugClaimGo"), controller.id.hasPrefix("sim-") { await start() } }
+        .task { if UserDefaults.standard.bool(forKey: "debugClaimGo"), controller.id.hasPrefix("sim-") { if name.isEmpty { name = "Nick" }; await start() } }
         #endif
     }
 
@@ -143,6 +144,7 @@ struct ClaimSheet: View {
                     // the controller's clock follows this phone's time zone (the person claiming is standing next to it);
                     // changeable in Settings → Controller. Older modules don't know it: ignored.
                     if stage == "claimed" { _ = try? await api.setClock(tz: TimeZone.current.identifier) }
+                    if stage == "claimed", closesWhenClaimed { dismiss(); return }
                     if stage == "error" { error = "Someone else claimed it first." }
                 } else {
                     stage = c.stage == "unclaimed" ? "expired" : c.stage

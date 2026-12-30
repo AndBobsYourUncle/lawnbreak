@@ -311,6 +311,10 @@ public struct ModuleAPI {
         try await call("PUT", "api/wifi", json: ["ssid": ssid, "sealed": try Seal.seal(password, toBox: box)], as: WifiJoining.self)
     }
 
+    /// Setup is over: the module takes its own network down. Firmware up to 0.1.3 does that after a minute by itself.
+    public func wifiDone() async throws { _ = try await call("POST", "api/wifi/done", json: [:], as: WifiDone.self) }
+    private struct WifiDone: Codable { let ok: Bool }
+
     private struct SealedBackup: Codable { let id: String; let name: String; let at: Int; let sealed: String }
     private struct Restored: Codable { let id: String }
     /// Everything the module keeps, its valve box photos included (docs/moving-a-module.md). Straight to the module,
@@ -321,7 +325,9 @@ public struct ModuleAPI {
         let r = try await call("POST", "api/backup", json: ["to": to], timeout: 60, as: SealedBackup.self)
         guard let contents = try? Seal.open(r.sealed, with: key) else { throw ModuleError.badReply }
         var photos: [Int: Data] = [:]
-        for b in try await valves() where b.photo != nil { photos[b.id] = try await valvePhoto(b.id) }
+        for b in try await valves() where b.photo != nil {
+            do { photos[b.id] = try await valvePhoto(b.id) } catch ModuleError.refused { continue }   // it lost that one: save the rest
+        }
         return ModuleBackup(id: r.id, name: r.name, at: r.at, contents: contents, photos: photos)
     }
     /// The module takes on the backup and restarts as the module it came from. Its photos go after that (setValvePhoto).

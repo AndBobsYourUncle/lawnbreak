@@ -15,6 +15,7 @@ struct TodayView: View {
     @State private var noteZone: ModuleStatus.Zone?
     @State private var flagZone: ModuleStatus.Zone?
     @State private var flagNote = ""
+    @State private var finishingSetup = UserDefaults.standard.bool(forKey: "debugFinishSetup")
     @State private var valves = false      // the module keeps valve boxes (firmware from 0.1.4 on), and there's something to see or add
 
     /// The zone cards: hidden (unused) zones only when asked for, or while one is watering anyway (from the dial).
@@ -94,6 +95,7 @@ struct TodayView: View {
                         ConnectionBanner()   // can't connect and nothing to show: say why, big
                     }
                     if !(store.status == nil && store.noAccess) {   // not added: nothing to wait for
+                    if store.needsSetup { FinishSetupCard(open: $finishingSetup) }
                     HeroCard()
                     // Before the first status: the same cards, greyed out (not stand-ins swapped for the real ones,
                     // which briefly showed both and slid). Only their contents change when it arrives.
@@ -170,6 +172,7 @@ struct TodayView: View {
                     }
                     }
                 }
+                .sheet(isPresented: $finishingSetup) { NavigationStack { ModuleSetupView(finishing: store) } }
                 .padding(.horizontal)
                 .padding(.bottom, 24)
                 .frame(maxWidth: 1000)                // fills an iPad held upright; a column on a wide Mac window

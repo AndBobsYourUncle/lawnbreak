@@ -32,7 +32,7 @@ struct ControllerRow: View {
                     .frame(width: 42, height: 42)
                     .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(controller.name).font(.lbCardTitle).lineLimit(1)
+                    Text(fleet.label(controller.name, controller.id)).font(.lbCardTitle).lineLimit(1)
                     Text((controller.viaRelay ? "Via relay · " : "") + detail).font(.lbCaption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 8)
@@ -57,7 +57,7 @@ struct ControllerRow: View {
         case .delay: return Theme.sun
         case .offline, .noController: return Theme.alert
         case .off, .connecting: return .secondary
-        case .ok: return Theme.sproutText
+        case .ok: return controller.needsSetup ? Theme.sun : Theme.sproutText
         }
     }
 
@@ -69,7 +69,7 @@ struct ControllerRow: View {
         case .noController: return "No controller"
         case .off: return "Off"
         case .connecting: return "Connecting"
-        case .ok: return "Idle"
+        case .ok: return controller.needsSetup ? "New" : "Idle"
         }
     }
 
@@ -81,6 +81,7 @@ struct ControllerRow: View {
         case .delay:
             if let d = s?.rain_delay_days { return "Resumes in \(d) day\(d == 1 ? "" : "s")" }
         case .ok:
+            if controller.needsSetup { return "Open it to finish setup" }
             if let n = controller.nextRun {
                 return "Next: " + n.date.formatted(.dateTime.weekday(.abbreviated).hour().minute()) + " · \(n.program.title)"
             }
