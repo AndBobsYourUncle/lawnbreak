@@ -2,6 +2,7 @@
 // The same module as the Pi's (platform/linux/main.cpp): the controller session, the API and web page, the relay,
 // Home Assistant, weather, alerts, history. Only this layer differs: Wi-Fi, flash storage, mDNS, NTP, and the
 // controller line on core 1.
+#include <atomic>
 #include <dirent.h>
 #include <strings.h>
 
@@ -180,10 +181,17 @@ extern "C" void app_main() {
 
   // the last resort: BOOT held 10 s forgets everything the module knows (its Wi-Fi, who has access, its settings and
   // logs, its key) and it starts over as new. Before anything else, so it works even if the rest won't start.
+  static std::atomic<rb::Controller*> controller{nullptr};   // for the LED, which starts first
   lbbutton::start([] {
     remove(kState); remove(kActivity); remove(kHistory);
     remove_photos();
     nvs_flash_erase();   // the saved Wi-Fi network
+  }, [] {
+    if (!lbwifi::on()) return lbwifi::trying() ? rb::Led::Joining : rb::Led::Setup;
+    rb::Controller* c = controller;
+    if (!c) return rb::Led::Joining;
+    rb::Status st = c->status();
+    return !st.connected ? rb::Led::NoController : st.active.empty() ? rb::Led::Ok : rb::Led::Watering;
   });
 
   static rb::Esp32Link link;
@@ -203,6 +211,7 @@ extern "C" void app_main() {
   mdns_service_add(nullptr, "_lawnbreak", "_tcp", kPort, txt, 1);
 
   static rb::Controller ctl(link);
+  controller = &ctl;
   thread_cfg("flash", 0, 6, 16384);   // the flash writer (on_flash_task): first, so its 16 KB is one unbroken block
   std::thread(flash_worker).detach();
   thread_cfg("controller", 1, 20, 12288);   // core 1, above the network tasks: the Manchester timing
@@ -264,6 +273,7 @@ extern "C" void app_main() {
   wh.status = lbwifi::status_json;
   wh.scan = lbwifi::scan_json;
   wh.join = lbwifi::join;
+  wh.done = lbwifi::setup_done;
   api.set_wifi(wh);
   api.set_captive(lbwifi::own_on);
   api.set_updater([](const std::string& image, std::string& version, std::string& err) {

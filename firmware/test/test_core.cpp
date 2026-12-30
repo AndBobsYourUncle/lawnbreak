@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <thread>
 
+#include "../core/captive.hpp"
+#include "../core/led.hpp"
 #include "../core/api.hpp"
 #include "../core/auth.hpp"
 #include "../core/seal.hpp"
@@ -1351,6 +1353,37 @@ static void test_controller_and_api() {
             "the sealed password opened and reached the radio");
       CHECK(wait_for([&] { return app.handle("GET", "/api/wifi", "", bearer(t2)).body.find("\"note\":\"Joined Home\"") != std::string::npos; }, 3000),
             "the status says how it went");
+      bool own_up = true;
+      wh.done = [&] { own_up = false; };
+      app.set_wifi(wh);
+      app.set_captive([&] { return own_up; });
+      r = app.handle("GET", "/hotspot-detect.html", "");
+      CHECK(r.status == 302 && r.location == "http://192.168.4.1/" && r.body.empty(), "the setup network: a phone's internet check is sent to the page");
+      CHECK(app.handle("GET", "/", "").status == 200, "which is the page itself");
+      CHECK(app.handle("POST", "/api/wifi/done", "{}").status == 200 && !own_up, "the phone is done: the setup network goes, whoever says so");
+      CHECK(app.handle("GET", "/hotspot-detect.html", "").status == 404, "and there's no portal any more");
+      app.set_captive(nullptr);
+      {
+        auto ask = [](uint8_t type, uint8_t* b) {   // apple.com, as a phone sends it (with an EDNS record on the end)
+          const uint8_t q[] = {0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 5, 'a', 'p', 'p', 'l', 'e', 3, 'c', 'o', 'm', 0, 0, type, 0, 1,
+                               0, 0, 41, 4, 0xd0, 0, 0, 0, 0, 0, 0};
+          memcpy(b, q, sizeof q);
+          return captive_reply(b, sizeof q, 512);
+        };
+        uint8_t b[512];
+        CHECK(ask(1, b) == 27 + 16 && b[7] == 1 && b[11] == 0 && b[39] == 192 && b[42] == 1 && b[0] == 0x12, "portal DNS: IPv4 is the module");
+        CHECK(ask(28, b) == 27 && b[7] == 0 && (b[3] & 15) == 0, "portal DNS: IPv6 has no record, not a wrong one");
+        CHECK(ask(65, b) == 27 && b[7] == 0, "nor HTTPS");
+        CHECK(captive_reply(b, 27, 512) == 0 && captive_reply(b, 8, 512) == 0, "a reply or a scrap gets nothing");
+        ask(1, b);
+        b[2] = 1; b[12] = 60;
+        CHECK(captive_reply(b, 27, 512) == 0, "nor a name that runs off the end");
+      }
+      {
+        auto lit = [](Led l) { int n = 0; for (int t = 0; t < 12000; t += 50) n += led_on(l, t); return n * 50 / 12; };   // per thousand
+        CHECK(lit(Led::Ok) < 30 && lit(Led::Ok) > 0 && lit(Led::Watering) > 900 && lit(Led::Setup) == 500 && lit(Led::Joining) == 500 &&
+                  lit(Led::NoController) > lit(Led::Ok) && led_on(Led::Joining, 0) && !led_on(Led::Joining, 250), "the LED: a pattern for each state");
+      }
       std::string other_priv, other_pub;
       p256_keypair(other_priv, other_pub);
       std::string bad = "{\"ssid\":\"Home\",\"sealed\":\"" + seal_for(other_pub, "x") + "\"}";

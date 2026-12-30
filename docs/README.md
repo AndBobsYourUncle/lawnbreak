@@ -6,6 +6,7 @@
 | [`onboarding-a-controller.md`](onboarding-a-controller.md) | Working out a new controller with the module's debug API, by hand or with an AI agent |
 | [`smart-watering.md`](smart-watering.md) | Smart watering: how often and when it waters, lawns and beds, sprinklers, sun, and learning from how things look |
 | [`moving-a-module.md`](moving-a-module.md) | Backing a module up, and moving everything to a new one without inviting anyone again |
+| [`module-led.md`](module-led.md) | What the module's light means |
 | [`valve-boxes.md`](valve-boxes.md) | Valve boxes: marking them from a phone, importing a GPS survey (CSV), and importing it again |
 | [`mowing.md`](mowing.md) | Mowing: how high for each grass, about when, and learning from Mowed it |
 | [`feeding.md`](feeding.md) | Feeding: the yard's growing season, when to feed, and how much to weigh out |

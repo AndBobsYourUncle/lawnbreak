@@ -23,6 +23,7 @@ struct Response {
   int status = 200;
   std::string type = "application/json";
   std::string body;
+  std::string location = {};   // a redirect (302)
 };
 
 class Api {
@@ -68,10 +69,12 @@ class Api {
     std::function<std::string()> scan;     // JSON array: [{"ssid","rssi","secure"}]
     // Try `ssid`; keep the network it had if that fails. Slow (seconds): called on its own thread.
     std::function<bool(const std::string& ssid, const std::string& password, std::string& err)> join;
+    std::function<void()> done;            // setup is over: take the module's own network down now, if it has joined another
   };
   void set_wifi(WifiHooks h) { wifi_ = std::move(h); }
-  // While the module's own setup network is up: any page a phone asks for is the web page, so joining it opens the
-  // page by itself (iOS, Android and Windows check a known page and show the portal when it isn't what they expect).
+  // While the module's own setup network is up: any page a phone asks for sends it to the web page, so joining it opens
+  // the page by itself (iOS, Android and Windows check a known page and show the portal when it isn't what they expect).
+  // A redirect, not the page: phones check several times over, and the page is 100 KB.
   void set_captive(std::function<bool()> on) { captive_ = std::move(on); }
   // Updates over Wi-Fi, where the platform can (the ESP32: two app slots). Writes the image to the spare slot and
   // checks it; on success the platform restarts into it a moment later (and rolls back if it doesn't run cleanly).

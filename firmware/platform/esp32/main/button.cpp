@@ -12,7 +12,7 @@ namespace {
 constexpr int kHoldMs = 10000;
 }  // namespace
 
-void start(std::function<void()> wipe) {
+void start(std::function<void()> wipe, std::function<rb::Led()> status) {
   const gpio_num_t kButton = lbboard::pins().button, kLed = lbboard::pins().led;
   const int kOn = lbboard::pins().led_on, kOff = !kOn;
   gpio_config_t b{};
@@ -25,13 +25,20 @@ void start(std::function<void()> wipe) {
   l.mode = GPIO_MODE_OUTPUT;
   gpio_config(&l);
   gpio_set_level(kLed, kOff);
-  std::thread([wipe, kButton, kLed, kOn, kOff] {
-    int64_t down_at = 0;
+  std::thread([wipe, status, kButton, kLed, kOn, kOff] {
+    int64_t down_at = 0, asked = 0, since = 0;
+    rb::Led led = rb::Led::Joining;
     for (;;) {
       std::this_thread::sleep_for(std::chrono::milliseconds(50));
       int64_t now = esp_timer_get_time() / 1000;
       if (gpio_get_level(kButton) != 0) {   // not pressed
-        if (down_at) { down_at = 0; gpio_set_level(kLed, kOff); }
+        down_at = 0;
+        if (now - asked >= 500) {
+          asked = now;
+          rb::Led s = status();
+          if (s != led) { led = s; since = now; }   // each pattern from its start
+        }
+        gpio_set_level(kLed, rb::led_on(led, now - since) ? kOn : kOff);
         continue;
       }
       if (!down_at) down_at = now;

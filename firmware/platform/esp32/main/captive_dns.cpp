@@ -4,8 +4,9 @@
 
 #include <sys/socket.h>
 #include <netinet/in.h>
-#include <cstring>
 #include <thread>
+
+#include "captive.hpp"
 
 namespace lbdns {
 
@@ -21,20 +22,9 @@ void start(std::function<bool()> active) {
     for (;;) {
       sockaddr_in from{};
       socklen_t fl = sizeof from;
-      int n = recvfrom(fd, buf, sizeof buf - 16, 0, reinterpret_cast<sockaddr*>(&from), &fl);
-      if (n < 12 || !active()) continue;
-      // the question as it came, then one answer: a pointer to the name, type A, class IN, TTL 10 s, 192.168.4.1
-      int q = 12;
-      while (q < n && buf[q]) q += buf[q] + 1;
-      q += 5;   // the name's end, QTYPE, QCLASS
-      if (q > n) continue;
-      buf[2] = 0x84;   // a response, authoritative
-      buf[3] = 0x00;
-      buf[6] = 0; buf[7] = 1;   // one answer
-      buf[8] = buf[9] = buf[10] = buf[11] = 0;
-      const uint8_t ans[] = {0xc0, 0x0c, 0, 1, 0, 1, 0, 0, 0, 10, 0, 4, 192, 168, 4, 1};
-      memcpy(buf + q, ans, sizeof ans);
-      sendto(fd, buf, q + sizeof ans, 0, reinterpret_cast<sockaddr*>(&from), fl);
+      int n = recvfrom(fd, buf, sizeof buf, 0, reinterpret_cast<sockaddr*>(&from), &fl);
+      if (n <= 0 || !active()) continue;
+      if (int len = rb::captive_reply(buf, n, sizeof buf)) sendto(fd, buf, len, 0, reinterpret_cast<sockaddr*>(&from), fl);
     }
   }).detach();
 }

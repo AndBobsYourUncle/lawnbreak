@@ -67,11 +67,13 @@ int main(int argc, char** argv) {
   // the page's Wi-Fi setup in a browser. Any network with password "right-password" joins; anything else fails.
   if (getenv("LB_SIM_WIFI")) {
     static std::string sim_ssid;
-    static bool sim_joined = false;
+    static bool sim_joined = false, sim_own = true;
     rb::Api::WifiHooks wh;
     wh.status = [] { return "{\"joined\":" + std::string(sim_joined ? "true" : "false") + ",\"ssid\":\"" + sim_ssid +
                                "\",\"rssi\":-58,\"ip\":\"" + std::string(sim_joined ? "192.168.1.77" : "192.168.4.1") +
-                               "\",\"own\":\"Lawnbreak-51AB\",\"own_on\":" + (sim_joined ? "false" : "true") + "}"; };
+                               "\",\"own\":\"Lawnbreak-51AB\",\"own_on\":" + (sim_own ? "true" : "false") + "}"; };
+    wh.done = [] { sim_own = !sim_joined; };
+    api.set_captive([] { return sim_own; });
     wh.scan = [] { return std::string("[{\"ssid\":\"Home Network\",\"rssi\":-52,\"secure\":true},{\"ssid\":\"Neighbours\",\"rssi\":-80,\"secure\":true},{\"ssid\":\"Cafe\",\"rssi\":-70,\"secure\":false}]"); };
     wh.join = [](const std::string& ss, const std::string& pw, std::string& err) {
       std::this_thread::sleep_for(std::chrono::seconds(3));

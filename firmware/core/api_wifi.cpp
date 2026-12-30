@@ -3,6 +3,7 @@
 //   GET  /api/wifi/scan   the networks it can see
 //   PUT  /api/wifi        {"ssid","sealed"}: the password sealed to the module's key (core/seal.hpp), because the
 //                         module's setup network is open. Owner only once claimed (a neighbour can't move it).
+//   POST /api/wifi/done   the phone has seen how it went: take the setup network down (only once it has joined another)
 // The change happens on its own thread: the module tries the new network and keeps the old one if that fails,
 // so the reply comes before the move (the phone asking may be about to lose it).
 #include <chrono>
@@ -65,7 +66,11 @@ Response Api::wifi_route(const std::string& method, const std::vector<std::strin
     }).detach();
     return {200, "application/json", "{\"ok\":true,\"joining\":" + json::str(ssid) + ",\"local\":" + json::str(local_name_) + "}"};
   }
-  return error(405, "GET /api/wifi, GET /api/wifi/scan, PUT /api/wifi");
+  if (method == "POST" && p.size() == 3 && p[2] == "done") {
+    if (wifi_.done) wifi_.done();
+    return {200, "application/json", "{\"ok\":true}"};
+  }
+  return error(405, "GET /api/wifi, GET /api/wifi/scan, PUT /api/wifi, POST /api/wifi/done");
 }
 
 // POST /api/update (owner): the body is a firmware image (lawnbreak.bin from an ESP-IDF build).

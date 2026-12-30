@@ -1729,6 +1729,7 @@ Need need_for(const std::string& m, const std::vector<std::string>& p) {
   const std::string& r = p[1];
   if (m == "GET" && r == "info") { n.open = true; return n; }
   if (r == "claim" || (r == "invites" && p.size() == 3 && p[2] == "redeem")) { n.open = true; return n; }
+  if (r == "wifi" && p.size() == 3 && p[2] == "done") { n.open = true; return n; }   // only ever closes the open setup network
   if (r == "web" && p.size() == 2 && m == "GET") { n.open = true; return n; }   // the login page asks: is there a password?
   if (r == "esphome") { n.perm = Perm::Owner; return n; }   // even reading: it shows Home Assistant's key
   if (m == "GET") return n;   // status, programs, activity, whoami...
@@ -1819,7 +1820,7 @@ Response Api::authorize_events(const std::string& path, const Headers& headers) 
 Response Api::handle(const std::string& method, const std::string& path, const std::string& body, const Headers& headers) {
   std::vector<std::string> p = split_path(path);
   if (!p.empty() && p[0] != "api") {
-    if (method == "GET" && captive_ && captive_()) return {200, "text/html; charset=utf-8", web_ ? web_ : ""};   // the setup portal
+    if (method == "GET" && captive_ && captive_()) return {302, "text/plain", "", "http://192.168.4.1/"};   // the setup portal
     return error(404, "not found");
   }
   if (p.size() == 2 && p[1] == "calendar.ics" && method == "GET") return calendar_route(method, p, path, headers);

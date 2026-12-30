@@ -1,6 +1,7 @@
 #include "wifi.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <mutex>
 #include <thread>
@@ -25,6 +26,8 @@ esp_netif_t* ap = nullptr;
 std::string own;
 bool joined = false, ap_on = false, have_saved = false;
 int64_t lost_at = 0;
+int64_t keep_own_until = 0;   // someone is setting it up: the setup network stays until they're done (setup_done), or this
+std::atomic<bool> own_done{false}, joining{false};
 std::mutex mu;   // join() and the monitor
 
 int64_t now_ms() { return esp_timer_get_time() / 1000; }
@@ -99,17 +102,19 @@ void own_down() {
 }
 
 // The unplanned loss: two minutes without the saved network brings up the setup network; a minute back on it
-// takes it down again.
+// takes it down again. After a setup it waits for the phone to say it's done, for up to five minutes: taking the network
+// away closes the phone's setup window, with whatever it was saying.
 void monitor() {
   int64_t back_since = 0;
   for (;;) {
-    std::this_thread::sleep_for(std::chrono::seconds(5));
+    std::this_thread::sleep_for(std::chrono::seconds(1));
     std::lock_guard<std::mutex> g(mu);
+    bool done = own_done.exchange(false);
     if (!have_saved) continue;
     if (!joined && lost_at && now_ms() - lost_at > 120000) own_up();
     if (joined) {
       if (!back_since) back_since = now_ms();
-      if (ap_on && now_ms() - back_since > 60000) own_down();
+      if (ap_on && (done || (now_ms() - back_since > 60000 && now_ms() > keep_own_until))) own_down();
     } else back_since = 0;
   }
 }
@@ -150,6 +155,10 @@ std::string address() {
 }
 
 bool own_on() { return ap_on; }
+bool on() { return joined; }
+bool trying() { return !joined && (joining || (have_saved && !ap_on)); }
+
+void setup_done() { own_done = true; }   // within a second: the reply gets out first
 
 std::string status_json() {
   std::string ssid;
@@ -186,6 +195,7 @@ bool join(const std::string& ssid, const std::string& password, std::string& err
   std::string old_ssid, old_pass;
   bool had = load(old_ssid, old_pass);
   bool was_on = ap_on;
+  joining = true;
   if (!ap_on) own_up();   // stay reachable on the setup network while it tries (and if it fails)
   have_saved = true;
   xEventGroupClearBits(events, kGotIp | kFailed);
@@ -193,10 +203,11 @@ bool join(const std::string& ssid, const std::string& password, std::string& err
   set_sta(ssid, password);
   esp_wifi_connect();
   EventBits_t b = xEventGroupWaitBits(events, kGotIp | kFailed, pdFALSE, pdFALSE, pdMS_TO_TICKS(25000));
+  joining = false;
   if (b & kGotIp) {
     store(ssid, password);
     printf("wifi: joined %s\n", ssid.c_str());
-    // the setup network goes down in a minute (monitor()), once the phone has had time to see it worked
+    keep_own_until = was_on ? now_ms() + 300000 : 0;   // monitor() takes the setup network down
     return true;
   }
   err = (b & kFailed) ? "the password looks wrong" : "no answer (out of range, or a mistyped name)";

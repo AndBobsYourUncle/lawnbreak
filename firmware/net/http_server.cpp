@@ -38,6 +38,7 @@ const char* reason(int code) {
   switch (code) {
     case 200: return "OK";
     case 204: return "No Content";
+    case 302: return "Found";
     case 400: return "Bad Request";
     case 401: return "Unauthorized";
     case 403: return "Forbidden";
@@ -176,6 +177,7 @@ void HttpServer::connection(int fd) {
   // calendar apps (and Home Assistant's Remote Calendar) log in with HTTP Basic when asked
   std::string challenge = r.status == 401 && path.find("calendar.ics") != std::string::npos ? "WWW-Authenticate: Basic realm=\"Lawnbreak calendar\"\r\n" : "";
   std::string out = "HTTP/1.1 " + std::to_string(r.status) + " " + reason(r.status) + "\r\n" + challenge +
+                    (r.location.empty() ? "" : "Location: " + r.location + "\r\n") +
                     "Content-Type: " + r.type + "\r\n" + kCors + "Cache-Control: no-store\r\n" +
                     "Content-Length: " + std::to_string(r.body.size()) + "\r\nConnection: close\r\n\r\n" + r.body;
   send_all(fd, out);

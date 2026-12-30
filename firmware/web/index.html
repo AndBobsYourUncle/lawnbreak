@@ -139,8 +139,8 @@ button.small{padding:5px 12px;font-size:14px}
   <section class="card" id="setup" hidden>
     <p class="eyebrow">New module</p>
     <div class="big" style="font-weight:800;font-size:26px">Set up your Lawnbreak module</div>
-    <p>First it needs your home Wi-Fi. Pick your network and type its password. After that, open the Lawnbreak app:
-      it finds the module by itself.</p>
+    <p>First it needs your home Wi-Fi. Pick your network and type its password. Then you'll finish in the
+      Lawnbreak app.</p>
     <div class="actions"><button id="setupGo">Choose your Wi-Fi</button></div>
     <p class="sub" style="margin:14px 0 0"><a href="#" id="setupSkip">Show the full controller page instead</a></p>
   </section>
@@ -804,9 +804,12 @@ function wifiSheet() {
     const show = (h, p, done) => {
       el.innerHTML = `<h3>${h}</h3><p>${p}</p>` + (done ? '<div class="bar"><button id="wDone">Done</button></div>' : "");
       el.scrollTop = 0;
-      if (done) $("wDone").onclick = closeSheet;
+      if (done) $("wDone").onclick = async () => {   // the setup network goes now, which closes this window on a phone
+        closeSheet();
+        try { await api("POST", "/api/wifi/done", {}); } catch (e) {}
+      };
     };
-    show(`Joining ${esc(ssid)}…`, "This takes up to a minute. Keep this open.");
+    show(`Joining ${esc(ssid)}…`, "This takes up to a minute. If this window closes by itself, it worked: open the <b>Lawnbreak app</b> to finish.");
     // the owner's time zone, from this phone, so the module keeps the controller's clock in local time (it won't touch
     // the clock without one); quietly skipped if the module doesn't know the zone or isn't open to this page
     try { const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; if (tz) await api("PUT", "/api/clock", { tz }); } catch (e) {}
@@ -814,16 +817,16 @@ function wifiSheet() {
     try { r = await api("PUT", "/api/wifi", { ssid, sealed: LBSeal.sealFor(BOX, pw) }); }
     catch (e) { wifiSheet(); $("wSsid").value = ssid; $("wMsg").innerHTML = `<p><b>${esc(e.message)}</b></p>`; return; }
     const where = r.local ? `<a href="http://${esc(r.local)}">${esc(r.local)}</a>` : "";
-    const joined = `${esc(S ? S.name : "Lawnbreak")} is on <b>${esc(ssid)}</b>. Its setup network turns off now, and this ${dev} goes back to your Wi-Fi by itself.
-      Then open the <b>Lawnbreak app</b>: it finds the module on its own${where ? ` (or open ${where} in a browser)` : ""}.`;
+    const joined = `${esc(S ? S.name : "Lawnbreak")} is on <b>${esc(ssid)}</b>.</p><p><b>Next:</b> tap Done, then open the <b>Lawnbreak app</b> to finish.
+      This ${dev} goes back to your own Wi-Fi by itself.${where ? `</p><p class="sub">No app? Open ${where} in a browser.` : ""}`;
     for (let i = 0; i < 20; i++) {   // while this phone can still reach it
       await new Promise(res => setTimeout(res, 2000));
       let w;
       try { w = await api("GET", "/api/wifi"); }
-      catch (e) { show("Done", joined, true); return; }   // it left its own network: that's it joining
+      catch (e) { show("It's on your Wi-Fi", joined, true); return; }   // it left its own network: that's it joining
       if (w.note && !w.note.startsWith("Joining")) {
         W = w; loadWifi();
-        if (w.joined && w.ssid === ssid) { show("Done", joined, true); return; }
+        if (w.joined && w.ssid === ssid) { show("It's on your Wi-Fi", joined, true); return; }
         wifiSheet(); $("wSsid").value = ssid;
         $("wMsg").innerHTML = `<p><b>Couldn't join ${esc(ssid)}.</b> ${esc(w.note)}</p>`;
         return;
