@@ -4,6 +4,8 @@
 //   PUT  /api/wifi        {"ssid","sealed"}: the password sealed to the module's key (core/seal.hpp), because the
 //                         module's setup network is open. Owner only once claimed (a neighbour can't move it).
 //   POST /api/wifi/done   the phone has seen how it went: take the setup network down (only once it has joined another)
+//   POST /api/wifi/app    the app is setting it up: an iPhone's internet check is told all is well for the next minute,
+//                         so the setup page doesn't open on top of the app
 // The change happens on its own thread: the module tries the new network and keeps the old one if that fails,
 // so the reply comes before the move (the phone asking may be about to lose it).
 #include <chrono>
@@ -19,7 +21,22 @@ namespace {
 Response error(int code, const std::string& msg) {
   return {code, "application/json", "{\"ok\":false,\"error\":" + json::str(msg) + "}"};
 }
+int64_t now_ms() {
+  return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() + 1;
+}
 }  // namespace
+
+bool Api::app_here() const { return app_here_ms_ && now_ms() - app_here_ms_ < 60000; }
+
+// Any page asked for on the setup network, other than the module's own.
+Response Api::portal(const std::vector<std::string>& p) {
+  bool iphone = p.back() == "hotspot-detect.html" || (p.size() == 3 && p[0] == "library" && p[2] == "success.html");
+  if (iphone) {
+    for (int waited = 0; waited < captive_hold_ms_ && !app_here(); waited += 50) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    if (app_here()) return {200, "text/html", "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>"};   // word for word what iOS expects
+  }
+  return {302, "text/plain", "", "http://192.168.4.1/"};
+}
 
 Response Api::wifi_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const std::string& who) {
   if (!wifi_.status) {
@@ -65,6 +82,10 @@ Response Api::wifi_route(const std::string& method, const std::vector<std::strin
       log(who, ok ? "Moved to the Wi-Fi network " + ssid : "Tried the Wi-Fi network " + ssid + " and couldn't join it");
     }).detach();
     return {200, "application/json", "{\"ok\":true,\"joining\":" + json::str(ssid) + ",\"local\":" + json::str(local_name_) + "}"};
+  }
+  if (method == "POST" && p.size() == 3 && p[2] == "app") {
+    app_here_ms_ = now_ms();
+    return {200, "application/json", "{\"ok\":true}"};
   }
   if (method == "POST" && p.size() == 3 && p[2] == "done") {
     if (wifi_.done) wifi_.done();

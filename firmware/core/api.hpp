@@ -75,7 +75,9 @@ class Api {
   // While the module's own setup network is up: any page a phone asks for sends it to the web page, so joining it opens
   // the page by itself (iOS, Android and Windows check a known page and show the portal when it isn't what they expect).
   // A redirect, not the page: phones check several times over, and the page is 100 KB.
-  void set_captive(std::function<bool()> on) { captive_ = std::move(on); }
+  // The app sets a module up itself, and iOS would open the page on top of it: so the app says it's there as soon as it
+  // joins (POST /api/wifi/app), and an iPhone's check waits up to `hold_ms` for that before it's sent to the page.
+  void set_captive(std::function<bool()> on, int hold_ms = 2500) { captive_ = std::move(on); captive_hold_ms_ = hold_ms; }
   // Updates over Wi-Fi, where the platform can (the ESP32: two app slots). Writes the image to the spare slot and
   // checks it; on success the platform restarts into it a moment later (and rolls back if it doesn't run cleanly).
   using Updater = std::function<bool(const std::string& image, std::string& version, std::string& err)>;
@@ -318,6 +320,10 @@ class Api {
   std::string debug_backup_;
   WifiHooks wifi_;
   std::function<bool()> captive_;
+  int captive_hold_ms_ = 0;
+  std::atomic<int64_t> app_here_ms_{0};   // when the app last said it's setting this module up
+  bool app_here() const;
+  Response portal(const std::vector<std::string>& p);
   Updater updater_;
   std::string version_;
   Fetch download_;
