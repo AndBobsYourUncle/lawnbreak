@@ -106,13 +106,15 @@ struct GroupFeedingSections: View {
     }
 
     /// The first time, the module learns the yard's year (a minute or so): ask again until it has.
-    static func load(_ api: ModuleAPI) async throws -> FeedingState {
+    /// `show` gets each answer, so the page can say it's learning meanwhile.
+    static func load(_ api: ModuleAPI, show: (FeedingState) -> Void) async throws {
         var r = try await api.feeding()
+        show(r)
         for _ in 0..<11 where r.climate.loading {
-            try? await Task.sleep(for: .seconds(10))
+            try await Task.sleep(for: .seconds(10))
             r = try await api.feeding()
+            show(r)
         }
-        return r
     }
 
     static func lb(_ v: Double) -> String { v.formatted(.number.precision(.fractionLength(0...1))) + " lb" }

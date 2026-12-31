@@ -11,6 +11,7 @@ private let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent
 final class FirmwareRepliesTests: XCTestCase {
     func testEveryReleasedFirmwareDecodes() throws {
         struct Dry: Decodable { let events: [DryEvent] }
+        struct Valves: Decodable { let valves: [ValveBox] }
         let types: [String: Decodable.Type] = [
             "info": ModuleInfo.self, "status": ModuleStatus.self, "programs": ProgramsReply.self, "wifi": WifiState.self,
             "wifi-scan": WifiScan.self, "relay": RelayState.self, "alerts": ModuleAPI.AlertsState.self,
@@ -18,6 +19,7 @@ final class FirmwareRepliesTests: XCTestCase {
             "weather": WeatherState.self, "history": HistoryReply.self, "claim": ClaimState.self, "whoami": Grant.self,
             "grants": AccessList.self, "clock": ModuleAPI.ClockState.self, "dry": Dry.self, "web": ModuleAPI.WebState.self,
             "activity": ActivityReply.self, "update": UpdateState.self,
+            "smart": SmartState.self, "feeding": FeedingState.self, "mowing": MowingState.self, "valves": Valves.self,
         ]
         let sets = try FileManager.default.contentsOfDirectory(atPath: fixtures.path).filter { $0.hasPrefix("firmware-") }
         XCTAssertFalse(sets.isEmpty, "no saved firmware replies in \(fixtures.path)")
@@ -125,6 +127,8 @@ final class AppRequestsTests: XCTestCase {
         _ = try? await api.setSmart(["check_ins": true, "zones": [
             ["zone": 1, "group": "Back lawn", "heads": "rotor", "rate_in_hr": 0.5, "plant": "tall_fescue", "soil": "sand", "sun": "full"],
             ["zone": 2, "group": "Back lawn", "heads": "spray", "rate_in_hr": 1.5, "plant": "tall_fescue", "soil": "sand", "sun": "part"]]])
+        _ = try? await api.setSmart(["zones": [["zone": 3, "group": "Strip", "plant": "tall_fescue"]]])   // just a group
+        _ = try? await api.setSmart(["zones": [["zone": 3, "group": ""]]])
         _ = try? await api.setProgramSmart("D", ["on": true, "groups": ["Back lawn"], "win_from": 0, "win_to": 480])
         _ = try? await api.reportSmart(zone: 1, looks: "dry"); _ = try? await api.reportSmart(zones: [2], looks: "fine")
         _ = try? await api.previewSmart(); _ = try? await api.runSmart()

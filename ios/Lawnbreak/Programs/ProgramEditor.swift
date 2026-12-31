@@ -17,6 +17,8 @@ struct ProgramEditor: View {
     @State private var smart: SmartState?
     @State private var smartBusy = false
     @State private var smartAdding = false
+    @State private var smartChoosing = false          // which of your groups, or a new one
+    @State private var smartFinishing: ZoneGroup?     // a group that needs its sprinklers first
     @State private var smartError: String?
     @State private var howItWorks = false
 
@@ -224,6 +226,13 @@ struct ProgramEditor: View {
                 setSmart(["on": true, "groups": [name]])
             }
         }
+        .sheet(item: $smartFinishing) { l in
+            SmartZoneSetup(controller: store, free: [], taken: [], state: $smart, finishing: l) { name in setSmart(["on": true, "groups": [name]]) }
+        }
+        .confirmationDialog("What should it water?", isPresented: $smartChoosing, titleVisibility: .visible) {
+            ForEach(unreadyGroups) { l in Button(l.name) { smartFinishing = l } }
+            if !freeZones.isEmpty { Button("A new lawn or bed") { smartAdding = true } }
+        } message: { Text("You can add more after.") }
         .confirmationDialog("Run Program \(letter) now?", isPresented: $confirmRun, titleVisibility: .visible) {
             Button("Run now") { store.runProgram(letter) }
         } message: {
@@ -253,6 +262,13 @@ struct ProgramEditor: View {
         return (store.status?.zones ?? []).filter { !$0.isHidden && !used.contains($0.zone) }.map(\.zone)
     }
 
+    /// Groups no other smart program waters, and the ones of those that still need their sprinklers.
+    private var openGroups: [ZoneGroup] {
+        let owned = Set(store.programs.filter { $0.program != letter && $0.isSmart }.flatMap { $0.smart?.groups ?? [] })
+        return ZoneGroup.all(smart).filter { !owned.contains($0.name) }
+    }
+    private var unreadyGroups: [ZoneGroup] { openGroups.filter { !$0.ready } }
+
     private func loadSmart() async {
         guard let api = store.api else { return }
         do { smart = try await api.smart(); smartError = nil } catch { smartError = error.localizedDescription }
@@ -266,9 +282,9 @@ struct ProgramEditor: View {
             defer { smartBusy = false }
             if !on { setSmart(["on": false]); return }
             if smart == nil { await loadSmart() }
-            let owned = Set(store.programs.filter { $0.program != letter && $0.isSmart }.flatMap { $0.smart?.groups ?? [] })
-            let lawns = ZoneGroup.all(smart).map(\.name).filter { !owned.contains($0) }
+            let lawns = openGroups.filter(\.ready).map(\.name)
             if !lawns.isEmpty { setSmart(["on": true, "groups": lawns]) }
+            else if !unreadyGroups.isEmpty { smartChoosing = true }
             else if !freeZones.isEmpty { smartAdding = true }
             else { smartError = "Every zone is in a lawn another program waters." }
         }

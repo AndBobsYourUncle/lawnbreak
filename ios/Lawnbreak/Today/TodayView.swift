@@ -18,6 +18,15 @@ struct TodayView: View {
     @State private var finishingSetup = UserDefaults.standard.bool(forKey: "debugFinishSetup")
     @State private var valves = false      // the module keeps valve boxes (firmware from 0.1.4 on), and there's something to see or add
 
+    @State private var grouping = false
+    @State private var debugGroup: String?
+    @State private var grouped: SmartState?   // the module's answer to a new group; Today reads its groups from the status
+
+    /// Making a group needs the firmware that has them (0.1.4, like valve boxes), and a free zone.
+    private var canGroup: Bool { valves && store.may("manager") && !freeZones.isEmpty }
+    private var freeZones: [Int] { (store.status?.zones ?? []).filter { !$0.isHidden && ($0.group ?? "").isEmpty }.map(\.zone) }
+    private var groupNames: [String] { Array(Set((store.status?.zones ?? []).compactMap(\.group).filter { !$0.isEmpty })) }
+
     /// The zone cards: hidden (unused) zones only when asked for, or while one is watering anyway (from the dial).
     private func shownZones(_ s: ModuleStatus?) -> [ModuleStatus.Zone] {
         guard let s else { return ZoneCard.placeholders }
@@ -127,6 +136,27 @@ struct TodayView: View {
                         SectionTitle(text: groups(s).isEmpty ? "Zones" : "Other zones", trailing: AnyView(editButton(waiting)))
                             .redacted(reason: waiting ? .placeholder : [])
                         zoneGrid(ungrouped(s), s, waiting)
+                        if canGroup {
+                            if groups(s).isEmpty {
+                                Button { grouping = true } label: {
+                                    Card(padding: 14) {
+                                        HStack(spacing: 12) {
+                                            Image(systemName: "square.on.square.dashed").font(.title2).foregroundStyle(Theme.sproutText).frame(width: 34)
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text("Group your zones").font(.lbCardTitle)
+                                                Text("See mowing and feeding for a lawn.").font(.lbCaption).foregroundStyle(.secondary)
+                                            }
+                                            Spacer(minLength: 0)
+                                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                        }
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                Button { grouping = true } label: { Label("New group", systemImage: "plus") }
+                                    .font(.lbStrong).frame(maxWidth: .infinity)
+                            }
+                        }
                     } else {
                         editButton(waiting).frame(maxWidth: .infinity)   // every zone is in a group
                     }
@@ -192,6 +222,10 @@ struct TodayView: View {
             #endif
             .refreshable { store.activate(); await store.refreshPrograms() }
             .sheet(item: $runZone) { z in RunSheet(zone: z).presentationDetents([.height(420)]) }
+            .navigationDestination(item: $debugGroup) { ZoneGroupView(name: $0) }
+            .sheet(isPresented: $grouping) {
+                SmartZoneSetup(controller: store, free: freeZones, taken: groupNames, state: $grouped, watering: false)
+            }
             .sheet(isPresented: $editingNames) { ZoneNamesSheet() }
             .fullScreenCover(isPresented: $walkTest) { WalkTestView().environment(store) }
             .navigationDestination(isPresented: $showHistory) { HistoryView() }
@@ -200,6 +234,11 @@ struct TodayView: View {
                 if UserDefaults.standard.bool(forKey: "debugWalk"), store.id.hasPrefix("sim-") {
                     try? await Task.sleep(for: .seconds(3))
                     walkTest = true
+                }
+                let g = UserDefaults.standard.string(forKey: "debugGroup") ?? ""   // -debugGroup new, or a group's name: its page
+                if !g.isEmpty, store.id.hasPrefix("sim-") {
+                    try? await Task.sleep(for: .seconds(3))
+                    if g == "new" { grouping = true } else { debugGroup = g }
                 }
                 if UserDefaults.standard.integer(forKey: "debugValve") > 0, store.id.hasPrefix("sim-") {   // -debugValve 4: zone 4's box
                     try? await Task.sleep(for: .seconds(3))

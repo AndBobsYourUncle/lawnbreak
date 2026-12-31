@@ -18,6 +18,8 @@ struct ZoneGroupView: View {
     @State private var mowing: MowingState?   // nil on firmware without it: no section
     @State private var askCut = false
     @State private var mowingHow = false
+    @State private var settingUp: ZoneGroup?
+    @State private var debugSetup = false
 
     private var lawn: ZoneGroup? { ZoneGroup.all(s).first { $0.name == name } }
     private var program: Program? { store.programs.first { $0.isSmart && ($0.smart?.groups.contains(name) ?? false) } }
@@ -61,8 +63,9 @@ struct ZoneGroupView: View {
     var body: some View {
         Form {
             if let l = lawn {
+                let watered = l.zones.filter(\.on)
+                if !watered.isEmpty {   // looks tune a smart program's watering
                 Section {
-                    let watered = l.zones.filter(\.on)
                     if watered.count > 1 { partPicker(watered) }
                     LookButtons { report(l, $0) }
                     if let learned { Text(learned).font(.lbCaption).foregroundStyle(.secondary) }
@@ -72,6 +75,8 @@ struct ZoneGroupView: View {
                         Button("What to look for") { lookGuide = true }.font(.lbCaption)
                     }
                 }
+                }
+                if l.ready {
                 let bucket = l.zones.map(\.bucket_in).reduce(0, +) / Double(l.zones.count)
                 let used = l.zones.map(\.deficit_in).reduce(0, +) / Double(l.zones.count)
                 let uses = l.zones.compactMap(\.use_in)
@@ -106,8 +111,17 @@ struct ZoneGroupView: View {
                         Text("Turn it on for a program in Programs.").font(.lbCaption).foregroundStyle(.secondary)
                     }
                 } header: { Text("Next watering") }
+                }
                 GroupMowingSections(name: name, m: $mowing, asking: $askCut, howItWorks: $mowingHow)
                 GroupFeedingSections(name: name, f: $feeding, sheet: $feedingSheet, error: feedingError)
+                if !l.ready {
+                    Section {
+                        Button { settingUp = l } label: { Label("Set up smart watering", systemImage: "drop.degreesign") }
+                    } header: { Text("Watering") } footer: {
+                        FootText("Your programs water it as they do now.")
+                    }
+                }
+                if !watered.isEmpty || l.zones.contains(where: { ($0.looks ?? 0) > 0 }) {
                 Section {
                     if Set(l.zones.map(\.learnedText)).count > 1 {   // each zone learns its own
                         ForEach(l.zones) { z in
@@ -121,9 +135,10 @@ struct ZoneGroupView: View {
                     }
                     LabeledContent("Looks so far", value: "\(l.zones.compactMap(\.looks).max() ?? 0)")
                 } header: { Text("What it's learned") }
+                }
                 Section {
                     LabeledContent("Plants", value: SmartState.plantName(l.lead.plant))
-                    LabeledContent("Soil", value: ["sand": "Sandy", "loam": "Loam", "clay": "Clay"][l.lead.soil] ?? l.lead.soil)
+                    if l.ready { LabeledContent("Soil", value: ["sand": "Sandy", "loam": "Loam", "clay": "Clay"][l.lead.soil] ?? l.lead.soil) }
                     if l.lead.isNew, let until = l.lead.new_until {
                         LabeledContent("New lawn until", value: Date(timeIntervalSince1970: TimeInterval(until)).formatted(.dateTime.month().day()))
                     }
@@ -139,9 +154,11 @@ struct ZoneGroupView: View {
                                         .background(Capsule().fill(Color(.tertiarySystemFill)))
                                 }
                             }
-                            Text(String(format: "%.2f in/hr · ", z.rate_in_hr) + WaterLeft.text(z))
-                                .font(.lbCaption).foregroundStyle(.secondary)
-                            WaterLeft(zone: z)
+                            if l.ready {
+                                Text(String(format: "%.2f in/hr · ", z.rate_in_hr) + WaterLeft.text(z))
+                                    .font(.lbCaption).foregroundStyle(.secondary)
+                                WaterLeft(zone: z)
+                            }
                         }
                     }
                 } header: { Text("Zones") }
@@ -151,12 +168,13 @@ struct ZoneGroupView: View {
             } else if let error {
                 Section { Text(error).foregroundStyle(Theme.alert) }
             } else if s != nil {
-                Section { Text("Not set up for smart watering yet.").foregroundStyle(.secondary) }
+                Section { Text("This group is gone.").foregroundStyle(.secondary) }
             } else {
                 Section { HStack { ProgressView(); Text("Reading it…").foregroundStyle(.secondary) } }
             }
         }
         .navigationTitle(name)
+        .sheet(item: $settingUp) { l in SmartZoneSetup(controller: store, free: [], taken: [], state: $s, finishing: l) }
         .sheet(isPresented: $lookGuide) { LookGuide() }
         .sheet(isPresented: $mowingHow) { MowingHowItWorks() }
         .confirmationDialog("How much came off?", isPresented: $askCut, titleVisibility: .visible) {
@@ -174,7 +192,20 @@ struct ZoneGroupView: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .contentMargins(.bottom, 24, for: .scrollContent)   // room above the tab bar, like the other screens
-        .task { await load() }
+        .task {
+            await load()
+        }
+        #if DEBUG
+        .task {
+            try? await Task.sleep(for: .seconds(3))
+            if let l = lawn, store.id.hasPrefix("sim-") {   // -debugGroupOpen setup | water
+                let d = UserDefaults.standard.string(forKey: "debugGroupOpen")
+                if d == "water" { settingUp = l }
+                if d == "setup" { debugSetup = true }
+            }
+        }
+        .navigationDestination(isPresented: $debugSetup) { ZoneGroupSetup(controller: store, program: program?.program, id: name, state: $s) }
+        #endif
         .refreshable { await load() }
     }
 
@@ -189,7 +220,7 @@ struct ZoneGroupView: View {
         guard let api = store.api else { error = "Not connected"; return }
         do { s = try await api.smart(); error = nil } catch { self.error = error.localizedDescription }
         mowing = try? await api.mowing()
-        do { feeding = try await GroupFeedingSections.load(api); feedingError = nil } catch { feedingError = error.localizedDescription }
+        do { try await GroupFeedingSections.load(api) { feeding = $0; feedingError = nil } } catch is CancellationError {} catch { feedingError = error.localizedDescription }
         if mowing?.group(name)?.ok == false { mowing = try? await api.mowing() }   // it needed the yard's year, now learned
     }
 }

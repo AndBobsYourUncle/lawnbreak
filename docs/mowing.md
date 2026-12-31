@@ -1,6 +1,7 @@
 # Mowing
 
-Each lawn's page says how high to cut it and about when it's next due. Tap a lawn's name on Today.
+Each lawn's page says how high to cut it and about when it's next due. Tap a lawn's name on Today. No lawn there yet? Make one with Group your zones; it doesn't need
+smart watering.
 
 ## How high
 

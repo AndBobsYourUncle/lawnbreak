@@ -10,6 +10,11 @@ screen as its own section, and its name opens what the model knows about it: the
 a day, its next watering and what it has learned. The API is in [api.md](api.md) (`/api/smart`), and the model is in
 `firmware/core/smart.cpp`.
 
+A group doesn't need smart watering. On Today, **Group your zones** (or **New group**) makes one from a name, its zones
+and its grass, and a lawn then gets its mowing and feeding. Your own programs keep watering it. To water it by the
+weather later, open the group and tap Set up smart watering (it asks about sun, soil and sprinklers), then add it to a
+smart program.
+
 ## How often it waters
 
 Not every day, and not on a fixed every-other-day pattern either. It works like a gardener who checks the soil:

@@ -9,6 +9,8 @@ struct ZoneGroup: Identifiable, Equatable {
     var id: String { name }
     var group: String { name }
     var lead: SmartState.Zone { zones[0] }
+    /// Smart watering knows its sprinklers. A group made on Today doesn't until it's set up for that.
+    var ready: Bool { zones.contains(where: \.on) || zones.allSatisfy { $0.rate_in_hr > 0 } }
 
     static func all(_ s: SmartState?) -> [ZoneGroup] {
         guard let s else { return [] }
@@ -35,6 +37,7 @@ struct SmartProgramSections: View {
     @State private var previewError: String?
     @State private var thanks: String?
     @State private var adding = false
+    @State private var finishing: ZoneGroup?   // one of your groups, on its way in: its sprinklers first
 
     private var smart: Program.Smart? { store.programs.first { $0.program == letter }?.smart }
     private func zoneName(_ z: Int) -> String { store.status?.zones.first { $0.zone == z }?.name ?? "Zone \(z)" }
@@ -93,9 +96,11 @@ struct SmartProgramSections: View {
                 if !others.isEmpty {
                     Menu {
                         ForEach(others) { l in
-                            Button(owner(l).map { "\(l.name), from \($0.title)" } ?? l.name) { setGroups(smart.groups + [l.name]) }
+                            Button(owner(l).map { "\(l.name), from \($0.title)" } ?? l.name) {
+                                if l.ready { setGroups(smart.groups + [l.name]) } else { finishing = l }
+                            }
                         }
-                    } label: { Label("Add one you've set up", systemImage: "leaf") }
+                    } label: { Label("Add one of your groups", systemImage: "leaf") }
                 }
             } header: { Text("Lawns and beds") } footer: {
                 if !free.isEmpty, !lawns.isEmpty {
@@ -106,6 +111,9 @@ struct SmartProgramSections: View {
                 SmartZoneSetup(controller: store, free: free, taken: allLawns.map(\.name), state: $s) { name in
                     setGroups(smart.groups + [name])
                 }
+            }
+            .sheet(item: $finishing) { l in
+                SmartZoneSetup(controller: store, free: [], taken: [], state: $s, finishing: l) { name in setGroups(smart.groups + [name]) }
             }
             planSection(s)
             Section {
@@ -290,6 +298,7 @@ struct ZoneGroupSetup: View {
     @State private var name = ""
     @State private var adding: Int?
     @State private var confirmRemove = false
+    @State private var confirmDelete = false
     @FocusState private var nameFocused: Bool
 
     private func zoneName(_ z: Int) -> String { controller.status?.zones.first { $0.zone == z }?.name ?? "Zone \(z)" }
@@ -304,6 +313,7 @@ struct ZoneGroupSetup: View {
     var body: some View {
         Form {
             if let l = lawn {
+                if l.ready {
                 Section {
                     Toggle("New seed or sod", isOn: Binding(get: { l.zones.contains(where: \.isNew) }, set: { shared(l, ["new_days": $0 ? 21 : 0]) }))
                 } footer: {
@@ -322,6 +332,7 @@ struct ZoneGroupSetup: View {
                         FootText("New ones start full. Dry now? Pick Due for water.")
                     }
                 }
+                }
                 Section {
                     Picker("Plants", selection: Binding(get: { l.lead.plant }, set: { shared(l, ["plant": $0]) })) {
                         ForEach(SmartState.plants, id: \.id) { Text($0.name).tag($0.id) }
@@ -329,6 +340,7 @@ struct ZoneGroupSetup: View {
                     Picker("Soil", selection: Binding(get: { l.lead.soil }, set: { shared(l, ["soil": $0]) })) {
                         Text("Sandy").tag("sand"); Text("Loam").tag("loam"); Text("Clay").tag("clay")
                     }
+                    if l.ready {
                     Picker("Sun", selection: Binding(get: { Set(l.zones.map(\.sun)).count == 1 && !l.zones.contains(where: \.sunByHour) ? l.lead.sun : "" }, set: { v in
                         if !v.isEmpty { each(l, ["sun": v, "sun_from": -1, "sun_to": -1]) }
                     })) {
@@ -345,8 +357,9 @@ struct ZoneGroupSetup: View {
                         }
                         .font(.lbCaption).foregroundStyle(.secondary)
                     }
+                    }
                 } header: { Text("What's there") } footer: {
-                    FootText("Sun can differ by zone: set it on the zone.")
+                    if l.ready { FootText("Sun can differ by zone: set it on the zone.") }
                 }
                 Section {
                     ForEach(l.zones) { z in
@@ -355,19 +368,21 @@ struct ZoneGroupSetup: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(zoneName(z.zone))
-                                Text(sprinklerName(z) + " · " + WaterLeft.text(z))
-                                    .font(.lbCaption).foregroundStyle(.secondary)
-                                WaterLeft(zone: z)
+                                if l.ready {
+                                    Text(sprinklerName(z) + " · " + WaterLeft.text(z))
+                                        .font(.lbCaption).foregroundStyle(.secondary)
+                                    WaterLeft(zone: z)
+                                }
                             }
                         }
                     }
                     if !free.isEmpty {
                         Menu {
-                            ForEach(free, id: \.self) { z in Button(zoneName(z)) { adding = z } }
+                            ForEach(free, id: \.self) { z in Button(zoneName(z)) { if l.ready { adding = z } else { sendRaw([["zone": z, "group": l.group]]) } } }
                         } label: { Label("Add a zone", systemImage: "plus") }
                     }
                 } header: { Text("Zones") } footer: {
-                    FootText("Each zone has its own sprinklers and sun.")
+                    if l.ready { FootText("Each zone has its own sprinklers and sun.") }
                 }
                 Section {
                     TextField("Name", text: $name).focused($nameFocused)
@@ -380,6 +395,8 @@ struct ZoneGroupSetup: View {
                     } footer: {
                         FootText("Its setup is kept if you add it back.")
                     }
+                } else {
+                    Section { Button("Delete this group", role: .destructive) { confirmDelete = true } }
                 }
             }
             if let error { Section { Text(error).foregroundStyle(Theme.alert) } }
@@ -395,6 +412,9 @@ struct ZoneGroupSetup: View {
                 Text("It's the only one, so smart watering turns off for the program.")
             }
         }
+        .confirmationDialog("Delete \(lawn?.name ?? "it")?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) { if let l = lawn { delete(l) } }
+        } message: { Text("Its zones and your programs stay as they are.") }
         .sheet(item: Binding(get: { adding.map { AddingZone(id: $0) } }, set: { adding = $0?.id })) { a in
             NavigationStack {
                 ScrollView {
@@ -479,6 +499,15 @@ struct ZoneGroupSetup: View {
         }
     }
 
+    /// The zones go back to being on their own.
+    private func delete(_ l: ZoneGroup) {
+        guard let api = controller.api else { return }
+        Task {
+            do { state = try await api.setSmart(["zones": l.zones.map { ["zone": $0.zone, "group": ""] }]); dismiss() }
+            catch { self.error = error.localizedDescription }
+        }
+    }
+
     private func send(_ zones: [Int], _ fields: [String: Any]) {
         sendRaw(zones.map { fields.merging(["zone": $0]) { $1 } })
     }
@@ -549,7 +578,7 @@ struct SmartZoneView: View {
                          ? "As you see it today. It follows the sun all year."
                          : "Shaded part of the day? Pick By the hour.")
             }
-            if let z {
+            if let z, z.rate_in_hr > 0 {
                 Section {
                     Gauge(value: max(0, z.bucket_in - z.deficit_in), in: 0...max(z.bucket_in, 0.01)) {
                         Text("Water in the roots")

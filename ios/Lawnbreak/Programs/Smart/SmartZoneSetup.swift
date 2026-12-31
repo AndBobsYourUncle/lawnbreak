@@ -6,6 +6,9 @@ import LawnbreakKit
 /// with a "not sure" way out), then what each zone's sprinklers look like, with typical rates so no cup test is
 /// needed to start. On the module it's one group: its zones share grass, soil and what's learned, and water together;
 /// sprinklers and sun stay per zone. Zones with no kind yet get this one (Today → Edit zones, Keep dry).
+///
+/// From Today it only makes the group (`watering` false): what it is, its zones, its grass. Smart watering asks the
+/// rest when it's turned on for that group (`finishing`).
 struct SmartZoneSetup: View {
     let controller: ControllerStore
     /// Zones in no lawn or bed yet: the ones this one can take.
@@ -14,8 +17,26 @@ struct SmartZoneSetup: View {
     let taken: [String]
     @Binding var state: SmartState?
     /// Saved: its name (the program adds it to its lawns).
-    var added: (String) -> Void = { _ in }
+    var added: (String) -> Void
+    /// False: just the group, with nothing about its watering.
+    let watering: Bool
     @Environment(\.dismiss) private var dismiss
+
+    init(controller: ControllerStore, free: [Int], taken: [String], state: Binding<SmartState?>, watering: Bool = true,
+         finishing: ZoneGroup? = nil, added: @escaping (String) -> Void = { _ in }) {
+        self.controller = controller
+        self.free = free
+        self.taken = taken
+        self._state = state
+        self.watering = watering
+        self.added = added
+        if let g = finishing {   // a group made earlier: only its sun, soil and sprinklers are left to ask
+            _step = State(initialValue: .sun)
+            _name = State(initialValue: g.name)
+            _plant = State(initialValue: g.lead.plant)
+            _chosen = State(initialValue: g.zones.map(\.zone))
+        }
+    }
 
     private enum Step: Equatable { case what, zones, grass, winter, sun, soil, heads(Int), measured(Int), done }
     @State private var step: Step = .what
@@ -49,8 +70,26 @@ struct SmartZoneSetup: View {
                 }
                 .padding()
             }
-            .navigationTitle(cleanName.isEmpty || step == .what ? "Add a lawn or bed" : cleanName)
+            .navigationTitle(cleanName.isEmpty || step == .what ? (watering ? "Add a lawn or bed" : "New group") : cleanName)
             .navigationBarTitleDisplayMode(.inline)
+            #if DEBUG
+            .task {   // -debugGroupZones "1,2": answers for a lawn of those zones (simulator)
+                let z = (UserDefaults.standard.string(forKey: "debugGroupZones") ?? "").split(separator: ",").compactMap { Int($0) }
+                if step == .sun, UserDefaults.standard.bool(forKey: "debugGroupRest"), controller.id.hasPrefix("sim-") {   // the rest, for smart watering
+                    try? await Task.sleep(for: .seconds(4))
+                    (sun, soil) = ("full", "sand")
+                    for i in members.indices { pick(i, "rotor", 0.5) }
+                }
+                guard !z.isEmpty, controller.id.hasPrefix("sim-"), step == .what else { return }
+                begin("lawn", "cool_grass", "Back lawn")
+                picked = Set(z)
+                try? await Task.sleep(for: .seconds(4))
+                chosen = members
+                step = .grass
+                try? await Task.sleep(for: .seconds(4))
+                planted("tall_fescue")
+            }
+            #endif
             .toolbar {
                 if step != .done { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             }
@@ -67,7 +106,7 @@ struct SmartZoneSetup: View {
             choice("Vegetable garden", "Veggies and herbs", "carrot.fill") { begin("", "vegetables", "Vegetable garden") }
             choice("Desert or native plants", "Cactus, succulents, natives that need little water", "sun.dust.fill") { begin("beds", "natives", "Native plants") }
         case .zones:
-            question("Which zones water it?", "Two quite different parts? Make them separate lawns, so each one learns on its own.")
+            question("Which zones water it?", watering ? "Two quite different parts? Make them separate lawns, so each one learns on its own." : "Two quite different parts? Make them separate groups.")
             ForEach(free, id: \.self) { z in
                 Toggle(isOn: Binding(get: { picked.contains(z) }, set: { on in
                     if on { picked.insert(z) } else { picked.remove(z) }
@@ -87,24 +126,27 @@ struct SmartZoneSetup: View {
                 TextField("For example Front lawn", text: $name).textFieldStyle(.roundedBorder)
                 if nameTaken { Text("Already taken. Try Front lawn or Back lawn.").font(.lbCaption).foregroundStyle(Theme.sun) }
             }
-            Button("Next") { chosen = free.filter { picked.contains($0) }; step = kind == "lawn" ? .grass : .sun }
+            Button(watering || kind == "lawn" ? "Next" : "Save") {
+                chosen = free.filter { picked.contains($0) }
+                if kind == "lawn" { step = .grass } else { planted(plant) }
+            }
                 .sproutButton()
-                .disabled(members.isEmpty || cleanName.isEmpty || nameTaken)
+                .disabled(saving || members.isEmpty || cleanName.isEmpty || nameTaken)
         case .grass:
             question("What kind of grass?", "Not sure is fine.")
-            choice("Tall fescue", "Coarse, dark green blades. Stays green through summer heat. Very common in the West.", "leaf") { plant = "tall_fescue"; step = .sun }
-            choice("Kentucky bluegrass", "Soft, fine, blue-green blades that spread. Thirsty in summer.", "leaf") { plant = "kentucky_bluegrass"; step = .sun }
-            choice("Perennial ryegrass", "Fine, shiny blades. Often part of a seed mix.", "leaf") { plant = "perennial_ryegrass"; step = .sun }
-            choice("Bermuda", "Fine blades on runners. Turns tan in winter.", "leaf") { plant = "bermuda"; step = .sun }
-            choice("St. Augustine", "Wide, flat blades in a thick carpet.", "leaf") { plant = "st_augustine"; step = .sun }
-            choice("Zoysia", "Dense and a bit stiff. Turns tan in winter.", "leaf") { plant = "zoysia"; step = .sun }
-            choice("Buffalograss", "Low, soft, gray-green. Needs little water.", "leaf") { plant = "buffalograss"; step = .sun }
+            choice("Tall fescue", "Coarse, dark green blades. Stays green through summer heat. Very common in the West.", "leaf") { planted("tall_fescue") }
+            choice("Kentucky bluegrass", "Soft, fine, blue-green blades that spread. Thirsty in summer.", "leaf") { planted("kentucky_bluegrass") }
+            choice("Perennial ryegrass", "Fine, shiny blades. Often part of a seed mix.", "leaf") { planted("perennial_ryegrass") }
+            choice("Bermuda", "Fine blades on runners. Turns tan in winter.", "leaf") { planted("bermuda") }
+            choice("St. Augustine", "Wide, flat blades in a thick carpet.", "leaf") { planted("st_augustine") }
+            choice("Zoysia", "Dense and a bit stiff. Turns tan in winter.", "leaf") { planted("zoysia") }
+            choice("Buffalograss", "Low, soft, gray-green. Needs little water.", "leaf") { planted("buffalograss") }
             choice("Not sure", "One easier question instead.", "questionmark.circle") { step = .winter }
         case .winter:
             question("Does it stay green all winter?", "That's the big difference between the two families of grass.")
-            choice("Yes, it stays green", "A cool-season grass, like fescue or bluegrass.", "snowflake") { plant = "cool_grass"; step = .sun }
-            choice("No, it goes brown or tan", "A warm-season grass, like Bermuda or zoysia.", "sun.max") { plant = "warm_grass"; step = .sun }
-            choice("Not sure", "Starts as cool-season grass. You can change it later.", "questionmark.circle") { plant = "cool_grass"; step = .sun }
+            choice("Yes, it stays green", "A cool-season grass, like fescue or bluegrass.", "snowflake") { planted("cool_grass") }
+            choice("No, it goes brown or tan", "A warm-season grass, like Bermuda or zoysia.", "sun.max") { planted("warm_grass") }
+            choice("Not sure", "Starts as cool-season grass. You can change it later.", "questionmark.circle") { planted("cool_grass") }
         case .sun:
             question("How much sun does \(it) get?", members.count > 1 ? "On a summer day. You can change a single zone later." : "On a summer day.")
             choice("Full sun", "Sun most of the day.", "sun.max.fill") { sun = "full"; step = .soil }
@@ -170,6 +212,12 @@ struct SmartZoneSetup: View {
         step = .zones
     }
 
+    /// The plants are known: on to its watering, or done if this is only the group.
+    private func planted(_ p: String) {
+        plant = p
+        if watering { step = .sun } else { save() }
+    }
+
     private func pick(_ i: Int, _ heads: String, _ rate: Double) {
         sprinklers[members[i]] = (heads, rate)
         error = nil
@@ -199,6 +247,7 @@ struct SmartZoneSetup: View {
         guard let api = controller.api else { error = "Not connected"; return }
         saving = true
         let zones: [[String: Any]] = members.map { z in
+            guard watering else { return ["zone": z, "group": cleanName, "plant": plant] }
             let s = sprinklers[z] ?? ("spray", 1.5)
             return ["zone": z, "group": cleanName, "plant": plant, "sun": sun, "soil": soil, "heads": s.heads, "rate_in_hr": s.rate]
         }
@@ -210,7 +259,7 @@ struct SmartZoneSetup: View {
                 }
                 error = nil
                 added(cleanName)
-                step = .done
+                if watering { step = .done } else { dismiss() }
             } catch { self.error = error.localizedDescription }
             saving = false
         }

@@ -1,6 +1,6 @@
 # Feeding
 
-Each lawn (zone group) gets a feeding plan worked out for its grass and your own yard's climate: when to feed, how much of your bag to weigh out, and what it's had this year. It's on the lawn's page: tap its name on Today.
+Each lawn (zone group) gets a feeding plan worked out for its grass and your own yard's climate: when to feed, how much of your bag to weigh out, and what it's had this year. It's on the lawn's page: tap its name on Today. No lawn there yet? Make one with Group your zones; it doesn't need smart watering.
 
 ## Your yard's growing season
 
