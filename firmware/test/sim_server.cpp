@@ -65,6 +65,10 @@ int main(int argc, char** argv) {
   api.start_order_keeper();
   // LB_SIM_WIFI=1: pretend to be an ESP32 module that isn't on a network yet (its own "Lawnbreak-51AB" is up), to try
   // the page's Wi-Fi setup in a browser. Any network with password "right-password" joins; anything else fails.
+  if (const char* late = getenv("LB_SIM_CLOCK_LATE")) {   // doesn't know the time for this many seconds, like a new ESP32 module
+    int64_t knows = int64_t(time(nullptr)) + atoi(late);
+    api.set_clock([knows] { int64_t t = time(nullptr); return t < knows ? int64_t(100) : t; });
+  }
   if (getenv("LB_SIM_WIFI")) {
     static std::string sim_ssid;
     static bool sim_joined = false, sim_own = true;

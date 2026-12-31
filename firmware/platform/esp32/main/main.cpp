@@ -22,7 +22,9 @@
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_mac.h"
+#include "esp_event.h"
 #include "esp_netif_sntp.h"
+#include "esp_sntp.h"
 #include "esp_pthread.h"
 #include "esp_vfs_fat.h"
 #include "freertos/FreeRTOS.h"
@@ -203,7 +205,11 @@ extern "C" void app_main() {
   link.log(joined ? "wifi: joined, " + lbwifi::address() : std::string("wifi: waiting to be set up as ") + own);
 
   esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+  sntp.sync_cb = [](timeval*) { printf("clock: set from the internet\n"); };
   esp_netif_sntp_init(&sntp);
+  // Ask again as soon as it's on a network: with none it asks less and less often, and until it knows the time it
+  // turns down every signed request, the new owner's first ones included.
+  esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, [](void*, esp_event_base_t, int32_t, void*) { esp_sntp_restart(); }, nullptr);
 
   mdns_init();
   mdns_hostname_set(host);
