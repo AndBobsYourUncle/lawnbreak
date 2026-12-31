@@ -3,9 +3,9 @@ import NetworkExtension
 import SwiftUI
 import LawnbreakKit
 
-/// Setting up a new ESP32 module from the app: iOS joins its open "Lawnbreak-…" network
-/// (asking first), the app shows the networks the module sees, sends the chosen one's password sealed to the
-/// module's key, lets go of the setup network, and adds the module once it turns up on the home Wi-Fi. Then the dial
+/// Setting up a new ESP32 module from the app, over Bluetooth: the app shows the networks the module sees, sends the
+/// chosen one's password sealed to the module's key, and adds the module once it turns up on the home Wi-Fi. Without
+/// Bluetooth, iOS joins the module's own open "Lawnbreak-…" network for that instead (its button pressed twice). Then the dial
 /// claims it. Replacing a module: the old one is backed up first, while it's still plugged in, and the new one becomes it
 /// at the end. `finishing`: one already on the Wi-Fi (set up from its own page, or left halfway).
 struct ModuleSetupView: View {
@@ -38,7 +38,9 @@ struct ModuleSetupView: View {
         URL(string: UserDefaults.standard.string(forKey: "debugSetupBase") ?? "http://192.168.4.1")!
     }
     private var debugging: Bool { UserDefaults.standard.string(forKey: "debugSetupBase") != nil }
-    private var api: ModuleAPI { ModuleAPI(base: base) }
+    @State private var bluetooth = BluetoothSetup()
+    @State private var overBluetooth = false
+    private var api: SetupLink { overBluetooth ? bluetooth : ModuleAPI(base: base) }
     private var ssid: String { chosen?.ssid ?? other.trimmingCharacters(in: .whitespaces) }
 
     var body: some View {
@@ -49,7 +51,7 @@ struct ModuleSetupView: View {
             case .file: fileSection
             case .saving: Section { HStack { ProgressView(); Text(message ?? "").padding(.leading, 8) } }
             case .start: startSection
-            case .joining: Section { HStack { ProgressView(); Text("Joining its network…").padding(.leading, 8) } }
+            case .joining: Section { HStack { ProgressView(); Text(overBluetooth ? "Connecting…" : "Joining its network…").padding(.leading, 8) } }
             case .networks: networksSection
             case .claim: claimSection
             case .restoring: restoringSection
@@ -70,6 +72,7 @@ struct ModuleSetupView: View {
         }
         .onDisappear {
             leaveSetupNetwork()
+            bluetooth.stop()
             if let board = target?.id, let became { ModuleMove.tidy(fleet, board: board, became: became) }   // however it was closed
         }
         .task { await begin() }
@@ -134,19 +137,35 @@ struct ModuleSetupView: View {
     }
 
     private var startSection: some View {
-        Section {
-            Label(moving.map { "Unplug \($0.name)'s old module and plug the new one in its place." }
-                  ?? "Plug the module into the controller's accessory port, where a Wi-Fi module goes.", systemImage: "1.circle")
-            Label("Wait for its light to blink slowly.", systemImage: "2.circle")
-            Label("Tap Find it: iPhone joins its network for a moment.", systemImage: "3.circle")
-            Button { Task { await joinModule() } } label: { Label("Find it", systemImage: "wifi") }
-                .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout)
-            if moving != nil {
-                Button("Not replacing it after all", role: .destructive) { ModuleMove.forget(); moving = nil; step = noChoice ? .start : .kind }
-            } else if noChoice { backupButton }
-        } footer: {
-            FootText("iPhone asks before joining. Its network is open only for setup: your Wi-Fi password is sent encrypted to the module's own key.")
+        Group {
+            Section {
+                Label(moving.map { "Unplug \($0.name)'s old module and plug the new one in its place." }
+                      ?? "Plug the module into the controller's accessory port, where a Wi-Fi module goes.", systemImage: "1.circle")
+                Label("Wait for its light to blink slowly.", systemImage: "2.circle")
+                ForEach(bluetooth.nearby) { n in
+                    Button { Task { await connect(n) } } label: { Label("Set up \(n.name)", systemImage: "wave.3.right") }
+                        .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout)
+                }
+                if bluetooth.nearby.isEmpty {
+                    switch bluetooth.radio {
+                    case .starting, .on: HStack { ProgressView(); Text("Looking for it…").padding(.leading, 8) }
+                    case .off: Label("Turn Bluetooth on to find it.", systemImage: "exclamationmark.triangle").foregroundStyle(Theme.sun)
+                    case .refused:
+                        Label("Lawnbreak isn't allowed to use Bluetooth.", systemImage: "exclamationmark.triangle").foregroundStyle(Theme.sun)
+                        if let url = URL(string: UIApplication.openSettingsURLString) { Link("Open Settings", destination: url) }
+                    }
+                }
+                if moving != nil {
+                    Button("Not replacing it after all", role: .destructive) { ModuleMove.forget(); moving = nil; step = noChoice ? .start : .kind }
+                } else if noChoice { backupButton }
+            }
+            Section {
+                Button { Task { await joinModule() } } label: { Label("Use its own Wi-Fi", systemImage: "wifi") }
+            } header: { Text("Not finding it?") } footer: {
+                FootText("Press the module's button twice, quickly. Its light gives two quick pulses, then tap here.")
+            }
         }
+        .task { if !debugging { bluetooth.start() } }
     }
 
     private var networksSection: some View {
@@ -306,6 +325,7 @@ struct ModuleSetupView: View {
     private func joinModule() async {
         problem = nil
         step = .joining
+        overBluetooth = false
         let hello = debugging ? nil : Task { await sayHello() }   // until the module has answered
         defer { hello?.cancel() }
         if !debugging {
@@ -316,7 +336,7 @@ struct ModuleSetupView: View {
                 if code != NEHotspotConfigurationError.alreadyAssociated.rawValue {
                     step = .start
                     problem = code == NEHotspotConfigurationError.userDenied.rawValue ? "iPhone didn't join it." :
-                        "Couldn't find a \u{201C}Lawnbreak-…\u{201D} network. Is the module plugged in, and has it had half a minute?"
+                        "Couldn't find its Wi-Fi. Press the module's button twice, quickly, then try again."
                     return
                 }
             }
@@ -330,6 +350,22 @@ struct ModuleSetupView: View {
         networks = (try? await api.wifiScan()) ?? []
         chosen = networks.first
         step = .networks
+    }
+
+    private func connect(_ n: BluetoothSetup.Nearby) async {
+        problem = nil
+        overBluetooth = true
+        step = .joining
+        do {
+            try await bluetooth.connect(n)
+            info = try await bluetooth.info()
+            networks = try await bluetooth.wifiScan()
+            chosen = networks.first
+            step = .networks
+        } catch {
+            problem = error.localizedDescription
+            step = .start
+        }
     }
 
     /// Tell the module the app is here, from the very moment this iPhone is on its network. iOS checks a new network for
@@ -362,7 +398,7 @@ struct ModuleSetupView: View {
             do {
                 // this phone's time zone, so the module keeps the controller's clock in local time (it won't touch the
                 // clock without one); skipped quietly if the module doesn't know it
-                _ = try? await api.setClock(tz: TimeZone.current.identifier)
+                try? await api.setZone(TimeZone.current.identifier)
                 _ = try await api.joinWifi(ssid: ssid, password: password, box: box)
                 message = "\(info?.name ?? "The module") is joining \(ssid)…"
                 // the module answers on its own network for as long as this phone stays on it
@@ -386,7 +422,8 @@ struct ModuleSetupView: View {
 
     private func findAtHome() async {
         step = .finding
-        message = "It's on \(ssid). Bringing iPhone back to your Wi-Fi and finding it there…"
+        message = overBluetooth ? "It's on \(ssid). Finding it there…" : "It's on \(ssid). Bringing iPhone back to your Wi-Fi and finding it there…"
+        bluetooth.stop()
         leaveSetupNetwork()
         guard let id = info?.id else { return }
         if debugging { fleet.add(.init(id: id, name: info?.name ?? id, url: base, box: info?.box, relay: info?.relay)) }
@@ -409,7 +446,7 @@ struct ModuleSetupView: View {
 
     /// joinOnce already drops it when the app goes to the background; this lets iPhone go home straight away
     private func leaveSetupNetwork() {
-        guard !debugging, info != nil else { return }
+        guard !debugging, !overBluetooth, info != nil else { return }
         NEHotspotConfigurationManager.shared.getConfiguredSSIDs { ssids in
             for s in ssids where s.hasPrefix("Lawnbreak-") { NEHotspotConfigurationManager.shared.removeConfiguration(forSSID: s) }
         }
