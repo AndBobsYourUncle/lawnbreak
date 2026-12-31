@@ -18,6 +18,7 @@ struct FleetView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     FleetHero()
                     if !fleet.found.isEmpty { FoundCard() }
+                    NearbyCard()
                     if !fleet.records.isEmpty { FleetProgramsSection() }
                     if fleet.records.isEmpty {
                         Card {

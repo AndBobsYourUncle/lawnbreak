@@ -13,8 +13,9 @@ struct ModuleSetupView: View {
     @Environment(\.dismiss) private var dismiss
 
     var finishing: ControllerStore?
+    var picked: BluetoothSetup.Nearby?      // already found over Bluetooth, by `bluetooth`
     var closeAll: (() -> Void)?      // pushed inside Add controller: Done closes that too
-    enum Step { case kind, file, saving, start, joining, networks, sending, finding, claim, restoring, name, done }
+    enum Step { case kind, saving, start, joining, networks, sending, finding, claim, restoring, name, done }
     @State private var step: Step?
     @State private var moving: ModuleBackup?       // the module this one replaces
     @State private var target: ControllerStore?    // the new one, once it's on the home Wi-Fi
@@ -23,6 +24,9 @@ struct ModuleSetupView: View {
     @State private var newName = ""
     @State private var choosing = false           // a backup file, and what was picked
     @State private var file: Data?
+    enum Asking { case file, wifi, otherWifi }
+    @State private var asking: Asking?            // which password pop-up is up
+    @State private var fileNote = ""
     @State private var info: ModuleInfo?
     @State private var networks: [WifiNetwork] = []
     @State private var chosen: WifiNetwork?
@@ -30,7 +34,6 @@ struct ModuleSetupView: View {
     @State private var password = ""
     @State private var message: String?
     @State private var problem: String?
-    @FocusState private var typing: Bool
 
     /// The module on its own network; -debugSetupBase http://localhost:8199 tries the screens against a simulator
     /// (LB_SIM_WIFI=1) without joining anything.
@@ -38,7 +41,7 @@ struct ModuleSetupView: View {
         URL(string: UserDefaults.standard.string(forKey: "debugSetupBase") ?? "http://192.168.4.1")!
     }
     private var debugging: Bool { UserDefaults.standard.string(forKey: "debugSetupBase") != nil }
-    @State private var bluetooth = BluetoothSetup()
+    @State var bluetooth = BluetoothSetup()
     @State private var overBluetooth = false
     private var api: SetupLink { overBluetooth ? bluetooth : ModuleAPI(base: base) }
     private var ssid: String { chosen?.ssid ?? other.trimmingCharacters(in: .whitespaces) }
@@ -48,7 +51,6 @@ struct ModuleSetupView: View {
             switch step {
             case nil: EmptyView()
             case .kind: kindSection
-            case .file: fileSection
             case .saving: Section { HStack { ProgressView(); Text(message ?? "").padding(.leading, 8) } }
             case .start: startSection
             case .joining: Section { HStack { ProgressView(); Text(overBluetooth ? "Connecting…" : "Joining its network…").padding(.leading, 8) } }
@@ -65,7 +67,27 @@ struct ModuleSetupView: View {
         .toolbar { if closeAll == nil { ToolbarItem(placement: .cancellationAction) { Button("Close") { close() } } } }
         .interactiveDismissDisabled(step == .saving || (step == .restoring && problem == nil))
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.json]) { r in
-            do { file = try ModuleMove.read(r.get()); problem = nil; password = ""; step = .file } catch { problem = error.localizedDescription }
+            do {
+                file = try ModuleMove.read(r.get())
+                problem = nil
+                askForFile("The one you chose when you saved it.")
+            } catch { problem = error.localizedDescription }
+        }
+        .alert("Backup password", isPresented: asks(.file)) {
+            SecureField("Password", text: $password)
+            Button("Cancel", role: .cancel) { file = nil; password = "" }
+            Button("Open") { Task { await openFile() } }
+        } message: { Text(fileNote) }
+        .alert(chosen?.ssid ?? "", isPresented: asks(.wifi)) {
+            SecureField("Password", text: $password)
+            Button("Cancel", role: .cancel) { password = "" }
+            Button("Join") { send() }
+        } message: { Text("This network's password.") }
+        .alert("Another network", isPresented: asks(.otherWifi)) {
+            TextField("Its name", text: $other).textInputAutocapitalization(.never).autocorrectionDisabled()
+            SecureField("Password, if it has one", text: $password)
+            Button("Cancel", role: .cancel) { password = "" }
+            Button("Join") { send() }
         }
         .sheet(isPresented: $claiming, onDismiss: { if target?.myGrant?.role == "owner" { claimed() } }) {
             if let target { ClaimSheet(controller: target, closesWhenClaimed: true) }
@@ -90,26 +112,18 @@ struct ModuleSetupView: View {
 
     private var kindSection: some View {
         Section {
-            Button { problem = nil; step = finishing == nil ? .start : .claim } label: { Label("It's for a new controller", systemImage: "plus") }
+            Button { onward() } label: { Label("It's for a new controller", systemImage: "plus") }
             ForEach(replaceable, id: \.id) { c in
                 Button { Task { await save(c) } } label: { Label("It replaces \(fleet.label(c.name, c.id))", systemImage: "arrow.triangle.swap") }
             }
             backupButton
         } header: { Text("What's this module for?") } footer: {
-            FootText("Replacing keeps every phone, setting and photo. Leave the old one in for now.")
+            if !replaceable.isEmpty { FootText("Replacing keeps every phone, setting and photo. Leave the old one in for now.") }
         }
     }
 
     private var backupButton: some View {
         Button { choosing = true } label: { Label("I have a backup file", systemImage: "doc") }
-    }
-
-    private var fileSection: some View {
-        Section {
-            SecureField("The file's password", text: $password).textContentType(.password).submitLabel(.go).onSubmit { Task { await openFile() } }
-            Button("Open") { Task { await openFile() } }.disabled(password.isEmpty)
-            Button("Go back") { password = ""; problem = nil; file = nil; step = noChoice ? .start : .kind }
-        } header: { Text("Backup file") } footer: { FootText("This module takes over from the one in the file.") }
     }
 
     private var claimSection: some View {
@@ -171,44 +185,52 @@ struct ModuleSetupView: View {
                 FootText("Press the module's button twice, quickly. Its light gives two quick pulses, then tap here.")
             }
         }
-        .task { if !debugging { bluetooth.start() } }
+        .task {
+            if !debugging { bluetooth.start() }
+            #if DEBUG
+            switch UserDefaults.standard.string(forKey: "debugAsk") {   // screenshots of the pop-ups
+            case "file": askForFile("The one you chose when you saved it.")
+            case "wifi":
+                networks = (try? await api.wifiScan()) ?? []
+                chosen = networks.first { $0.secure }
+                step = .networks
+                try? await Task.sleep(for: .seconds(1))
+                asking = .wifi
+            default: break
+            }
+            #endif
+        }
     }
 
     private var networksSection: some View {
-        Group {
-            Section {
-                ForEach(networks) { n in
-                    Button {
-                        chosen = n; other = ""; password = ""
-                        if n.secure { typing = true }
-                    } label: {
-                        HStack {
-                            Image(systemName: chosen == n ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(chosen == n ? Theme.sproutText : .secondary)
-                            Text(n.ssid).foregroundStyle(.primary)
-                            Spacer()
-                            if n.secure { Image(systemName: "lock.fill").font(.caption).foregroundStyle(.secondary) }
-                            Image(systemName: n.rssi > -60 ? "wifi" : n.rssi > -72 ? "wifi" : "wifi.exclamationmark")
-                                .foregroundStyle(n.rssi > -72 ? Color.secondary : Theme.alert)
-                        }
+        Section {
+            ForEach(networks) { n in
+                Button {
+                    chosen = n; other = ""; password = ""
+                    if n.secure { asking = .wifi } else { send() }
+                } label: {
+                    HStack {
+                        Text(n.ssid).foregroundStyle(.primary)
+                        Spacer()
+                        if n.secure { Image(systemName: "lock.fill").font(.caption).foregroundStyle(.secondary) }
+                        Image(systemName: n.rssi > -72 ? "wifi" : "wifi.exclamationmark")
+                            .foregroundStyle(n.rssi > -72 ? Color.secondary : Theme.alert)
                     }
                 }
-                TextField("Another network", text: $other)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .onChange(of: other) { if !other.isEmpty { chosen = nil } }
-            } header: { Text("The networks \(info?.name ?? "it") can see") } footer: {
-                FootText("Pick the network the controller should use: usually your home Wi-Fi. If its signal is weak where the controller is, the module may drop off now and then.")
             }
-            if chosen?.secure ?? !other.isEmpty {
-                Section {
-                    SecureField("Password", text: $password).focused($typing).submitLabel(.join).onSubmit { send() }
-                }
-            }
-            Section {
-                Button("Join \(ssid.isEmpty ? "it" : ssid)") { send() }
-                    .disabled(ssid.isEmpty || ((chosen?.secure ?? true) && password.isEmpty))
-            }
+            Button("Another network…") { chosen = nil; other = ""; password = ""; asking = .otherWifi }
+        } header: { Text("Choose your Wi-Fi") } footer: {
+            FootText("These are the ones the module can see from where it is.")
         }
+    }
+
+    private func asks(_ a: Asking) -> Binding<Bool> { Binding(get: { asking == a }, set: { if !$0, asking == a { asking = nil } }) }
+
+    /// After a moment: the file picker, or the last pop-up, has to be gone before another can come up.
+    private func askForFile(_ note: String) {
+        password = ""
+        fileNote = note
+        Task { try? await Task.sleep(for: .milliseconds(600)); asking = .file }
     }
 
     private var progressSection: some View {
@@ -227,7 +249,7 @@ struct ModuleSetupView: View {
         guard step == nil else { return }
         target = finishing
         moving = ModuleMove.pending
-        step = moving == nil && !noChoice ? .kind : finishing == nil ? .start : .claim
+        step = moving == nil && (!noChoice || picked != nil) ? .kind : finishing == nil ? .start : .claim
         #if DEBUG
         // -debugSetupAuto YES [-debugSetupReplace ID]: goes through it all against simulators, dial aside
         guard UserDefaults.standard.bool(forKey: "debugSetupAuto"), debugging || finishing?.id.hasPrefix("sim-") == true else { return }
@@ -271,8 +293,9 @@ struct ModuleSetupView: View {
     }
 
     private func openFile() async {
-        guard let file, !password.isEmpty else { return }
-        let pw = password
+        guard let file else { return }
+        let pw = password, before = step
+        password = ""   // the Wi-Fi's is typed in the same place later
         problem = nil
         message = "Opening the backup…"
         step = .saving
@@ -281,12 +304,14 @@ struct ModuleSetupView: View {
             try ModuleMove.keep(b)
             moving = b
             self.file = nil
-            step = finishing == nil ? .start : .claim
+            onward()
+        } catch ModuleBackup.Failure.password {
+            step = before
+            askForFile("That password doesn't open it. Try again.")
         } catch {
-            step = .file
+            step = before
             problem = error.localizedDescription
         }
-        password = ""   // the Wi-Fi's is typed in the same place later
     }
 
     private func claimed() {
@@ -356,6 +381,12 @@ struct ModuleSetupView: View {
         networks = (try? await api.wifiScan()) ?? []
         chosen = networks.first
         step = .networks
+    }
+
+    /// Past the first question: to the module that was picked, or to plugging one in.
+    private func onward() {
+        problem = nil
+        if finishing != nil { step = .claim } else if let picked { Task { await connect(picked) } } else { step = .start }
     }
 
     private func connect(_ n: BluetoothSetup.Nearby) async {

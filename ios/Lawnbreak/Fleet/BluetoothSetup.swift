@@ -23,8 +23,19 @@ import SwiftUI
     @ObservationIgnored private var waiting: CheckedContinuation<Data, Error>?   // connecting, or one request's reply
     @ObservationIgnored private var turn = 0
 
+    /// Allowed already: looking won't bring up iOS's question.
+    static var allowed: Bool {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "debugNotAsked") { return false }   // the simulator always says allowed
+        #endif
+        return CBManager.authorization == .allowedAlways
+    }
+
     /// Asks for Bluetooth the first time.
     func start() {
+        #if DEBUG
+        if let n = UserDefaults.standard.string(forKey: "debugNearby") { nearby = [Nearby(id: UUID(), name: n)]; return }   // screenshots
+        #endif
         if central == nil { central = CBCentralManager(delegate: self, queue: .main) } else { look() }
     }
 
@@ -106,6 +117,33 @@ import SwiftUI
     private func look() {
         guard let central, central.state == .poweredOn, module == nil else { return }
         central.scanForPeripherals(withServices: [Self.service])
+    }
+}
+
+/// In Fleet: new modules waiting to be set up. Only looks if Bluetooth is allowed already.
+struct NearbyCard: View {
+    @State private var bluetooth = BluetoothSetup()
+    @State private var picked: BluetoothSetup.Nearby?
+    var body: some View {
+        VStack(spacing: 10) {   // always here, so its sheet outlives the card
+            ForEach(bluetooth.nearby) { n in
+                Card {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(n.name).font(.lbCardTitle)
+                            Text("New module nearby").font(.lbCaption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Set up") { picked = n }.sproutButton().controlSize(.small)
+                    }
+                }
+            }
+        }
+        .onAppear { if BluetoothSetup.allowed { bluetooth.start() } }
+        .onDisappear { if picked == nil { bluetooth.stop() } }
+        .sheet(item: $picked, onDismiss: { bluetooth.start() }) { n in
+            NavigationStack { ModuleSetupView(picked: n, bluetooth: bluetooth) }
+        }
     }
 }
 

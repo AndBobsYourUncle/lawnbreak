@@ -10,6 +10,8 @@ struct RootView: View {
     @State private var settingsVisit = 0   // counts leaving Settings: a finished module update card goes then
     private let debugTab = UserDefaults.standard.object(forKey: "debugTab") != nil ? UserDefaults.standard.integer(forKey: "debugTab") : nil
     @State private var invitation: Invitation?
+    @State private var bluetooth = BluetoothSetup()     // new modules nearby, on the first screen
+    @State private var picked: BluetoothSetup.Nearby?
     @State private var settingUp = UserDefaults.standard.bool(forKey: "debugWelcomeSetup")   // from the first screen, which goes as soon as there's a module
     private var showsFleet: Bool { fleet.records.count > 1 || !fleet.found.isEmpty }
 
@@ -26,7 +28,7 @@ struct RootView: View {
                 invitation = Invitation(url)
             }
         }
-        .sheet(isPresented: $settingUp) { NavigationStack { ModuleSetupView() }.tint(Theme.sproutText).font(.lbBody) }
+        .sheet(isPresented: $settingUp) { NavigationStack { ModuleSetupView(picked: picked, bluetooth: bluetooth) }.tint(Theme.sproutText).font(.lbBody) }
         .sheet(item: $invitation) { inv in
             JoinSheet(invitation: inv, opened: { id in fleet.selectedID = id; tab = 1 }).tint(Theme.sproutText).font(.lbBody)
         }
@@ -217,19 +219,31 @@ struct RootView: View {
         } else {
             NavigationStack {
                 ContentUnavailableView {
-                    Label { Text("Looking for your Lawnbreak module") } icon: { SearchingMark(size: 96) }
+                    Label { Text(bluetooth.nearby.isEmpty ? "Looking for your Lawnbreak module" : "Found a new module") } icon: { SearchingMark(size: 96) }
                 } description: {
                     if let name = ICloudInvites.waiting.names.first {
                         Text("Joining \(name), shared with you through iCloud. It finishes by itself once the owner's iPhone has added \(Device.this).")
                     } else {
-                        Text("One that's already on this Wi-Fi shows up by itself.")
+                        Text(!bluetooth.nearby.isEmpty ? "Ready to set up." : BluetoothSetup.allowed ? "Plug it into your sprinkler controller, and it shows up here." : "One that's already on this Wi-Fi shows up by itself.")
                     }
                 } actions: {
                     VStack(spacing: 28) {
-                        Button("Set up a new module") { settingUp = true }.sproutButton().controlSize(.large)
+                        if bluetooth.nearby.isEmpty {
+                            if BluetoothSetup.allowed {
+                                Button("Not showing up?") { picked = nil; settingUp = true }.font(.lbStrong)
+                            } else {   // tapping it is when iOS asks about Bluetooth, not opening the app
+                                Button("Set up a new module") { picked = nil; settingUp = true }.sproutButton().controlSize(.large)
+                            }
+                        }
+                        ForEach(bluetooth.nearby) { n in
+                            Button("Set up \(n.name)") { picked = n; settingUp = true }.sproutButton().controlSize(.large)
+                        }
                         DemoButton()
                     }
                 }
+                .onAppear { if BluetoothSetup.allowed { bluetooth.start() } }
+                .onDisappear { if !settingUp { bluetooth.stop() } }
+                .onChange(of: settingUp) { _, on in if !on, BluetoothSetup.allowed { bluetooth.start() } }
             }
         }
     }

@@ -20,6 +20,8 @@ struct BackupView: View {
     @State private var chosen: Data?
     @State private var opened: ModuleBackup?
     @State private var confirming = false
+    @State private var asking = false           // the file's password
+    @State private var note = ""
     @State private var moved: String?            // done: what to say
     @State private var error: String?
 
@@ -61,6 +63,11 @@ struct BackupView: View {
         .confirmationDialog("Replace everything on this module?", isPresented: $confirming, titleVisibility: .visible) {
             Button("Restore \(opened?.name ?? "")", role: .destructive) { Task { await move() } }
         } message: { Text("It becomes \(opened?.name ?? "the old module"). Keep the old module unplugged from now on.") }
+        .alert("Backup password", isPresented: $asking) {
+            SecureField("Password", text: $password)
+            Button("Cancel", role: .cancel) { password = ""; chosen = nil }
+            Button("Open") { Task { await open() } }
+        } message: { Text(note) }
         .alert("That didn't work", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(error ?? "") }
@@ -99,15 +106,10 @@ struct BackupView: View {
 
     @ViewBuilder private var restore: some View {
         Section {
-            Button { choosing = true } label: { Label(chosen == nil ? "Choose a backup" : "Choose another", systemImage: "doc") }
-            if chosen != nil {
-                if let b = opened {
-                    LabeledContent(b.name, value: Date(timeIntervalSince1970: TimeInterval(b.at)).formatted(date: .abbreviated, time: .shortened))
-                    Button("Restore it here") { confirming = true }
-                } else {
-                    SecureField("Its password", text: $password).textContentType(.password).onSubmit { Task { await open() } }
-                    Button("Open") { Task { await open() } }.disabled(password.isEmpty)
-                }
+            Button { choosing = true } label: { Label(opened == nil ? "Choose a backup" : "Choose another", systemImage: "doc") }
+            if let b = opened {
+                LabeledContent(b.name, value: Date(timeIntervalSince1970: TimeInterval(b.at)).formatted(date: .abbreviated, time: .shortened))
+                Button("Restore it here") { confirming = true }
             }
         } header: { Text("Move to this module") } footer: {
             FootText("Unplug the old module first.")
@@ -118,9 +120,16 @@ struct BackupView: View {
         do {
             chosen = try ModuleMove.read(url)
             opened = nil
-            password = ""
             again = ""
+            ask("The one you chose when you saved it.")
         } catch { self.error = error.localizedDescription }
+    }
+
+    /// After a moment: the file picker, or the last pop-up, has to be gone first.
+    private func ask(_ text: String) {
+        password = ""
+        note = text
+        Task { try? await Task.sleep(for: .milliseconds(600)); asking = true }
     }
 
     private func open() async {
@@ -129,6 +138,7 @@ struct BackupView: View {
         do {
             opened = try await Task.detached { try ModuleBackup(file: chosen, password: pw) }.value
             password = ""
+        } catch ModuleBackup.Failure.password { ask("That password doesn't open it. Try again.")
         } catch { self.error = error.localizedDescription }
     }
 
