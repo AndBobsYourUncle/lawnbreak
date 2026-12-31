@@ -219,12 +219,12 @@ struct RootView: View {
         } else {
             NavigationStack {
                 ContentUnavailableView {
-                    Label { Text(bluetooth.nearby.isEmpty ? "Looking for your Lawnbreak module" : "Found a new module") } icon: { SearchingMark(size: 96) }
+                    Label { Text(!bluetooth.nearby.isEmpty ? "Found a new module" : BluetoothSetup.allowed || !ICloudInvites.waiting.names.isEmpty ? "Looking for your Lawnbreak module" : "Welcome to Lawnbreak") } icon: { SearchingMark(size: 96) }
                 } description: {
                     if let name = ICloudInvites.waiting.names.first {
                         Text("Joining \(name), shared with you through iCloud. It finishes by itself once the owner's iPhone has added \(Device.this).")
                     } else {
-                        Text(!bluetooth.nearby.isEmpty ? "Ready to set up." : BluetoothSetup.allowed ? "Plug it into your sprinkler controller, and it shows up here." : "One that's already on this Wi-Fi shows up by itself.")
+                        Text(!bluetooth.nearby.isEmpty ? "Ready to set up." : BluetoothSetup.allowed ? "Plug it into your sprinkler controller, and it shows up here." : "Plug your module into your sprinkler controller to get started.")
                     }
                 } actions: {
                     VStack(spacing: 28) {
