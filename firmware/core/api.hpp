@@ -1,6 +1,7 @@
 // The module's HTTP API, transport-agnostic: the server hands over (method, path, body) and sends back
 // the Response. The web page and the iOS app are both clients of this; see docs/api.md.
 #pragma once
+#include <chrono>
 #include <atomic>
 #include <functional>
 #include <map>
@@ -474,13 +475,16 @@ class Api {
   // owner lost their phone) needs three, and then replaces every grant and invite with the new owner.
   struct Claim {
     std::string key, name;
-    int64_t deadline = 0;
+    int64_t deadline = 0;     // claim_time(), not the time of day: a new module hears that partway through
     int stage = 0, need = 1, done = 0;
     bool reset = false;
     int web = 0;              // 0: a phone claiming; 1: the web page claiming with a password; 2: resetting the web password
     std::string web_pw;       // the new password, already salted and stretched (salt \t iterations \t hash)
   };
   Claim claim_;
+  static int64_t claim_time() {   // seconds that only ever count up; never 0
+    return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now().time_since_epoch()).count() + 1;
+  }
   std::string claim_result_;   // "", "claimed", "expired"
   Response put_program_meta(int index, const std::string& body);
 };

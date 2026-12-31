@@ -201,7 +201,7 @@ Response Api::web_route(const std::string& method, const std::vector<std::string
     if (!auth_.claimed()) return err(409, "this controller isn't claimed");
     if (claim_.deadline) return err(409, "someone is already proving they're at the controller; try again in a couple of minutes");
     claim_ = {};
-    claim_.deadline = now + 120;
+    claim_.deadline = claim_time() + 120;
     claim_.need = 3;
     claim_.web = 3;
     claim_result_.clear();
@@ -215,7 +215,7 @@ Response Api::web_route(const std::string& method, const std::vector<std::string
     if (sub == "setup" && auth_.claimed()) return err(409, "this controller already has an owner: log in, or use Forgot password");
     if (claim_.deadline) return err(409, "someone is already proving they're at the controller; try again in a couple of minutes");
     claim_ = {};
-    claim_.deadline = now + 120;
+    claim_.deadline = claim_time() + 120;
     claim_.need = sub == "reset" ? 3 : 1;
     claim_.web = sub == "reset" ? 2 : 1;
     claim_.web_pw = stretched;

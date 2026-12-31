@@ -1920,7 +1920,7 @@ Response Api::access_route(const std::string& m, const std::vector<std::string>&
 
   if (r == "claim") {
     std::lock_guard<std::mutex> g(mu_);
-    auto left = [&] { return std::to_string(claim_.deadline ? std::max<int64_t>(0, claim_.deadline - now) : 0); };
+    auto left = [&] { return std::to_string(claim_.deadline ? std::max<int64_t>(0, claim_.deadline - claim_time()) : 0); };
     if (m == "GET") {
       std::string stage = claim_.deadline ? (claim_.stage == 0 ? "turn_off" : "turn_back")
                           : claim_result_ == "expired" ? "expired" : auth_.claimed() ? "claimed" : "unclaimed";
@@ -1943,7 +1943,7 @@ Response Api::access_route(const std::string& m, const std::vector<std::string>&
     json::get_string(body, "name", name);
     bool start_watch = claim_.deadline == 0;
     reset = reset && auth_.claimed();
-    claim_ = {key, name.empty() ? "Owner" : name.substr(0, 40), now + 120, 0, reset ? 3 : 1, 0, reset, 0, ""};
+    claim_ = {key, name.empty() ? "Owner" : name.substr(0, 40), claim_time() + 120, 0, reset ? 3 : 1, 0, reset, 0, ""};
     claim_result_.clear();
     if (start_watch) std::thread([this] { watch_claim(); }).detach();
     std::string how = reset ? "Turn the controller's dial to OFF and back to AUTO three times, within 2 minutes. Everyone's access is then removed and this phone becomes the owner."
@@ -2118,7 +2118,7 @@ void Api::watch_claim() {
     {
       std::lock_guard<std::mutex> lk(mu_);
       if (claim_.deadline == 0) return;
-      if (now > claim_.deadline) { claim_ = {}; claim_result_ = "expired"; return; }
+      if (claim_time() > claim_.deadline) { claim_ = {}; claim_result_ = "expired"; return; }
       if (!st.connected) continue;
       if (claim_.stage == 0 && !st.dial_auto) claim_.stage = 1;
       if (!(claim_.stage == 1 && st.dial_auto)) continue;

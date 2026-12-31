@@ -2421,8 +2421,12 @@ int main() {
     Phone owner, gardener, stranger;
 
     CHECK(a.handle("GET", "/api/status", "").status == 200, "unclaimed: open as before");
+    now = 40;   // just started: 1970, until it hears the time
     Response r = a.handle("POST", "/api/claim", "{\"key\":\"" + owner.key() + "\",\"name\":\"Nick\"}");
     CHECK(r.status == 200 && r.body.find("turn_off") != std::string::npos, "claim started: turn the dial off");
+    now = 1795650000;   // the time arrives while someone's walking to the dial
+    std::this_thread::sleep_for(std::chrono::milliseconds(600));
+    CHECK(a.handle("GET", "/api/claim", "").body.find("\"stage\":\"turn_off\"") != std::string::npos, "the clock being set doesn't use up the 2 minutes");
     CHECK(a.handle("GET", "/api/status", "").status == 200, "still open until the dial proof is done");
     sim4.dial_off = true;
     CHECK(wait_for([&] { return a.handle("GET", "/api/claim", "").body.find("turn_back") != std::string::npos; }, 5000), "dial OFF seen");
