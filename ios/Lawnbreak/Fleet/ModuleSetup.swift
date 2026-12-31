@@ -438,6 +438,8 @@ struct ModuleSetupView: View {
                 try? await api.setZone(TimeZone.current.identifier)
                 _ = try await api.joinWifi(ssid: ssid, password: password, box: box)
                 message = "\(info?.name ?? "The module") is joining \(ssid)…"
+                // over Bluetooth it says how it went; losing it there means nothing either way
+                var sure = !overBluetooth
                 // the module answers on its own network for as long as this phone stays on it
                 // (if this phone loses it, it most likely joined and moved: go and look for it at home)
                 for _ in 0..<20 {
@@ -445,11 +447,12 @@ struct ModuleSetupView: View {
                     guard let w = try? await api.wifi() else { break }
                     if let n = w.note, !n.hasPrefix("Joining") {
                         if w.joined != true || w.ssid != ssid { throw SetupError(n) }   // still on its own network, and why
+                        sure = true
                         break
                     }
                 }
                 try? await api.wifiDone()   // its setup network can go now
-                await findAtHome()
+                await findAtHome(sure: sure)
             } catch {
                 step = .networks
                 problem = (error as? SetupError)?.text ?? error.localizedDescription
@@ -457,9 +460,9 @@ struct ModuleSetupView: View {
         }
     }
 
-    private func findAtHome() async {
+    private func findAtHome(sure: Bool) async {
         step = .finding
-        message = overBluetooth ? "It's on \(ssid). Finding it there…" : "It's on \(ssid). Bringing iPhone back to your Wi-Fi and finding it there…"
+        message = !sure ? "Lost touch with it. Checking \(ssid)…" : overBluetooth ? "It's on \(ssid). Finding it there…" : "It's on \(ssid). Bringing iPhone back to your Wi-Fi and finding it there…"
         bluetooth.stop()
         leaveSetupNetwork()
         guard let id = info?.id else { return }
@@ -475,6 +478,10 @@ struct ModuleSetupView: View {
             if target?.access == .unclaimed { step = .claim; claiming = true }
             else if target?.myGrant?.role == "owner" { claimed() }
             else { finish("It's on \(ssid) and added.") }
+        } else if !sure {
+            problem = "It didn't get on \(ssid). Try again."
+            step = .start
+            bluetooth.start()
         } else {
             step = .done
             message = "It joined \(ssid), but this iPhone hasn't found it there yet. Make sure iPhone is on \(ssid): it'll show in Fleet, where you can finish setting it up."
