@@ -16,6 +16,7 @@ import SwiftUI
 
     @ObservationIgnored private var central: CBCentralManager?
     @ObservationIgnored private var seen: [UUID: CBPeripheral] = [:]
+    @ObservationIgnored private var fresh: Set<UUID> = []   // seen since the search last started over
     @ObservationIgnored private var module: CBPeripheral?
     @ObservationIgnored private var askChar: CBCharacteristic?
     @ObservationIgnored private var outgoing: [Data] = []
@@ -42,9 +43,14 @@ import SwiftUI
         if let module { central?.cancelPeripheralConnection(module) }
         module = nil
         askChar = nil
-        nearby = []
         finish(.failure(ModuleError.refused("Stopped.")))
-        if listing { start() }
+        guard listing else { nearby = []; return }
+        fresh = []
+        start()
+        Task {   // the list stays up meanwhile, so it doesn't flash; whatever isn't found again goes
+            try? await Task.sleep(for: .seconds(6))
+            if module == nil, listing { nearby.removeAll { !fresh.contains($0.id) } }
+        }
     }
 
     func connect(_ n: Nearby) async throws {
@@ -160,6 +166,7 @@ extension BluetoothSetup: @preconcurrency CBCentralManagerDelegate, @preconcurre
     func centralManager(_ c: CBCentralManager, didDiscover p: CBPeripheral, advertisementData: [String: Any], rssi: NSNumber) {
         let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? p.name ?? "Lawnbreak"
         seen[p.identifier] = p
+        fresh.insert(p.identifier)
         let n = Nearby(id: p.identifier, name: name.replacingOccurrences(of: "-", with: " "))
         if let i = nearby.firstIndex(where: { $0.id == n.id }) { if nearby[i] != n { nearby[i] = n } } else { nearby.append(n) }
     }
