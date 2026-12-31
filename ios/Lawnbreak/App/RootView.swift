@@ -237,9 +237,8 @@ struct RootView: View {
                         DemoButton()
                     }
                 }
-                .onAppear { if ICloudInvites.waiting.names.isEmpty { bluetooth.start() } }   // iOS asks here, right after the local network
-                .onDisappear { if !settingUp { bluetooth.stop() } }
-                .onChange(of: settingUp) { _, on in if !on { bluetooth.start() } }
+                .onAppear { if ICloudInvites.waiting.names.isEmpty { bluetooth.listing = true } }   // iOS asks here, right after the local network
+                .onDisappear { bluetooth.listing = false; if !settingUp { bluetooth.stop() } }
             }
         }
     }

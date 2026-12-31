@@ -26,6 +26,9 @@ import SwiftUI
     /// Allowed already: looking won't bring up iOS's question.
     static var allowed: Bool { CBManager.authorization == .allowedAlways }
 
+    /// A screen listing what's nearby is showing: closing setup on top of it goes back to looking.
+    @ObservationIgnored var listing = false { didSet { if listing { start() } } }
+
     /// Asks for Bluetooth the first time.
     func start() {
         #if DEBUG
@@ -41,6 +44,7 @@ import SwiftUI
         askChar = nil
         nearby = []
         finish(.failure(ModuleError.refused("Stopped.")))
+        if listing { start() }
     }
 
     func connect(_ n: Nearby) async throws {
@@ -134,9 +138,9 @@ struct NearbyCard: View {
                 }
             }
         }
-        .onAppear { if BluetoothSetup.allowed { bluetooth.start() } }
-        .onDisappear { if picked == nil { bluetooth.stop() } }
-        .sheet(item: $picked, onDismiss: { bluetooth.start() }) { n in
+        .onAppear { if BluetoothSetup.allowed { bluetooth.listing = true } }
+        .onDisappear { bluetooth.listing = false; if picked == nil { bluetooth.stop() } }
+        .sheet(item: $picked) { n in
             NavigationStack { ModuleSetupView(picked: n, bluetooth: bluetooth) }
         }
     }
