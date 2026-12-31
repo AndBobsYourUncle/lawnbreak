@@ -74,7 +74,7 @@ build, not the kit: it never touches the controller's 24 V AC.
 
 1. **Not during a watering.** Unplug the LNK2 from the controller's accessory port and keep it safe.
 2. Plug in the breadboard build's 3-wire plug (the guide's step 6) and power the XIAO from a USB charger.
-3. On your phone or laptop, join the module's own Wi-Fi, `Lawnbreak-` and four characters. Its page opens by itself
+3. Press the module's button twice, quickly. On your phone or laptop, join its own Wi-Fi, `Lawnbreak-` and four characters. Its page opens by itself
    (or go to **http://192.168.4.1**).
 4. If the module can't reach the controller, the page says so and offers **Run the probe**. (Otherwise it's in
    Settings → About → **Probe the controller**.) It takes about ten seconds. If you wait a few minutes first, the

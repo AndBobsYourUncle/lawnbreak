@@ -7,6 +7,7 @@
 
 #include "../core/captive.hpp"
 #include "../core/led.hpp"
+#include "../core/ble_setup.hpp"
 #include "../core/api.hpp"
 #include "../core/auth.hpp"
 #include "../core/seal.hpp"
@@ -1389,7 +1390,32 @@ static void test_controller_and_api() {
       {
         auto lit = [](Led l) { int n = 0; for (int t = 0; t < 12000; t += 50) n += led_on(l, t); return n * 50 / 12; };   // per thousand
         CHECK(lit(Led::Ok) < 30 && lit(Led::Ok) > 0 && lit(Led::Watering) > 900 && lit(Led::Setup) == 500 && lit(Led::Joining) == 500 &&
-                  lit(Led::NoController) > lit(Led::Ok) && led_on(Led::Joining, 0) && !led_on(Led::Joining, 250), "the LED: a pattern for each state");
+                  lit(Led::NoController) > lit(Led::Ok) && lit(Led::SetupWifi) == 200 && led_on(Led::Joining, 0) && !led_on(Led::Joining, 250), "the LED: a pattern for each state");
+      }
+      {   // setup over Bluetooth: the same requests, in pieces
+        auto h = [&](const std::string& m, const std::string& p, const std::string& b, const Api::Headers& hd) { return app.handle(m, p, b, hd); };
+        auto ask = [&](const std::string& s, size_t piece) {   // out in pieces, and the reply back in pieces
+          BleMessage in, back;
+          std::string reply;
+          for (auto& x : ble_pieces(s, piece)) if (in.add(x.data(), x.size())) reply = ble_answer(in.take(), h);
+          for (auto& x : ble_pieces(reply, piece)) if (back.add(x.data(), x.size())) return back.take();
+          return std::string("nothing");
+        };
+        for (size_t piece : {size_t(20), size_t(182), size_t(509)})
+          CHECK(ask("GET /api/info\n\n", piece) == "200\n" + app.handle("GET", "/api/info", "").body, "Bluetooth: info arrives whole, whatever the packet size");
+        CHECK(ask("PUT /api/wifi\n\n" + wb, 182).rfind("401\n", 0) == 0, "Bluetooth: a claimed module's Wi-Fi isn't a stranger's to change");
+        std::string signed_ = "PUT /api/wifi\n";
+        for (auto& kv : own.sign("PUT", "/api/wifi", wb, wnow)) signed_ += kv.first + ": " + kv.second + "\n";
+        { std::lock_guard<std::mutex> g(jm); joined_ssid.clear(); }
+        CHECK(ask(signed_ + "\n" + wb, 182).rfind("200\n", 0) == 0, "its owner's is");
+        CHECK(wait_for([&] { std::lock_guard<std::mutex> g(jm); return joined_ssid == "Home"; }, 3000), "and it joins");
+        for (const char* no : {"GET /api/status", "POST /api/claim", "POST /api/stop", "POST /api/restore", "GET /api/wifi/../status"})
+          CHECK(ask(std::string(no) + "\n\n{}", 182).rfind("403\n", 0) == 0, "Bluetooth sets up Wi-Fi and nothing else");
+        CHECK(ask("junk", 20).rfind("400\n", 0) == 0 && ask("\n\n", 20).rfind("400\n", 0) == 0, "junk is refused");
+        BleMessage m;
+        std::string mid = std::string(1, '\0') + "x", first = "\x01" + std::string(1500, 'a'), more = std::string(1, '\0') + std::string(1500, 'a'), last = "\x02z";
+        CHECK(!m.add(mid.data(), 2) && !m.add(last.data(), 2) && !m.add("", 0), "a piece with no start is dropped");
+        CHECK(!m.add(first.data(), first.size()) && !m.add(more.data(), more.size()) && !m.add(last.data(), 2), "and so is one that's too long");
       }
       std::string other_priv, other_pub;
       p256_keypair(other_priv, other_pub);

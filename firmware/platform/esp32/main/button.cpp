@@ -12,7 +12,7 @@ namespace {
 constexpr int kHoldMs = 10000;
 }  // namespace
 
-void start(std::function<void()> wipe, std::function<rb::Led()> status) {
+void start(std::function<void()> wipe, std::function<rb::Led()> status, std::function<void()> twice) {
   const gpio_num_t kButton = lbboard::pins().button, kLed = lbboard::pins().led;
   const int kOn = lbboard::pins().led_on, kOff = !kOn;
   gpio_config_t b{};
@@ -25,13 +25,18 @@ void start(std::function<void()> wipe, std::function<rb::Led()> status) {
   l.mode = GPIO_MODE_OUTPUT;
   gpio_config(&l);
   gpio_set_level(kLed, kOff);
-  std::thread([wipe, status, kButton, kLed, kOn, kOff] {
-    int64_t down_at = 0, asked = 0, since = 0;
+  std::thread([wipe, status, twice, kButton, kLed, kOn, kOff] {
+    int64_t down_at = 0, asked = 0, since = 0, last_tap = 0;
     rb::Led led = rb::Led::Joining;
     for (;;) {
       std::this_thread::sleep_for(std::chrono::milliseconds(50));
       int64_t now = esp_timer_get_time() / 1000;
       if (gpio_get_level(kButton) != 0) {   // not pressed
+        if (down_at && now - down_at < 600) {   // a tap, just let go
+          bool second = last_tap && now - last_tap < 1000;
+          last_tap = second ? 0 : now;
+          if (second) twice();
+        }
         down_at = 0;
         if (now - asked >= 500) {
           asked = now;

@@ -73,6 +73,18 @@ Every response is JSON. Commands wait for the controller's acknowledgement, up t
 | PUT | `/api/programs/{A-D}` | partial program | Only the fields sent change. Written like the Rain Bird app does (3 object writes), then read back |
 | GET | `/` | | The built-in web page |
 
+### Setup over Bluetooth
+
+While it's waiting to be set up (no Wi-Fi saved, or none for 2 minutes), an ESP32 module can be found over Bluetooth LE as
+`Lawnbreak-` and four characters: service `8f1e0a10-6a3c-4d0b-9b1e-4c4252454b01`. Write requests to characteristic `…02`;
+replies come as notifications on `…03`. Bluetooth is off the rest of the time.
+
+- A request is `PUT /api/wifi\n`, any `x-lb-…: …\n` signature headers, `\n`, then the body. A reply is `200\n`, then the body.
+- Both are cut into pieces that fit the connection. Each starts with a byte: 1 for the first, 2 for the last, 3 for both.
+- Only `GET /api/info`, `GET /api/wifi`, `GET /api/wifi/scan`, `PUT /api/wifi`, `PUT /api/clock` and `POST /api/wifi/done`
+  are answered, under the same access rules as over Wi-Fi: a claimed module's network is only its owner's to change.
+- It doesn't pair or encrypt. The Wi-Fi password is sealed to the module's key, as it is on the open setup network.
+
 HTTP codes: 200 ok, 400 bad body, 404 unknown path, 409 refused (by the controller or validation),
 503 not connected to the controller.
 

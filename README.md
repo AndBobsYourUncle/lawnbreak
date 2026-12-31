@@ -33,8 +33,8 @@ Dongle, With Claude](https://blog.nickpage.tech/post/2026-12-06-replaced-my-spri
   module, your Wi-Fi or the internet is down.
 - **Built-in web page.** The module serves its own page, so any phone, tablet or computer (Android included) can
   water, edit programs and change settings in a browser, with no app.
-- **Set up from the module's own Wi-Fi.** A new module puts up an open `Lawnbreak-` network: join it, pick your
-  home Wi-Fi, done.
+- **Set up over Bluetooth.** Plug it in and the app finds it: pick your home Wi-Fi, done. No app? Press its button
+  twice and it puts up its own `Lawnbreak-` network, with a page to do the same.
 - **Updates over Wi-Fi.** The app carries the module's firmware and updates it in about a minute.
 - **A demo garden.** Try the whole app on a simulated controller before you build anything.
 

@@ -27,6 +27,11 @@ std::string own;
 bool joined = false, ap_on = false, have_saved = false;
 int64_t lost_at = 0;
 int64_t keep_own_until = 0;   // someone is setting it up: the setup network stays until they're done (setup_done), or this
+bool waiting = false;        // to be set up: no network saved, or not reachable for a while
+std::function<void(bool)> waiting_hook;
+bool waiting_told = false;
+std::atomic<bool> own_wanted{false};   // the button
+int64_t own_until = 0;
 std::atomic<bool> own_done{false}, joining{false};
 std::mutex mu;   // join() and the monitor
 
@@ -101,20 +106,38 @@ void own_down() {
   printf("wifi: own network is down\n");
 }
 
-// The unplanned loss: two minutes without the saved network brings up the setup network; a minute back on it
-// takes it down again. After a setup it waits for the phone to say it's done, for up to five minutes: taking the network
+// The unplanned loss: after two minutes without the saved network it waits to be set up; a minute back on it ends that,
+// and takes the setup network down too, if the button had put it up. After a setup it waits for the phone to say it's done, for up to five minutes: taking the network
 // away closes the phone's setup window, with whatever it was saying.
 void monitor() {
   int64_t back_since = 0;
   for (;;) {
     std::this_thread::sleep_for(std::chrono::seconds(1));
+    std::function<void(bool)> tell;
+    {
+      std::lock_guard<std::mutex> g(mu);
+      if (waiting_hook && waiting_told != waiting) { waiting_told = waiting; tell = waiting_hook; }
+    }
+    if (tell) tell(waiting_told);   // this thread's stack is in internal RAM, as starting Bluetooth needs
     std::lock_guard<std::mutex> g(mu);
     bool done = own_done.exchange(false);
+    if (own_wanted.exchange(false) && !joined) {
+      own_up();
+      own_until = now_ms() + 15 * 60000;
+    }
+    if (ap_on && !joined && now_ms() > own_until) {   // an open network isn't left on: 15 minutes, or while a phone is on it
+      wifi_sta_list_t l{};
+      if (esp_wifi_ap_get_sta_list(&l) == ESP_OK && l.num) own_until = now_ms() + 60000;
+      else own_down();
+    }
     if (!have_saved) continue;
-    if (!joined && lost_at && now_ms() - lost_at > 120000) own_up();
+    if (!joined && lost_at && now_ms() - lost_at > 120000) waiting = true;
     if (joined) {
       if (!back_since) back_since = now_ms();
-      if (ap_on && (done || (now_ms() - back_since > 60000 && now_ms() > keep_own_until))) own_down();
+      if ((waiting || ap_on) && (done || (now_ms() - back_since > 60000 && now_ms() > keep_own_until))) {
+        own_down();
+        waiting = false;
+      }
     } else back_since = 0;
   }
 }
@@ -134,14 +157,14 @@ bool start(const std::string& own_name, int wait_ms) {
   have_saved = load(ssid, pass);
   esp_wifi_set_mode(WIFI_MODE_STA);
   if (have_saved) set_sta(ssid, pass);
-  else own_up();
+  else waiting = true;
   esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
   esp_wifi_start();
   std::thread(monitor).detach();
   if (!have_saved) return false;
   lost_at = now_ms();
   bool ok = xEventGroupWaitBits(events, kGotIp, pdFALSE, pdTRUE, pdMS_TO_TICKS(wait_ms)) & kGotIp;
-  if (!ok) { std::lock_guard<std::mutex> g(mu); own_up(); }   // can't join it yet: the setup network too, meanwhile
+  if (!ok) { std::lock_guard<std::mutex> g(mu); waiting = true; }   // can't join it yet: ready for another, meanwhile
   return ok;
 }
 
@@ -156,7 +179,9 @@ std::string address() {
 
 bool own_on() { return ap_on; }
 bool on() { return joined; }
-bool trying() { return !joined && (joining || (have_saved && !ap_on)); }
+void own_please() { own_wanted = true; }
+void on_waiting(std::function<void(bool)> f) { std::lock_guard<std::mutex> g(mu); waiting_hook = std::move(f); }
+bool trying() { return !joined && (joining || (have_saved && !waiting && !ap_on)); }
 
 void setup_done() { own_done = true; }   // within a second: the reply gets out first
 
@@ -194,9 +219,8 @@ bool join(const std::string& ssid, const std::string& password, std::string& err
   std::lock_guard<std::mutex> g(mu);
   std::string old_ssid, old_pass;
   bool had = load(old_ssid, old_pass);
-  bool was_on = ap_on;
+  bool was_on = waiting || ap_on;
   joining = true;
-  if (!ap_on) own_up();   // stay reachable on the setup network while it tries (and if it fails)
   have_saved = true;
   xEventGroupClearBits(events, kGotIp | kFailed);
   esp_wifi_disconnect();

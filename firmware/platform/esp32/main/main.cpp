@@ -40,6 +40,7 @@
 #include "relay_client.hpp"
 #include "board.hpp"
 #include "button.hpp"
+#include "ble.hpp"
 #include "captive_dns.hpp"
 #include "ota.hpp"
 #include "wifi.hpp"
@@ -187,19 +188,19 @@ extern "C" void app_main() {
     remove_photos();
     nvs_flash_erase();   // the saved Wi-Fi network
   }, [] {
-    if (!lbwifi::on()) return lbwifi::trying() ? rb::Led::Joining : rb::Led::Setup;
+    if (!lbwifi::on()) return lbwifi::trying() ? rb::Led::Joining : lbwifi::own_on() ? rb::Led::SetupWifi : rb::Led::Setup;
     rb::Controller* c = controller;
     if (!c) return rb::Led::Joining;
     rb::Status st = c->status();
     return !st.connected ? rb::Led::NoController : st.active.empty() ? rb::Led::Ok : rb::Led::Watering;
-  });
+  }, lbwifi::own_please);
 
   static rb::Esp32Link link;
   link.begin();
   link.log(std::string("lawnbreak ") + esp_app_get_description()->version + ": " + id + " on " + lbboard::pins().name);
 
   bool joined = lbwifi::start(own, 30000);
-  link.log(joined ? "wifi: joined, " + lbwifi::address() : std::string("wifi: own network ") + own + ", " + lbwifi::address());
+  link.log(joined ? "wifi: joined, " + lbwifi::address() : std::string("wifi: waiting to be set up as ") + own);
 
   esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
   esp_netif_sntp_init(&sntp);
@@ -276,6 +277,8 @@ extern "C" void app_main() {
   wh.done = lbwifi::setup_done;
   api.set_wifi(wh);
   api.set_captive(lbwifi::own_on);
+  lbble::begin(own, [](const std::string& m, const std::string& p, const std::string& b, const rb::Api::Headers& hd) { return api.handle(m, p, b, hd); });
+  lbwifi::on_waiting(lbble::set);
   api.set_updater([](const std::string& image, std::string& version, std::string& err) {
     bool ok = false;
     on_flash_task([&] { ok = lbota::apply(image, version, err); });
