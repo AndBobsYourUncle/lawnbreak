@@ -25,7 +25,7 @@ struct SettingsView: View {
                 Section {
                     Button { adding = true } label: { Label("Add a controller", systemImage: "plus.circle.fill") }
                 } header: { Text("Fleet") } footer: {
-                    FootText("\(fleet.records.count) controller\(fleet.records.count == 1 ? "" : "s") on \(Device.this). Sites and groups are this phone's way of organising them, used by bulk actions.")
+                    FootText("\(fleet.records.count) controller\(fleet.records.count == 1 ? "" : "s") on \(Device.this). Sites and groups are this phone's way of organizing them, used by bulk actions.")
                 }
                 Section {
                     NavigationLink { LockScreenSettings() } label: { Label("Lock Screen", systemImage: "lock.iphone") }

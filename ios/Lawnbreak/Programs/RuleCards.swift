@@ -20,7 +20,7 @@ struct RuleCards: View {
                         } label: {
                             if working == i.id { ProgressView() } else { Label(i.fixTitle, systemImage: "wand.and.stars") }
                         }
-                        .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout)
+                        .sproutButton()
                         .disabled(working != nil || !store.canCommand)
                     }
                     if let error { Text(error).font(.lbCaption).foregroundStyle(Theme.alert) }

@@ -29,7 +29,7 @@ struct OverlapCards: View {
                         } label: {
                             if working == c.id { ProgressView() } else { Label("Run \(name(f.moving)) after \(name(f.after))", systemImage: "arrow.turn.down.right") }
                         }
-                        .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout)
+                        .sproutButton()
                         .disabled(working != nil || !store.canCommand)
                     }
                     if let error { Text(error).font(.lbCaption).foregroundStyle(Theme.alert) }

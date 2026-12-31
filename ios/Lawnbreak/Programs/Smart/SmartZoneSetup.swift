@@ -88,7 +88,7 @@ struct SmartZoneSetup: View {
                 if nameTaken { Text("Already taken. Try Front lawn or Back lawn.").font(.lbCaption).foregroundStyle(Theme.sun) }
             }
             Button("Next") { chosen = free.filter { picked.contains($0) }; step = kind == "lawn" ? .grass : .sun }
-                .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout).font(.lbStrong)
+                .sproutButton()
                 .disabled(members.isEmpty || cleanName.isEmpty || nameTaken)
         case .grass:
             question("What kind of grass?", "Not sure is fine.")
@@ -145,7 +145,7 @@ struct SmartZoneSetup: View {
                 if let v = Double(measured.replacingOccurrences(of: ",", with: ".")), v >= 0.05, v <= 5 { pick(i, "measured", v) }
                 else { error = "That should be between 0.05 and 5." }
             }
-            .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout).font(.lbStrong)
+            .sproutButton()
         case .done:
             VStack(alignment: .leading, spacing: 12) {
                 Image(systemName: "checkmark.seal.fill").font(.system(size: 44)).foregroundStyle(Theme.water)
@@ -154,7 +154,7 @@ struct SmartZoneSetup: View {
                      ? "Its watering is worked out each day from the weather. Saying how it looks now and then fine-tunes it."
                      : "It starts from what those sprinklers usually put down. Measure a zone from its page to make it exact. Saying how it looks now and then fine-tunes it.")
                     .foregroundStyle(.secondary)
-                Button("Done") { dismiss() }.buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout).font(.lbStrong)
+                Button("Done") { dismiss() }.sproutButton()
             }
         }
     }

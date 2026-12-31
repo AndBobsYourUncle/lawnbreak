@@ -22,7 +22,7 @@ struct FoundCard: View {
                         }
                         Spacer()
                         Button("Add") { fleet.add(f) }
-                            .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout)
+                            .sproutButton()
                             .controlSize(.small)
                     }
                 }

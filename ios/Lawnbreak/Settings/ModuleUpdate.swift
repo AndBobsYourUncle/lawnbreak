@@ -128,7 +128,7 @@ struct ModuleUpdateSection: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout).controlSize(.large)
+                    .sproutButton().controlSize(.large)
                     .disabled(working)
                     .padding(.top, 4)
                 }

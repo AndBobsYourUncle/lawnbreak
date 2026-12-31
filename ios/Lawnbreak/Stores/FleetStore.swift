@@ -9,7 +9,7 @@ import LawnbreakKit
 @Observable
 final class FleetStore {
     /// What the phone remembers about a controller. The name lives on the module; the site and groups
-    /// are this phone's own way of organising its fleet.
+    /// are this phone's own way of organizing its fleet.
     struct Record: Codable, Identifiable, Equatable {
         var id: String
         var name: String

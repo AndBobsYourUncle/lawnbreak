@@ -100,3 +100,10 @@ extension Color {
         })
     }
 }
+
+extension View {
+    /// The filled green button: dark, semibold words (white or regular weight is hard to read on this green).
+    func sproutButton() -> some View {
+        buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout).font(.lbStrong)
+    }
+}

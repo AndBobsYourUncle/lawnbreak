@@ -152,7 +152,7 @@ struct WalkTestView: View {
                 Button { Task { await next(.good) } } label: {
                     Label("Looks good", systemImage: "hand.thumbsup.fill").frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
-                .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout)
+                .sproutButton()
                 Button { note = zone?.note ?? ""; flagging = true } label: {
                     Label("Problem…", systemImage: "exclamationmark.triangle.fill").frame(maxWidth: .infinity).padding(.vertical, 6)
                 }

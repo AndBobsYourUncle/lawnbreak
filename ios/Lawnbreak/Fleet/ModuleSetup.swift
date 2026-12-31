@@ -117,7 +117,7 @@ struct ModuleSetupView: View {
             if let moving, finishing != nil { Label("Unplug \(moving.name)'s old module, if you haven't.", systemImage: "powerplug") }
             Label("Go to the controller: turning its dial proves it's yours.", systemImage: "dial.low")
             Button("Claim it") { claiming = true }
-                .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout)
+                .sproutButton()
         } header: { Text("Make it yours") } footer: { FootText("Watering isn't affected.") }
     }
 
@@ -138,13 +138,21 @@ struct ModuleSetupView: View {
 
     private var startSection: some View {
         Group {
+            if let moving {
+                Section {
+                    LabeledContent("Restoring") {
+                        Text("\(moving.name), \(Date(timeIntervalSince1970: TimeInterval(moving.at)).formatted(.dateTime.month(.abbreviated).day().hour().minute()))")
+                    }
+                    Button("Start over") { ModuleMove.forget(); self.moving = nil; step = noChoice ? .start : .kind }
+                }
+            }
             Section {
                 Label(moving.map { "Unplug \($0.name)'s old module and plug the new one in its place." }
                       ?? "Plug the module into the controller's accessory port, where a Wi-Fi module goes.", systemImage: "1.circle")
                 Label("Wait for its light to blink slowly.", systemImage: "2.circle")
                 ForEach(bluetooth.nearby) { n in
                     Button { Task { await connect(n) } } label: { Label("Set up \(n.name)", systemImage: "wave.3.right") }
-                        .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout)
+                        .sproutButton()
                 }
                 if bluetooth.nearby.isEmpty {
                     switch bluetooth.radio {
@@ -155,9 +163,7 @@ struct ModuleSetupView: View {
                         if let url = URL(string: UIApplication.openSettingsURLString) { Link("Open Settings", destination: url) }
                     }
                 }
-                if moving != nil {
-                    Button("Not replacing it after all", role: .destructive) { ModuleMove.forget(); moving = nil; step = noChoice ? .start : .kind }
-                } else if noChoice { backupButton }
+                if moving == nil, noChoice { backupButton }
             }
             Section {
                 Button { Task { await joinModule() } } label: { Label("Use its own Wi-Fi", systemImage: "wifi") }

@@ -89,7 +89,7 @@ struct ClaimSheet: View {
                     Text("Time ran out").font(Theme.display(26))
                     Text(threeTurns ? "The dial has to go OFF and back to AUTO three times within 2 minutes. Nothing was changed."
                                : "The dial has to go OFF and back to AUTO within 2 minutes.").multilineTextAlignment(.center).foregroundStyle(.secondary)
-                    Button("Try again") { stage = "start" }.buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout)
+                    Button("Try again") { stage = "start" }.sproutButton()
                     Spacer()
                 }
             }

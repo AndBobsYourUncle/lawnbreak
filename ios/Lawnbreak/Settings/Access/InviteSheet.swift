@@ -26,7 +26,7 @@ struct InviteSheet: View {
                                       message: Text("Here's access to \(controller.name) in Lawnbreak. Open this on your iPhone, on the same Wi-Fi as the controller:")) {
                                 Label("Send invite link", systemImage: "square.and.arrow.up")
                             }
-                            .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout)
+                            .sproutButton()
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)

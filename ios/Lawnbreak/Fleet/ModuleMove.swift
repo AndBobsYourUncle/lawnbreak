@@ -100,7 +100,7 @@ struct FinishSetupCard: View {
                 }
                 Spacer(minLength: 8)
                 Button("Finish setup") { open = true }
-                    .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout)
+                    .sproutButton()
             }
         }
     }

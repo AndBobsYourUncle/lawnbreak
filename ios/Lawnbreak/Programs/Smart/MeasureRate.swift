@@ -61,7 +61,7 @@ struct MeasureRate: View {
                 } label: {
                     Text("Start \(Self.minutes) minutes").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent).tint(Theme.sprout).foregroundStyle(Theme.onSprout).font(.lbStrong)
+                .sproutButton()
                 .disabled(!controller.canCommand)
                 .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
                 Button("Already ran it? Enter readings") { step = .read; focus = 0 }.font(.lbCaption)
