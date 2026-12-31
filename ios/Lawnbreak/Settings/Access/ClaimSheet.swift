@@ -12,7 +12,7 @@ struct ClaimSheet: View {
     private var unclaim: Bool { mode == .unclaim }    // reset access: three turns, everyone loses access, nobody owns it
     private var threeTurns: Bool { mode != .claim }
     @State private var name = Me.name
-    @State private var stage = "start"     // start | turn_off | turn_back | claimed | expired | error
+    @State private var stage = "start"     // start | turn_off | turn_back | checking | claimed | expired | error
     @State private var secondsLeft = 120
     @State private var turnsLeft = 1
     @State private var error: String?
@@ -76,6 +76,19 @@ struct ClaimSheet: View {
                     Text("\(controller.name) has no owner now. Anyone on its Wi-Fi can use it or claim it.")
                         .multilineTextAlignment(.center).foregroundStyle(.secondary)
                     Spacer()
+                case "checking":
+                    Spacer()
+                    ProgressView().controlSize(.large)
+                    Text("Got it").font(Theme.display(28))
+                    Text("Finishing up…").foregroundStyle(.secondary)
+                    Spacer()
+                case "error":
+                    Spacer()
+                    Image(systemName: "exclamationmark.triangle").font(.system(size: 54)).foregroundStyle(Theme.sun)
+                    Text("Couldn't confirm it's yours").font(Theme.display(26)).multilineTextAlignment(.center)
+                    Text(error ?? "").multilineTextAlignment(.center).foregroundStyle(.secondary)
+                    Button("Start over") { error = nil; stage = "start" }.sproutButton()
+                    Spacer()
                 case "claimed":
                     Spacer()
                     LawnbreakMark(scheme: .dark, spraying: true).frame(width: 96, height: 96)
@@ -107,7 +120,7 @@ struct ClaimSheet: View {
                 }
             }
         }
-        .interactiveDismissDisabled(stage == "turn_off" || stage == "turn_back")
+        .interactiveDismissDisabled(["turn_off", "turn_back", "checking"].contains(stage))
         #if DEBUG
         // -debugClaimGo YES: press Start/Reset straight away (sims only), to run the dial flow in the simulator
         .task { if UserDefaults.standard.bool(forKey: "debugClaimGo"), controller.id.hasPrefix("sim-") { if name.isEmpty { name = "Nick" }; await start() } }
@@ -139,13 +152,20 @@ struct ClaimSheet: View {
                     continue
                 }
                 if c.stage == "claimed" || (c.claimed == true && c.turns_left == nil && c.stage != "expired") {
-                    await controller.refreshAccess()
+                    stage = "checking"
+                    for _ in 0..<60 {   // a new module may not know the time yet, and turns signed requests down until it does
+                        await controller.refreshAccess()
+                        if controller.myGrant != nil { break }
+                        try? await Task.sleep(for: .seconds(1))
+                    }
                     stage = controller.myGrant != nil ? "claimed" : "error"
                     // the controller's clock follows this phone's time zone (the person claiming is standing next to it);
                     // changeable in Settings → Controller. Older modules don't know it: ignored.
                     if stage == "claimed" { _ = try? await api.setClock(tz: TimeZone.current.identifier) }
                     if stage == "claimed", closesWhenClaimed { dismiss(); return }
-                    if stage == "error" { error = "Someone else claimed it first." }
+                    if stage == "error" {
+                        if case .none(let why) = controller.access { error = why } else { error = "It was claimed, but isn't answering." }
+                    }
                 } else {
                     stage = c.stage == "unclaimed" ? "expired" : c.stage
                 }

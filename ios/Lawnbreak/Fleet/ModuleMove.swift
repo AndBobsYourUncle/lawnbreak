@@ -36,7 +36,13 @@ import LawnbreakKit
             if let i = try? await api.info(), i.id == b.id { back = i }
         }
         guard let now = back else { throw Problem(text: "It took the backup but hasn't come back yet. Give it a minute, then look for \(b.name).") }
-        if !b.photos.isEmpty { say("Copying photos…") }
+        if !b.photos.isEmpty {
+            say("Copying photos…")
+            for _ in 0..<60 {   // it turns signed requests down until it knows the time
+                if (try? await api.whoami()) != nil { break }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
         var lost = 0
         for (box, photo) in b.photos where (try? await api.setValvePhoto(box, photo)) == nil { lost += 1 }
         fleet.add(FleetStore.Found(id: b.id, name: now.name, url: url, box: now.box, relay: now.relay))
