@@ -62,7 +62,7 @@ struct ModuleSetupView: View {
         }
         .navigationTitle(finishing == nil ? "New module" : "Finish setup")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { if finishing != nil { ToolbarItem(placement: .cancellationAction) { Button("Close") { close() } } } }
+        .toolbar { if closeAll == nil { ToolbarItem(placement: .cancellationAction) { Button("Close") { close() } } } }
         .interactiveDismissDisabled(step == .saving || (step == .restoring && problem == nil))
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.json]) { r in
             do { file = try ModuleMove.read(r.get()); problem = nil; password = ""; step = .file } catch { problem = error.localizedDescription }

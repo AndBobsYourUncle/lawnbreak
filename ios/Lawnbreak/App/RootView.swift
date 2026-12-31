@@ -10,6 +10,7 @@ struct RootView: View {
     @State private var settingsVisit = 0   // counts leaving Settings: a finished module update card goes then
     private let debugTab = UserDefaults.standard.object(forKey: "debugTab") != nil ? UserDefaults.standard.integer(forKey: "debugTab") : nil
     @State private var invitation: Invitation?
+    @State private var settingUp = UserDefaults.standard.bool(forKey: "debugWelcomeSetup")   // from the first screen, which goes as soon as there's a module
     private var showsFleet: Bool { fleet.records.count > 1 || !fleet.found.isEmpty }
 
     var body: some View {
@@ -25,8 +26,9 @@ struct RootView: View {
                 invitation = Invitation(url)
             }
         }
+        .sheet(isPresented: $settingUp) { NavigationStack { ModuleSetupView() }.tint(Theme.sproutText).font(.lbBody) }
         .sheet(item: $invitation) { inv in
-            JoinSheet(invitation: inv, opened: { id in fleet.selectedID = id; tab = 1 })
+            JoinSheet(invitation: inv, opened: { id in fleet.selectedID = id; tab = 1 }).tint(Theme.sproutText).font(.lbBody)
         }
         .onChange(of: fleet.opening) { _, id in   // a notification was tapped
             if id != nil { tab = 1; fleet.opening = nil }
@@ -220,10 +222,13 @@ struct RootView: View {
                     if let name = ICloudInvites.waiting.names.first {
                         Text("Joining \(name), shared with you through iCloud. It finishes by itself once the owner's iPhone has added \(Device.this).")
                     } else {
-                        Text("Lawnbreak works through a small module plugged into your sprinkler controller. It finds one on this Wi-Fi by itself, or add one by address in Settings.")
+                        Text("One that's already on this Wi-Fi shows up by itself.")
                     }
                 } actions: {
-                    DemoButton()
+                    VStack(spacing: 28) {
+                        Button("Set up a new module") { settingUp = true }.sproutButton().controlSize(.large)
+                        DemoButton()
+                    }
                 }
             }
         }
@@ -242,11 +247,11 @@ struct DemoButton: View {
                 working = true
                 Task { error = await Demo.add(to: fleet); working = false }
             } label: {
-                if working { ProgressView().tint(Theme.onSprout) } else { Text("Try the demo") }
+                if working { ProgressView() } else { Text("Try the demo") }
             }
-            .sproutButton()
+            .buttonStyle(.bordered).font(.lbStrong)
             .disabled(working)
-            Text(error ?? "No module yet? A pretend garden with six zones and two programs, run inside the app. Remove it in Settings any time.")
+            Text(error ?? "No module yet? Play with a pretend garden.")
                 .font(.footnote).foregroundStyle(error == nil ? .secondary : Theme.alert).multilineTextAlignment(.center)
         }
     }
