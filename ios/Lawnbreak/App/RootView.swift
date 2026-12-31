@@ -219,21 +219,17 @@ struct RootView: View {
         } else {
             NavigationStack {
                 ContentUnavailableView {
-                    Label { Text(!bluetooth.nearby.isEmpty ? "Found a new module" : BluetoothSetup.allowed || !ICloudInvites.waiting.names.isEmpty ? "Looking for your Lawnbreak module" : "Welcome to Lawnbreak") } icon: { SearchingMark(size: 96) }
+                    Label { Text(bluetooth.nearby.isEmpty ? "Looking for your Lawnbreak module" : "Found a new module") } icon: { SearchingMark(size: 96) }
                 } description: {
                     if let name = ICloudInvites.waiting.names.first {
                         Text("Joining \(name), shared with you through iCloud. It finishes by itself once the owner's iPhone has added \(Device.this).")
                     } else {
-                        Text(!bluetooth.nearby.isEmpty ? "Ready to set up." : BluetoothSetup.allowed ? "Plug it into your sprinkler controller, and it shows up here." : "Plug your module into your sprinkler controller to get started.")
+                        Text(bluetooth.nearby.isEmpty ? "Plug it into your sprinkler controller, and it shows up here." : "Ready to set up.")
                     }
                 } actions: {
                     VStack(spacing: 28) {
                         if bluetooth.nearby.isEmpty {
-                            if BluetoothSetup.allowed {
-                                Button("Not showing up?") { picked = nil; settingUp = true }.font(.lbStrong)
-                            } else {   // tapping it is when iOS asks about Bluetooth, not opening the app
-                                Button("Set up a new module") { picked = nil; settingUp = true }.sproutButton().controlSize(.large)
-                            }
+                            Button("Not showing up?") { picked = nil; settingUp = true }.font(.lbStrong)
                         }
                         ForEach(bluetooth.nearby) { n in
                             Button("Set up \(n.name)") { picked = n; settingUp = true }.sproutButton().controlSize(.large)
@@ -241,9 +237,9 @@ struct RootView: View {
                         DemoButton()
                     }
                 }
-                .onAppear { if BluetoothSetup.allowed { bluetooth.start() } }
+                .onAppear { if ICloudInvites.waiting.names.isEmpty { bluetooth.start() } }   // iOS asks here, right after the local network
                 .onDisappear { if !settingUp { bluetooth.stop() } }
-                .onChange(of: settingUp) { _, on in if !on, BluetoothSetup.allowed { bluetooth.start() } }
+                .onChange(of: settingUp) { _, on in if !on { bluetooth.start() } }
             }
         }
     }

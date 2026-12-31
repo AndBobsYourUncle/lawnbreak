@@ -24,12 +24,7 @@ import SwiftUI
     @ObservationIgnored private var turn = 0
 
     /// Allowed already: looking won't bring up iOS's question.
-    static var allowed: Bool {
-        #if DEBUG
-        if UserDefaults.standard.bool(forKey: "debugNotAsked") { return false }   // the simulator always says allowed
-        #endif
-        return CBManager.authorization == .allowedAlways
-    }
+    static var allowed: Bool { CBManager.authorization == .allowedAlways }
 
     /// Asks for Bluetooth the first time.
     func start() {
