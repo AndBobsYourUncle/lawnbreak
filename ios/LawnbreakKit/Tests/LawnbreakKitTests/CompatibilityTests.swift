@@ -65,7 +65,7 @@ final class AppRequestsTests: XCTestCase {
     }
 
     /// One call of each kind the app makes, with ordinary values; the owner's own last (it gives the module up).
-    private func everyCall(_ api: ModuleAPI, newerThan10: Bool) async {
+    private func everyCall(_ api: ModuleAPI, newerThan10: Bool, newerThan101: Bool) async {
         let box = P256BoxForTests.hex
         _ = try? await api.status(); _ = try? await api.info(); _ = try? await api.programs()
         _ = try? await api.runZone(3, minutes: 5); _ = try? await api.advance(); _ = try? await api.stop()
@@ -112,23 +112,58 @@ final class AppRequestsTests: XCTestCase {
         if newerThan10 {
             _ = try? await api.updateState(); _ = try? await api.checkUpdate(); _ = try? await api.installRelease()
         }
+        if newerThan101 { await newIn11(api, box: box) }
         _ = try? await api.startClaim(name: "Owner")
         _ = try? await api.unclaim()
+    }
+
+    /// What app 1.1 added: smart watering, feeding, mowing, valve boxes, backups and setup over Bluetooth.
+    private func newIn11(_ api: ModuleAPI, box: String) async {
+        _ = try? await api.wifiDone()
+        _ = try? await api.setGroup(zone: 1, "Back lawn")
+        _ = try? await api.smart()
+        _ = try? await api.setSmart(["check_ins": true, "zones": [
+            ["zone": 1, "group": "Back lawn", "heads": "rotor", "rate_in_hr": 0.5, "plant": "tall_fescue", "soil": "sand", "sun": "full"],
+            ["zone": 2, "group": "Back lawn", "heads": "spray", "rate_in_hr": 1.5, "plant": "tall_fescue", "soil": "sand", "sun": "part"]]])
+        _ = try? await api.setProgramSmart("D", ["on": true, "groups": ["Back lawn"], "win_from": 0, "win_to": 480])
+        _ = try? await api.reportSmart(zone: 1, looks: "dry"); _ = try? await api.reportSmart(zones: [2], looks: "fine")
+        _ = try? await api.previewSmart(); _ = try? await api.runSmart()
+        _ = try? await api.setProgramSmart("D", ["on": false])
+        _ = try? await api.removeZone(1, fromProgram: "A")
+        let at = 1795650000
+        _ = try? await api.feeding()
+        _ = try? await api.setFeeding(group: "Back lawn", ["area_sqft": 2000, "clippings": true, "budget": 0, "bag": ["n": 16, "p": 0, "k": 8, "slow": 50]])
+        _ = try? await api.fed(group: "Back lawn", lb: 9.5); _ = try? await api.fed(group: "Back lawn", lb: nil, what: "iron")
+        _ = try? await api.unfed(group: "Back lawn", at: at)
+        _ = try? await api.mowing()
+        _ = try? await api.setMowing(group: "Back lawn", ["height": 3.5]); _ = try? await api.setMowing(group: "Back lawn", ["height": NSNull()])
+        _ = try? await api.mowed(group: "Back lawn", cut: "third"); _ = try? await api.mowed(group: "Back lawn", cut: nil)
+        _ = try? await api.unmowed(group: "Back lawn", at: at)
+        _ = try? await api.valves()
+        _ = try? await api.saveValve(ValveBox(id: 0, zones: [1, 2], lat: 37.4, lon: -122.1, accuracy_m: 4, source: "survey", point: "V1", note: "By the gate", at: 0))
+        _ = try? await api.saveValve(ValveBox(id: 1, zones: [1], lat: 37.4, lon: -122.1, accuracy_m: nil, source: "map", note: "Under the hose", at: 0))
+        _ = try? await api.setValvePhoto(1, Data([0xFF, 0xD8, 0xFF, 0xE0])); _ = try? await api.valvePhoto(1)
+        _ = try? await api.setValvePhoto(1, nil); _ = try? await api.removeValve(1)
+        _ = try? await api.backup()
+        _ = try? await api.restore(ModuleBackup(id: "lb-fixture", name: "Cabin", at: at, contents: Data("{}".utf8), photos: [:]), box: box)
     }
 
     func testRecordRequests() async throws {
         ModuleAPI.testProtocols = [Recorder.self]
         Recorder.seen = []
         let version = ProcessInfo.processInfo.environment["LB_RECORD_APP"]
-        await everyCall(ModuleAPI(base: URL(string: "http://module.test")!), newerThan10: version != "1.0")
+        await everyCall(ModuleAPI(base: URL(string: "http://module.test")!), newerThan10: version != "1.0",
+                        newerThan101: version != "1.0" && version != "1.0.1")
         XCTAssertGreaterThan(Recorder.seen.count, 60)
         guard let version else { return }
         // method \t path \t flags \t body, with what changes from run to run (this Mac's key, sealed secrets) fixed
         var lines = ["# Requests app \(version) sends; replayed by firmware/test/compat.hpp. Recorded with LB_RECORD_APP=\(version) swift test --filter AppRequestsTests"]
         for r in Recorder.seen {
             var flags = "-", body = ""
+            if r.body.starts(with: [0xFF, 0xD8, 0xFF]) { (flags, body) = ("photo", "") } else
             if !r.body.isEmpty, var obj = try JSONSerialization.jsonObject(with: r.body) as? [String: Any] {
                 if obj["key"] != nil { obj["key"] = String(repeating: "ab", count: 64) }
+                if obj["to"] != nil { obj["to"] = p256Generator }
                 if obj["sealed"] != nil { obj["sealed"] = "sealed-to-another-module"; flags = "may-refuse" }
                 body = String(decoding: try JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys]), as: UTF8.self)
             }

@@ -58,13 +58,21 @@ static void test_compatibility() {
                                    ",\"before_s\":43200,\"after_s\":3600,\"zones\":\"\"}");
   as_owner("POST", "/api/zones/11/run", "{\"minutes\":1}");
 
+  as_owner("PUT", "/api/smart", "{\"zones\":[{\"zone\":1,\"group\":\"Back lawn\",\"heads\":\"rotor\",\"rate_in_hr\":0.5,\"plant\":\"tall_fescue\","
+                                "\"soil\":\"sand\",\"sun\":\"full\"}]}");
+  as_owner("PUT", "/api/feeding", "{\"group\":\"Back lawn\",\"area_sqft\":2000,\"bag\":{\"n\":16,\"p\":0,\"k\":8,\"slow\":50}}");
+  as_owner("POST", "/api/feeding/fed", "{\"group\":\"Back lawn\",\"lb\":9.5}");
+  as_owner("POST", "/api/mowing/mowed", "{\"group\":\"Back lawn\",\"cut\":\"third\"}");
+  as_owner("POST", "/api/valves", "{\"zones\":[1],\"lat\":37.4,\"lon\":-122.1,\"accuracy_m\":4,\"source\":\"survey\",\"point\":\"V1\",\"note\":\"By the gate\"}");
+
   // this firmware's replies
   const std::vector<std::pair<std::string, std::string>> gets = {
       {"info", "/api/info"}, {"status", "/api/status"}, {"programs", "/api/programs"}, {"wifi", "/api/wifi"},
       {"wifi-scan", "/api/wifi/scan"}, {"relay", "/api/relay"}, {"alerts", "/api/alerts"}, {"mqtt", "/api/mqtt"},
       {"calendar", "/api/calendar"}, {"rules", "/api/rules"}, {"weather", "/api/weather"}, {"history", "/api/history/7"},
       {"claim", "/api/claim"}, {"whoami", "/api/whoami"}, {"grants", "/api/grants"}, {"clock", "/api/clock"},
-      {"dry", "/api/dry"}, {"web", "/api/web"}, {"activity", "/api/activity"}, {"update", "/api/update"}};
+      {"dry", "/api/dry"}, {"web", "/api/web"}, {"activity", "/api/activity"}, {"update", "/api/update"},
+      {"smart", "/api/smart"}, {"feeding", "/api/feeding"}, {"mowing", "/api/mowing"}, {"valves", "/api/valves"}};
   std::map<std::string, std::string> replies;
   for (auto& [name, path] : gets) {
     Response r = as_owner("GET", path, "");
@@ -142,7 +150,8 @@ static void test_compatibility() {
           s = t == std::string::npos ? line.size() : t + 1;
         }
         col.push_back(line.substr(s));
-        Response r = as_owner(col[0], col[1], col[3]);
+        // a photo isn't text, so the file only says there was one
+        Response r = as_owner(col[0], col[1], col[2] == "photo" ? std::string("\xFF\xD8\xFF\xE0") : col[3]);
         bool unknown = r.status == 405 || (r.status == 404 && r.body.find("\"error\":\"not found\"") != std::string::npos);
         bool refused = r.status == 400 && col[2].find("may-refuse") == std::string::npos;
         CHECK(!unknown && !refused, (f + ": " + col[0] + " " + col[1] + " still understood (" + std::to_string(r.status) + " " + r.body.substr(0, 120) + ")").c_str());
