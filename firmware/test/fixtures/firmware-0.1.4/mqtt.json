@@ -1,0 +1,1 @@
+{"enabled":false,"host":"","port":1883,"tls":false,"user":"","has_password":false,"base":"lawnbreak","discovery":"homeassistant","role":"operator","zones":[],"run_minutes":10,"connected":false,"error":"","topic":"lawnbreak/lb-fixture"}
