@@ -34,6 +34,7 @@ std::atomic<bool> own_wanted{false};   // the button
 int64_t own_until = 0;
 std::atomic<bool> own_done{false}, joining{false};
 std::mutex mu;   // join() and the monitor
+std::function<void(std::function<void()>)> flash = [](std::function<void()> f) { f(); };   // where join() may use NVS
 
 int64_t now_ms() { return esp_timer_get_time() / 1000; }
 
@@ -180,6 +181,7 @@ std::string address() {
 bool own_on() { return ap_on; }
 bool on() { return joined; }
 void own_please() { own_wanted = true; }
+void use_flash_task(std::function<void(std::function<void()>)> f) { flash = std::move(f); }
 void on_waiting(std::function<void(bool)> f) { std::lock_guard<std::mutex> g(mu); waiting_hook = std::move(f); }
 bool trying() { return !joined && (joining || (have_saved && !waiting && !ap_on)); }
 
@@ -218,7 +220,8 @@ std::string scan_json() {
 bool join(const std::string& ssid, const std::string& password, std::string& err) {
   std::lock_guard<std::mutex> g(mu);
   std::string old_ssid, old_pass;
-  bool had = load(old_ssid, old_pass);
+  bool had = false;
+  flash([&] { had = load(old_ssid, old_pass); });   // the thread asking may have its stack in PSRAM, which is off meanwhile
   bool was_on = waiting || ap_on;
   joining = true;
   have_saved = true;
@@ -229,7 +232,9 @@ bool join(const std::string& ssid, const std::string& password, std::string& err
   EventBits_t b = xEventGroupWaitBits(events, kGotIp | kFailed, pdFALSE, pdFALSE, pdMS_TO_TICKS(25000));
   joining = false;
   if (b & kGotIp) {
-    store(ssid, password);
+    bool saved = false;
+    flash([&] { saved = store(ssid, password); });
+    if (!saved) printf("wifi: couldn't save the network\n");
     printf("wifi: joined %s\n", ssid.c_str());
     keep_own_until = was_on ? now_ms() + 300000 : 0;   // monitor() takes the setup network down
     return true;

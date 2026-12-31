@@ -274,6 +274,7 @@ extern "C" void app_main() {
   wh.status = lbwifi::status_json;
   wh.scan = lbwifi::scan_json;
   wh.join = lbwifi::join;
+  lbwifi::use_flash_task(on_flash_task);
   wh.done = lbwifi::setup_done;
   api.set_wifi(wh);
   api.set_captive(lbwifi::own_on);
