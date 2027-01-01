@@ -151,7 +151,7 @@ Api::Api(Controller& c, std::function<std::string()> load, std::function<void(co
       if (f.size() >= 6) weather_ = {f[0] == "1", std::atof(f[1].c_str()), std::atof(f[2].c_str()), std::atof(f[3].c_str()),
                                      std::atof(f[4].c_str()), std::atof(f[5].c_str())};
     }
-    else if (line.compare(0, tab, "smart") == 0 || line.compare(0, tab, "szone") == 0 || line.compare(0, tab, "sprog") == 0) smart_load(line);
+    else if (line.compare(0, tab, "smart") == 0 || line.compare(0, tab, "szone") == 0 || line.compare(0, tab, "sprog") == 0 || line.compare(0, tab, "standby") == 0) smart_load(line);
     else if (line.compare(0, tab, "dry") == 0) {   // dry \t id \t start \t end \t before_s \t after_s \t zones \t label
       std::vector<std::string> f;
       size_t a = tab + 1;
@@ -632,8 +632,9 @@ std::string Api::programs_json() {
   std::ostringstream o;
   bool stale_pause = false;
   o << "{\"programs\":[";
+  const int64_t now = clock_ ? clock_() : int64_t(time(nullptr));
   for (size_t i = 0; i < s.programs.size(); i++) {
-    const Program& p = s.programs[i];
+    const Program p = as_planned(s.programs[i], now);
     o << (i ? "," : "") << "{\"program\":" << json::str(std::string(1, char('A' + p.index)))
       << ",\"seasonal_pct\":" << p.seasonal_pct
       << ",\"mode\":" << json::str(p.mode >= 0 && p.mode < 4 ? kModeNames[p.mode] : "unknown")
@@ -1616,7 +1617,8 @@ int Api::first_start_today(int64_t now, int& day) {
   day = (lt.tm_year + 1900) * 10000 + (lt.tm_mon + 1) * 100 + lt.tm_mday;
   Status s = c_.status();
   int first = -1;
-  for (const Program& p : s.programs) {
+  for (const Program& q : s.programs) {
+    const Program p = as_planned(q, now);
     bool runs = false, any_zone = false;
     for (int z = 0; z < kZoneSlots; z++) any_zone |= p.run_s[z] > 0;
     switch (p.mode) {

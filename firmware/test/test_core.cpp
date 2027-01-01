@@ -2082,6 +2082,49 @@ static void test_smart() {
   CHECK(c2.handle("GET", "/api/smart", "").body.find("\"also_in\":[]") != std::string::npos, "smart: and the warning goes once it's out");
   CHECK(r.body.find("Nothing needs water tomorrow") != std::string::npos && sim.obj[0x10].v[size_t(21 + (tom.tm_wday + 1) % 7)] == 0,
         "smart: nothing due, so D is off tomorrow");
+  {   // ...but never with no day at all: the controller blinks its alarm ("NO WATER DAYS") at that
+    auto on_days = [&] { std::vector<int> v; for (int k = 0; k < 7; k++) if (sim.obj[0x10].v[size_t(21 + k)]) v.push_back(k); return v; };
+    auto shown = [&](Api& x) {
+      std::string b = x.handle("GET", "/api/programs", "").body;
+      size_t i = b.find("\"program\":\"D\""), j = b.find("\"days\":[", i);
+      return b.substr(j + 7, b.find(']', j) - j - 6);
+    };
+    const std::string none = "[false,false,false,false,false,false,false]";
+    const std::string wx0 = wx, store_was = store;
+    const int64_t now0 = now2;
+    auto calm = [&] { wx = smart_meteo(now2 - now2 % 3600 - 24 * 3600, 96, 7.6, [](int64_t) { return 4.0; }); };
+    calm();
+    int evenings_ok = 0, writes = sim.start_writes;
+    for (int n = 0; n < 9; n++) {   // nine evenings with nothing due
+      c2.handle("PUT", "/api/smart", "{\"zones\":[{\"zone\":1,\"deficit_in\":0},{\"zone\":2,\"deficit_in\":0}]}");
+      c2.handle("POST", "/api/smart/run", "");
+      time_t t = time_t(now2);
+      struct tm lt;
+      localtime_r(&t, &lt);
+      std::vector<int> v = on_days();
+      int ahead = v.size() == 1 ? (v[0] - lt.tm_wday + 7) % 7 : 0;
+      bool full = false;
+      for (int z = 0; z < 22; z++) full |= sim.obj[0x15].v[size_t(66 + z)] > 0;
+      bool ok = ahead >= 2 && full && sim.obj[0x1D].v[18] < 1440 && shown(c2) == none;
+      if (!ok) printf("standby evening %d: %zu days on, %d ahead, full %d, shown %s\n", n, v.size(), ahead, full, shown(c2).c_str());
+      evenings_ok += ok;
+      now2 += 86400;
+      calm();
+    }
+    CHECK(evenings_ok == 9, "smart: nothing due keeps one day on, 2 or more ahead, with times and minutes; the app sees none");
+    CHECK(sim.start_writes - writes < 9, "smart: and doesn't rewrite the program every evening");
+    now2 -= 86400;
+    Api again(ctl, [&] { return store; }, [](const std::string&) {}, "<html>", "lb-test01");
+    int64_t later = now2;
+    again.set_clock([&] { return later; });
+    CHECK(shown(again) == none, "smart: the day kept on is remembered over a restart");
+    later = now2 + 2 * 86400;
+    CHECK(shown(again) != none, "smart: with no check for two days, the day is shown: it may really water");
+    CHECK(c2.handle("PUT", "/api/programs/D/meta", "{\"smart\":{\"on\":false}}").status == 200 && shown(c2) != none, "smart: turned off, its day shows");
+    wx = wx0;
+    now2 = now0;
+    store = store_was;
+  }
   // Two smart programs: a lawn moves from one to the other, and the second fits around the first's watering
   {
     std::string st2;

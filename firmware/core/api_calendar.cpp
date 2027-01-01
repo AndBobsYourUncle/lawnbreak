@@ -83,7 +83,8 @@ std::vector<Api::Planned> Api::planned_runs(int64_t from, int days) {
     day.tm_mday += d;
     day.tm_hour = 0; day.tm_min = 0; day.tm_sec = 0; day.tm_isdst = -1;
     time_t midnight = mktime(&day);   // normalises the date too
-    for (const Program& p : s.programs) {
+    for (const Program& q : s.programs) {
+      const Program p = as_planned(q, from);
       uint64_t secs = 0;
       std::vector<int> zones;
       for (int z = 0; z < kZoneSlots; z++) if (p.run_s[z]) { secs += p.run_s[z]; zones.push_back(z + 1); }
