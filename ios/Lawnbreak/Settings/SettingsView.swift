@@ -103,11 +103,12 @@ private struct ControllerSettings: View {
     @State private var error: String?
     @State private var confirmRemove = false
     @State private var updateOnTop = false   // an update was waiting: its section sits at the top
+    @State private var addingDemo = false
     private enum Field { case name, site, groups }
     @FocusState private var field: Field?
 
     var body: some View {
-        if updateOnTop && controller.id != Demo.id && controller.takesUpdates {
+        if updateOnTop && !Demo.contains(controller.id) && controller.takesUpdates {
             ModuleUpdateSection(controller: controller, prominent: true)
         }
         Section {   // no Save button here: Done, or tapping away, saves the field
@@ -128,9 +129,9 @@ private struct ControllerSettings: View {
         .onChange(of: field) { old, _ in if let old { commit(old) } }   // Done or tapping away both end up here
         // once an update is waiting it stays on top until this screen goes, so "Updated to …" shows where it was tapped
         .onChange(of: controller.updateOffered, initial: true) { _, offered in if offered { updateOnTop = true } }
-        let demo = controller.id == Demo.id
+        let demo = Demo.contains(controller.id)
         Section {
-            if !demo { NavigationLink { WeatherView(controller: controller) } label: { Label("Weather skip", systemImage: "cloud.sun.rain") } }
+            NavigationLink { WeatherView(controller: controller) } label: { Label("Weather skip", systemImage: "cloud.sun.rain") }
             NavigationLink { RulesView(controller: controller) } label: { Label("Watering rules", systemImage: "building.columns") }
             if !demo { NavigationLink { CalendarView(controller: controller) } label: { Label("Calendar", systemImage: "calendar") } }
             if !demo, controller.myGrant == nil || controller.myGrant?.role == "owner" {
@@ -138,14 +139,22 @@ private struct ControllerSettings: View {
             }
         } header: { Text("Smart watering") }
         if demo {
-            // the demo garden runs inside the app: nothing outside it can reach it, and it reaches nothing outside
+            if !Demo.ids.allSatisfy({ fleet.record($0) != nil }) {
+                Section {
+                    Button { addingDemo = true; Task { error = await Demo.add(to: fleet, all: true); addingDemo = false } } label: {
+                        if addingDemo { ProgressView() } else { Label("Add more demo properties", systemImage: "building.2") }
+                    }
+                    .disabled(addingDemo)
+                } footer: { FootText("See several controllers side by side.") }
+            }
+            // the demo runs inside the app: nothing outside it can reach it, and it reaches nothing outside
             Section {
-                ForEach([("Weather skip", "cloud.sun.rain"), ("Calendar", "calendar"), ("Home Assistant", "house"), ("Alerts", "bell"),
+                ForEach([("Calendar", "calendar"), ("Home Assistant", "house"), ("Alerts", "bell"),
                          ("People and invites", "person.2"), ("Web page", "globe"), ("Remote access", "antenna.radiowaves.left.and.right")], id: \.0) { t, i in
                     Label(t, systemImage: i).foregroundStyle(.secondary)
                 }
             } header: { Text("With a real module") } footer: {
-                FootText("These need a Lawnbreak module on your controller: they reach the internet, or let other phones and apps in. The demo garden runs inside this app, so they're off here.")
+                FootText("These need a Lawnbreak module on your controller: they reach the internet, or let other phones and apps in. The demo runs inside this app, so they're off here.")
             }
         } else {
             AlertsSection(controller: controller)
@@ -176,12 +185,15 @@ private struct ControllerSettings: View {
             Button("Re-read programs from the controller") { Task { await controller.refreshPrograms() } }
             Button("Remove from \(Device.this)", role: .destructive) { confirmRemove = true }
         } footer: {
-            FootText("Re-read after editing a program at the controller. Removing it here doesn't stop the watering.")
+            FootText(demo ? "Removing it forgets its settings, so the next demo starts fresh." : "Re-read after editing a program at the controller. Removing it here doesn't stop the watering.")
         }
         .confirmationDialog("Remove \(controller.name) from \(Device.this)?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Remove", role: .destructive) { fleet.remove(controller.id) }
+            if demo, fleet.records.filter({ Demo.contains($0.id) }).count > 1 {
+                Button("Remove the whole demo", role: .destructive) { Demo.ids.forEach { fleet.remove($0) } }
+            }
         } message: {
-            Text("Its schedules keep running. It shows up again under Found if it's on this network.")
+            Text(demo ? "Its settings are forgotten." : "Its schedules keep running. It shows up again under Found if it's on this network.")
         }
 
     }

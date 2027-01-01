@@ -236,7 +236,7 @@ struct TodayView: View {
                     walkTest = true
                 }
                 let g = UserDefaults.standard.string(forKey: "debugGroup") ?? ""   // -debugGroup new, or a group's name: its page
-                if !g.isEmpty, store.id.hasPrefix("sim-") {
+                if !g.isEmpty, store.id.hasPrefix("sim-") || Demo.contains(store.id) {
                     try? await Task.sleep(for: .seconds(3))
                     if g == "new" { grouping = true } else { debugGroup = g }
                 }

@@ -54,7 +54,7 @@ final class FleetStore {
            let r = try? JSONDecoder().decode([Record].self, from: data) {
             records = r
         }
-        if records.contains(where: { $0.id == Demo.id }) { Demo.start() }   // in this app, so start it before connecting
+        for r in records { Demo.start(r.id) }   // the demo's are in this app, so start them before connecting
         for r in records {
             let c = ControllerStore(id: r.id, name: r.name, url: r.url)
             c.update(box: r.box, relay: r.relay)
@@ -62,11 +62,11 @@ final class FleetStore {
             stores[r.id] = c
         }
         #if DEBUG
-        // -debugSimOnly YES: drop every controller that isn't a simulator (tools/sim-fleet.sh), so tests
+        // -debugSimOnly YES: drop every controller that isn't a simulator (tools/sim-fleet.sh) or the demo, so tests
         // can never write to a real controller
         if UserDefaults.standard.bool(forKey: "debugSimOnly") {
-            for r in records where !r.id.hasPrefix("sim-") { stores[r.id] = nil }
-            records.removeAll { !$0.id.hasPrefix("sim-") }
+            for r in records where !Self.pretend(r.id) { stores[r.id] = nil }
+            records.removeAll { !Self.pretend($0.id) }
             if selectedID.flatMap({ stores[$0] }) == nil { selectedID = records.first?.id }
         }
         // -debugKeep ID: a one-controller home for screenshots (everything else is dropped and ignored)
@@ -87,6 +87,10 @@ final class FleetStore {
             Task { _ = await addAddress(s) }
         }
     }
+
+    #if DEBUG
+    private static func pretend(_ id: String) -> Bool { id.hasPrefix("sim-") || Demo.contains(id) }
+    #endif
 
     private func savePlans() {
         if let data = try? JSONEncoder().encode(plans) { UserDefaults.standard.set(data, forKey: "fleet.plans.v1") }
@@ -147,7 +151,7 @@ final class FleetStore {
         guard let info = try? await ModuleAPI(base: url).info() else { return }
         let id = info.id ?? url.host() ?? url.absoluteString
         #if DEBUG
-        if UserDefaults.standard.bool(forKey: "debugSimOnly") && !id.hasPrefix("sim-") { return }
+        if UserDefaults.standard.bool(forKey: "debugSimOnly") && !Self.pretend(id) { return }
         if let keep = UserDefaults.standard.string(forKey: "debugKeep"), id != keep { return }
         #endif
         if let i = records.firstIndex(where: { $0.id == id }) {
@@ -220,7 +224,7 @@ final class FleetStore {
     private func added(_ info: ModuleInfo, at url: URL) -> String? {
         let id = info.id ?? url.host() ?? url.absoluteString
         #if DEBUG
-        if UserDefaults.standard.bool(forKey: "debugSimOnly") && !id.hasPrefix("sim-") { return "Sim-only test run: not adding a real controller." }
+        if UserDefaults.standard.bool(forKey: "debugSimOnly") && !Self.pretend(id) { return "Sim-only test run: not adding a real controller." }
         #endif
         if record(id) != nil { stores[id]?.update(url: url); return nil }
         add(Found(id: id, name: info.name, url: url, box: info.box, relay: info.relay))
@@ -232,7 +236,7 @@ final class FleetStore {
         stores[id] = nil
         records.removeAll { $0.id == id }
         if selectedID == id { selectedID = records.first?.id }
-        if id == Demo.id { Demo.forget() }
+        if Demo.contains(id) { Demo.forget(id) }
     }
 
     func setSite(_ id: String, _ site: String) {

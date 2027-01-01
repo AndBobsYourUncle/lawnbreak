@@ -675,7 +675,8 @@ struct LookButtons: View {
     }
     private func look(_ title: String, _ icon: String, _ id: String, _ tint: Color) -> some View {
         Button { answer(id) } label: {
-            Label(title, systemImage: icon).frame(maxWidth: .infinity)
+            // not a Label: in a Form its icon takes a wide column, and "Soggy" broke in two
+            HStack(spacing: 6) { Image(systemName: icon); Text(title).lineLimit(1).minimumScaleFactor(0.8) }.frame(maxWidth: .infinity)
         }
         .buttonStyle(.bordered)
         .tint(tint)

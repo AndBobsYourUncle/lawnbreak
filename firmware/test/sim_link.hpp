@@ -27,7 +27,7 @@ class SimLink : public Link {
   std::atomic<bool> dial_off{false};          // the controller's dial turned to OFF
   std::atomic<int> handshakes{0};
   std::atomic<int> rain_delay{0};
-  int64_t clock_base = 11 * 3600 + 30 * 60;   // seconds since midnight at now_ = 0
+  std::atomic<int64_t> clock_base{11 * 3600 + 30 * 60};   // seconds since midnight at now_ = 0
   int clock_day = 25, clock_month = 11, clock_year = 2026;
   std::atomic<int> zone_running{0};   // the zone watering now (0: none); tests may set it with zone_end_ms
   int64_t zone_end_ms = 0;
@@ -289,7 +289,7 @@ class SimLink : public Link {
   int64_t wall0_ = 0, base0_ = 0;
  public:
   // Tests run the clock ~50x fast; the sim server (tools/sim-fleet.sh) sets this so a 2-minute run takes 2 minutes.
-  bool realtime = false;
+  std::atomic<bool> realtime{false};
  private:
   void tick() {
     if (zone_running && now_ >= zone_end_ms) next_step();

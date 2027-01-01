@@ -104,7 +104,7 @@ struct ModuleSetupView: View {
 
     /// Modules this one could take over from.
     private var replaceable: [ControllerStore] {
-        fleet.controllers.filter { $0.id != finishing?.id && $0.id != Demo.id && $0.myGrant?.role == "owner" && ($0.takesUpdates || $0.moduleURL?.port == nil) }
+        fleet.controllers.filter { $0.id != finishing?.id && !Demo.contains($0.id) && $0.myGrant?.role == "owner" && ($0.takesUpdates || $0.moduleURL?.port == nil) }
     }
 
     /// Nothing here to replace: straight to plugging it in, with the backup file as an aside.

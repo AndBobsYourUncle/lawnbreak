@@ -78,10 +78,11 @@ struct FlowChips: View {
     let items: [String]
     var muted = false   // a paused program's times: kept, but not running
     var body: some View {
-        HStack(spacing: 6) {
+        // rows of as many as fit: a slope's short rounds can take all six
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
             ForEach(items, id: \.self) { t in
                 Text(t)
-                    .font(.lbData)
+                    .font(.lbData).lineLimit(1).minimumScaleFactor(0.7)
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(muted ? AnyShapeStyle(Color(.tertiarySystemFill)) : AnyShapeStyle(Theme.sproutSoft), in: Capsule())
                     .foregroundStyle(muted ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.sproutText))

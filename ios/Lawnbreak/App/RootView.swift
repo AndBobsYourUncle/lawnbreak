@@ -47,8 +47,9 @@ struct RootView: View {
         #if DEBUG
         // -debugDemo YES: press "Try the demo" (checks the demo controller end to end)
         .task {
-            guard UserDefaults.standard.bool(forKey: "debugDemo"), fleet.record(Demo.id) == nil else { return }
-            print("debugDemo:", await Demo.add(to: fleet) ?? "added")
+            let all = UserDefaults.standard.bool(forKey: "debugDemoFleet")   // and -debugDemoFleet YES: the fleet, or the rest of it
+            guard UserDefaults.standard.bool(forKey: "debugDemo"), all || fleet.record(Demo.id) == nil else { return }
+            print("debugDemo:", await Demo.add(to: fleet, all: all) ?? "added")
         }
         // -debugDemoProgram A: run that program on the demo controller (App Store screenshots of a watering)
         .task {
@@ -203,8 +204,8 @@ struct RootView: View {
             case 2: controller { ProgramsView() }
             case 3: SettingsView(visit: settingsVisit)
             case MacSidebar.history: controller { NavigationStack { HistoryView() } }
-            case MacSidebar.weather: controller { NavigationStack { if let c = fleet.selected { if c.id == Demo.id { Demo.needsModule } else { WeatherView(controller: c) } } } }
-            case MacSidebar.people: controller { NavigationStack { if let c = fleet.selected { if c.id == Demo.id { Demo.needsModule } else { PeopleView(controller: c) } } } }
+            case MacSidebar.weather: controller { NavigationStack { if let c = fleet.selected { WeatherView(controller: c) } } }
+            case MacSidebar.people: controller { NavigationStack { if let c = fleet.selected { if Demo.contains(c.id) { Demo.needsModule } else { PeopleView(controller: c) } } } }
             default: controller { TodayView() }
             }
         }
@@ -244,24 +245,27 @@ struct RootView: View {
     }
 }
 
-/// "Try the demo": a pretend garden, run by the module's own code inside the app, for trying Lawnbreak without
-/// a module (and for App Review).
+/// "Try the demo": a pretend garden, or a fleet of three properties, run by the module's own code inside the app, for
+/// trying Lawnbreak without a module (and for App Review).
 struct DemoButton: View {
     @Environment(FleetStore.self) private var fleet
     @State private var working = false
     @State private var error: String?
     var body: some View {
         VStack(spacing: 8) {
-            Button {
-                working = true
-                Task { error = await Demo.add(to: fleet); working = false }
-            } label: {
+            Button { add(all: false) } label: {
                 if working { ProgressView() } else { Text("Try the demo") }
             }
             .buttonStyle(.bordered).font(.lbStrong)
-            .disabled(working)
             Text(error ?? "No module yet? Play with a pretend garden.")
                 .font(.footnote).foregroundStyle(error == nil ? .secondary : Theme.alert).multilineTextAlignment(.center)
+            Button("Look after several? Try a demo fleet") { add(all: true) }.font(.footnote.weight(.semibold)).padding(.top, 4)
         }
+        .disabled(working)
+    }
+
+    private func add(all: Bool) {
+        working = true
+        Task { error = await Demo.add(to: fleet, all: all); working = false }
     }
 }

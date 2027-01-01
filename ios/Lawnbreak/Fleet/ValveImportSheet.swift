@@ -55,8 +55,8 @@ struct ValveImportSheet: View {
         .task(id: chosen) { await load() }
         #if DEBUG
         .task {   // -debugImport /path/to.csv: open it (simulator only)
-            if let p = UserDefaults.standard.string(forKey: "debugImport"), file == nil { read(URL(fileURLWithPath: p)) }
-            if UserDefaults.standard.bool(forKey: "debugImportSave"), fleet.records.allSatisfy({ $0.id.hasPrefix("sim-") }) {
+            if let p = UserDefaults.standard.string(forKey: "debugImport"), file == nil { p == "sample" ? read(csv: Demo.survey) : read(URL(fileURLWithPath: p)) }
+            if UserDefaults.standard.bool(forKey: "debugImportSave"), fleet.records.allSatisfy({ $0.id.hasPrefix("sim-") || Demo.contains($0.id) }) {
                 try? await Task.sleep(for: .seconds(4))
                 save()
             }
@@ -69,6 +69,9 @@ struct ValveImportSheet: View {
     private var start: some View {
         Section {
             Button { choosing = true } label: { Label("Choose a CSV", systemImage: "doc.text") }
+            if fleet.records.contains(where: { $0.id != Demo.id && Demo.contains($0.id) }) {
+                Button { read(csv: Demo.survey) } label: { Label("Use a sample survey", systemImage: "sparkles") }
+            }
         } footer: {
             Text("It needs latitude and longitude columns.")
         }
@@ -153,7 +156,13 @@ struct ValveImportSheet: View {
             let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
             guard size < 2_000_000 else { error = "That file is too big to be a list of valves."; return }
             let data = try Data(contentsOf: url)
-            let f = try ValveImport(csv: String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252) ?? "")
+            read(csv: String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252) ?? "")
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func read(csv: String) {
+        do {
+            let f = try ValveImport(csv: csv)
             match = Dictionary(uniqueKeysWithValues: f.controllers.map { name in
                 let same = mine.filter { $0.name.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame || $0.id == name }
                 return (name, same.count == 1 ? same[0].id : "")

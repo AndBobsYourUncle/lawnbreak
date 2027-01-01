@@ -16,6 +16,7 @@ struct WeatherView: View {
     @State private var locator = OneShotLocation()
 
     private var metric: Bool { !WaterUnit.gallons }
+    private var demo: Bool { Demo.contains(controller.id) }   // its weather is made up, inside the app
 
     var body: some View {
         Form {
@@ -28,7 +29,9 @@ struct WeatherView: View {
                              ? "Half an hour before the day's first watering, the controller checks the forecast. If it says skip, it sets a one-day rain delay, which you'll see on the controller too. Manual runs aren't affected."
                              : "Set a location first.")
                 }
-                Section {
+                if demo {
+                    Section { Label("The demo's weather is made up", systemImage: "theatermasks") }
+                } else { Section {
                     if w.hasLocation {
                         LabeledContent("Location", value: place.isEmpty ? String(format: "%.2f, %.2f", w.lat, w.lon) : place)
                     }
@@ -39,7 +42,7 @@ struct WeatherView: View {
                     }
                 } header: { Text("Where") } footer: {
                     FootText("Only a rough location (about a kilometre) is kept, on the controller. Once a day it's sent to Open-Meteo, a free weather service, or MET Norway as a fallback.")
-                }
+                } }
                 Section {
                     Stepper(value: Binding(get: { w.rain_mm }, set: { save(["rain_mm": $0]) }), in: metric ? 1...30 : 2.54...25.4, step: metric ? 1 : 2.54) {
                         LabeledContent("Rain", value: rainText(w.rain_mm))
@@ -68,7 +71,7 @@ struct WeatherView: View {
                                          + "\(rainText(w.last.rain_next)) forecast · low \(tempText(w.last.min_temp))"
                                          + (w.wind_kmh > 0 ? " · wind \(windText(w.last.max_wind))" : ""))
                                         .font(.lbCaption).foregroundStyle(.secondary)
-                                    if let src = w.last.source, !src.isEmpty {
+                                    if let src = w.last.source, !src.isEmpty, !demo {
                                         Text("From \(src)" + (w.last.knows_past == false ? ", which only forecasts: rain that already fell isn't counted" : ""))
                                             .font(.lbCaption).foregroundStyle(.tertiary)
                                     }
@@ -96,7 +99,7 @@ struct WeatherView: View {
         }
         .navigationTitle("Weather")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await load() }
+        .task(id: controller.status == nil) { await load() }   // again once it answers, if it was opened first
         .sheet(isPresented: $applyTo) {
             if let w {
                 ApplyToOthersSheet(source: controller, footer: "Location, on/off and the skip rules are copied. Each controller then checks its own weather each morning.") { c in
@@ -120,6 +123,7 @@ struct WeatherView: View {
         guard let api = controller.api else { error = "Not connected"; return }
         do {
             w = try await api.weather()
+            error = nil
             await name()
         } catch { self.error = error.localizedDescription }
     }

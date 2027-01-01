@@ -9,6 +9,9 @@ sees those zones' boxes.
 
 Each pin says where it came from (a phone, a survey, or placed by hand) and, when that's known, how close it is.
 
+To try the import without a controller: **Try a demo fleet** on the app's first screen (or **Add more demo properties** in the
+demo's Settings), then Fleet → Import from a survey, with your own CSV or the sample one.
+
 ## The CSV
 
 ```

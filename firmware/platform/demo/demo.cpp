@@ -1,127 +1,262 @@
-// The app's built-in demo controller (include/lawnbreak_demo.h): the whole module, as on the Pi, against
-// test/sim_link.hpp's simulated ESP-Me3, listening on 127.0.0.1 only. The first start names the garden and its
-// zones (with flow rates); every start writes the two programs (the simulated controller forgets them when the
-// app stops) and fills a month of history, so every screen has something real to show.
+// The app's built-in demo controllers (include/lawnbreak_demo.h): a home garden and, for a demo fleet, two more
+// properties. Each is the whole module, as on the Pi, against test/sim_link.hpp's simulated ESP-Me3, listening on
+// 127.0.0.1 only, with made-up weather (pretend_weather.hpp). The first start names the garden and its zones (with flow
+// rates) and writes its two programs; later ones put back what was left. Every start fills a month of history, so every
+// screen has something real to show.
 #include "include/lawnbreak_demo.h"
 
 #include <cstdio>
 #include <ctime>
 #include <fstream>
+#include <map>
+#include <memory>
 #include <mutex>
 #include <sstream>
 #include <thread>
+#include <vector>
 
 #include "../../core/api.hpp"
+#include "../../core/jsonv.hpp"
 #include "../../net/http_server.hpp"
 #include "../../test/sim_link.hpp"
+#include "pretend_weather.hpp"
 
 namespace {
-constexpr int kPort = 47380;
+constexpr int kPort = 47380;   // the first one's; the others follow
 const char* kPage = "<!doctype html><title>Lawnbreak demo</title><p>The Lawnbreak app's demo controller.";
 
-std::string g_path;
-std::mutex g_mu;
-std::string g_state, g_hist;
+struct Zone { const char *name, *kind, *lpm; int secs; };   // rotors on the lawns, drip on the beds: water use in History
+struct Plan { const char *letter, *name, *days, *start; std::vector<int> zones; const char* tag; };
+// `smart`: the PUT /api/smart that groups its lawns, and `groups` the ones its program A then waters by the weather.
+struct Property { const char *id, *name; std::vector<Zone> zones; std::vector<Plan> plans; const char *smart, *groups; };
+const char* kMWF = "[false,true,false,true,false,true,false]";
+const char* kTTS = "[false,false,true,false,true,false,true]";
 
-void save_state(const std::string& s) {
-  std::lock_guard<std::mutex> g(g_mu);
-  g_state = s;
-  std::ofstream(g_path) << s;
+const std::vector<Property>& properties() {
+  static const std::vector<Property> all = {
+      {"demo", "Demo garden",
+       {{"Front lawn", "lawn", "38", 900}, {"Back lawn", "lawn", "30", 600}, {"Side strip", "lawn", "15", 600}, {"Parkway", "lawn", "19", 600},
+        {"Flower beds", "beds", "8", 1200}, {"Veggie patch", "beds", "6", 600}},
+       {{"A", "Lawns", kMWF, "06:00", {1, 2, 3, 4}, ""}, {"B", "Beds and veggies", kMWF, "06:45", {5, 6}, ""}},
+       "", ""},
+      {"demo-2", "Oak Street office",
+       {{"Entrance lawn", "lawn", "42", 720}, {"Street lawn", "lawn", "40", 720}, {"Parking islands", "beds", "12", 900}, {"Hedges", "beds", "10", 900},
+        {"Courtyard trees", "trees", "9", 1500}},
+       {{"A", "Lawns", kTTS, "04:30", {1, 2}, ""}, {"B", "Beds and trees", kMWF, "04:50", {3, 4, 5}, "Beds and trees"}},
+       "", ""},
+      {"demo-3", "Hillcrest entrance",
+       {{"Main gate lawn", "lawn", "45", 900}, {"North slope", "lawn", "40", 600}, {"South slope", "lawn", "40", 600}, {"Median", "lawn", "28", 600},
+        {"Playground", "lawn", "36", 720}, {"Gate flowers", "beds", "8", 900}, {"Path shrubs", "beds", "11", 1200}, {"Street trees", "trees", "9", 1500}},
+       {{"A", "Lawns", kMWF, "03:30", {1, 2, 3, 4, 5}, ""}, {"B", "Beds and trees", kMWF, "04:45", {6, 7, 8}, "Beds and trees"}},
+       R"({"zones":[
+         {"zone":1,"group":"Gate lawn","plant":"tall_fescue","soil":"loam","sun":"full","heads":"spray","rate_in_hr":1.5,"deficit_in":0.7},
+         {"zone":4,"group":"Gate lawn","plant":"tall_fescue","soil":"loam","sun":"full","heads":"spray","rate_in_hr":1.5,"deficit_in":0.7},
+         {"zone":5,"group":"Gate lawn","plant":"tall_fescue","soil":"loam","sun":"part","heads":"spray","rate_in_hr":1.5,"deficit_in":0.7},
+         {"zone":2,"group":"The slopes","plant":"tall_fescue","soil":"loam","sun":"part","heads":"rotary","rate_in_hr":0.6,"slope":12,"deficit_in":0.65},
+         {"zone":3,"group":"The slopes","plant":"tall_fescue","soil":"loam","sun":"full","heads":"rotary","rate_in_hr":0.6,"slope":18,"deficit_in":0.65}]})",
+       "\"Gate lawn\",\"The slopes\""},
+  };
+  return all;
 }
 
-std::string month_of_history() {
-  std::string h;
-  time_t now = time(nullptr);
-  const int z[4] = {1, 2, 3, 4}, m[4] = {15, 10, 10, 10};
-  for (int d = 30; d >= 1; d--) {
-    time_t day = now - d * 86400;
-    struct tm lt;
-    localtime_r(&day, &lt);
-    lt.tm_hour = 6; lt.tm_min = 0; lt.tm_sec = 0;
-    time_t t = mktime(&lt);
-    if (lt.tm_wday == 1 || lt.tm_wday == 3 || lt.tm_wday == 5) {
-      for (int i = 0; i < 4; i++) { h += std::to_string(t) + "\t" + std::to_string(m[i] * 60) + "\t" + std::to_string(z[i]) + "\tA\tschedule\t\n"; t += m[i] * 60; }
-      h += std::to_string(t) + "\t1200\t5\tB\tschedule\t\n";
-    }
-    if (d % 6 == 2) h += std::to_string(t + 11 * 3600) + "\t300\t2\tmanual\tapp\t\n";
+// A running one. Made once and never freed: its threads last as long as the app.
+struct Garden {
+  const Property& p;
+  const int port;
+  const std::string path;
+  std::mutex mu;
+  std::string state, hist;
+  bool fresh = false;
+  rb::SimLink sim;
+  rb::Controller ctl{sim};
+  rb::Api api;
+  rb::HttpServer server;
+
+  static std::string slurp(const std::string& f) { std::stringstream ss; ss << std::ifstream(f, std::ios::binary).rdbuf(); return ss.str(); }
+
+  Garden(const Property& prop, int prt, const std::string& file)
+      : p(prop), port(prt), path(file), state(slurp(file)),
+        api(ctl, [this] { std::lock_guard<std::mutex> g(mu); return first(); },
+            [this](const std::string& s) { std::lock_guard<std::mutex> g(mu); state = s; std::ofstream(path) << s; }, kPage, prop.id),
+        server(prt, handlers(), true) {}
+
+  std::string first() {   // called with mu held: its settings, or just its name on the first start
+    if (state.empty()) fresh = true, state = std::string("name\t") + p.name + "\n";
+    return state;
   }
-  return h;
-}
-}  // namespace
 
-extern "C" int lawnbreak_demo_start(const char* state_path) {
-  static int port = -1;
-  static std::once_flag once;
-  std::call_once(once, [&] {
-    g_path = state_path ? state_path : "";
-    { std::stringstream ss; ss << std::ifstream(g_path).rdbuf(); g_state = ss.str(); }
-    bool fresh = g_state.empty();
-    if (fresh) g_state = "name\tDemo garden\n";
+  rb::HttpServer::Handlers handlers() {
+    rb::HttpServer::Handlers h;
+    h.request = [this](const std::string& m, const std::string& q, const std::string& b, const std::map<std::string, std::string>& hd) {
+      return api.handle(m, q, b, hd);
+    };
+    h.authorize_events = [this](const std::string& q, const std::map<std::string, std::string>& hd) { return api.authorize_events(q, hd); };
+    h.snapshot = [this] { return api.status_json(); };
+    h.wait_change = [this](uint64_t seen, int ms) { return ctl.wait_change(seen, ms); };
+    return h;
+  }
 
-    static rb::SimLink sim;
-    sim.realtime = true;
-    {   // the controller's clock at local time now (the module keeps it in step after that)
-      time_t t = time(nullptr);
+  // A month of its own programs, and a few runs from the app.
+  std::string month_of_history() const {
+    std::string h;
+    time_t now = time(nullptr);
+    for (int d = 30; d >= 1; d--) {
+      time_t day = now - d * 86400;
       struct tm lt;
-      localtime_r(&t, &lt);
-      sim.clock_base = lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec - int64_t(sim.now_ms() / 1000);   // its clock starts past 0 (was 17 min fast)
-      sim.clock_day = lt.tm_mday; sim.clock_month = lt.tm_mon + 1; sim.clock_year = lt.tm_year + 1900;
+      localtime_r(&day, &lt);
+      for (const Plan& pl : p.plans) {
+        bool on = std::string(pl.days) == kMWF ? lt.tm_wday == 1 || lt.tm_wday == 3 || lt.tm_wday == 5 : lt.tm_wday == 2 || lt.tm_wday == 4 || lt.tm_wday == 6;
+        if (!on) continue;
+        struct tm at = lt;
+        at.tm_hour = atoi(pl.start); at.tm_min = atoi(pl.start + 3); at.tm_sec = 0;
+        time_t t = mktime(&at);
+        for (int z : pl.zones) {
+          int s = p.zones[size_t(z - 1)].secs;
+          h += std::to_string(t) + "\t" + std::to_string(s) + "\t" + std::to_string(z) + "\t" + pl.letter + "\tschedule\t\n";
+          t += s;
+        }
+      }
+      if (d % 6 == 2) {
+        struct tm at = lt;
+        at.tm_hour = 17; at.tm_min = 0; at.tm_sec = 0;
+        h += std::to_string(mktime(&at)) + "\t300\t2\tmanual\tapp\t\n";
+      }
     }
-    static rb::Controller ctl(sim);
-    std::thread([] { ctl.run(); }).detach();
-    static rb::Api api(ctl, [] { std::lock_guard<std::mutex> g(g_mu); return g_state; }, save_state, kPage, "demo");
+    return h;
+  }
+
+  void set_clock() {   // the controller's clock at local time now (the module keeps it in step after that)
+    time_t t = time(nullptr);
+    struct tm lt;
+    localtime_r(&t, &lt);
+    sim.clock_base = lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec - int64_t(sim.now_ms() / 1000);   // its clock starts past 0 (was 17 min fast)
+    sim.clock_day = lt.tm_mday; sim.clock_month = lt.tm_mon + 1; sim.clock_year = lt.tm_year + 1900;
+  }
+
+  void start() {
+    set_clock();
+    std::thread([this] { ctl.run(); }).detach();
     {   // valve box photos: files beside the settings, which outlive a run too
-      auto file = [](int n) { return g_path + ".valve" + std::to_string(n); };
+      auto file = [this](int n) { return path + ".valve" + std::to_string(n); };
       rb::Api::PhotoStore ps;
-      ps.load = [file](int n) { std::stringstream ss; ss << std::ifstream(file(n), std::ios::binary).rdbuf(); return ss.str(); };
+      ps.load = [file](int n) { return slurp(file(n)); };
       ps.save = [file](int n, const std::string& image) { std::ofstream f(file(n), std::ios::trunc | std::ios::binary); f << image; f.close(); return bool(f); };
       ps.remove = [file](int n) { std::remove(file(n).c_str()); };
       api.set_photo_store(ps);
     }
-    g_hist = month_of_history();
-    api.set_history_store([] { return g_hist; }, [](const std::string& line) { g_hist += line; });
+    hist = month_of_history();
+    api.set_history_store([this] { return hist; }, [this](const std::string& line) { hist += line; });
+    api.set_weather_fetch(pretend::fetch);
     api.start_history();
     api.start_order_keeper();
-
-    rb::HttpServer::Handlers h;
-    h.request = [](const std::string& m, const std::string& p, const std::string& b, const std::map<std::string, std::string>& hd) {
-      return api.handle(m, p, b, hd);
-    };
-    h.authorize_events = [](const std::string& p, const std::map<std::string, std::string>& hd) { return api.authorize_events(p, hd); };
-    h.snapshot = [] { return api.status_json(); };
-    h.wait_change = [](uint64_t seen, int ms) { return ctl.wait_change(seen, ms); };
-    static rb::HttpServer server(kPort, h, true);
-    std::thread([] { server.serve(); }).detach();
-    port = kPort;
-
-    // once the module has the controller: on the first start, name things as an owner would in the app (the module
-    // saves that); on every start, write the two programs, since the simulated controller forgets them when it stops
-    std::thread([fresh] {
-      for (int i = 0; i < 300 && !ctl.status().connected; i++) std::this_thread::sleep_for(std::chrono::milliseconds(100));
-      std::map<std::string, std::string> none;
-      if (fresh) {
-        const char* zones[][2] = {{"1", "Front lawn"}, {"2", "Back lawn"}, {"3", "Side strip"}, {"4", "Parkway"},
-                                  {"5", "Flower beds"}, {"6", "Veggie patch"}};
-        const char* kinds[] = {"lawn", "lawn", "lawn", "lawn", "beds", "beds"};
-        for (int i = 0; i < 6; i++)
-          api.handle("PUT", std::string("/api/zones/") + zones[i][0], std::string("{\"name\":\"") + zones[i][1] + "\",\"kind\":\"" + kinds[i] + "\"}", none);
-        for (int z = 7; z <= 13; z++) api.handle("PUT", "/api/zones/" + std::to_string(z), "{\"hidden\":true}", none);
-        const char* lpm[] = {"38", "30", "15", "19", "8", "6"};   // rotors on the lawns, drip on the beds: water use in History
-        for (int i = 0; i < 6; i++) api.handle("PUT", std::string("/api/zones/") + zones[i][0] + "/flow", std::string("{\"lpm\":") + lpm[i] + "}", none);
-      }
-      // a program write needs the programs read first; try until it takes
-      auto program = [&](const char* letter, const char* days, const char* start, std::map<int, int> secs, const char* name) {
-        std::string rt;
-        for (int z = 1; z <= 13; z++) rt += std::string(z > 1 ? "," : "") + "{\"zone\":" + std::to_string(z) + ",\"seconds\":" + std::to_string(secs[z]) + "}";
-        std::string body = std::string("{\"seasonal_pct\":100,\"mode\":\"custom\",\"days\":") + days + ",\"starts\":[\"" + start + "\"],\"run_times\":[" + rt + "]}";
-        for (int i = 0; i < 30 && api.handle("PUT", std::string("/api/programs/") + letter, body, none).status != 200; i++)
-          std::this_thread::sleep_for(std::chrono::seconds(1));
-        api.handle("PUT", std::string("/api/programs/") + letter + "/meta", std::string("{\"name\":\"") + name + "\"}", none);
-      };
-      const char* mwf = "[false,true,false,true,false,true,false]";
-      program("A", mwf, "06:00", {{1, 900}, {2, 600}, {3, 600}, {4, 600}}, "Lawns");
-      program("B", mwf, "06:45", {{5, 1200}, {6, 600}}, "Beds and veggies");
+    // it answers once it's furnished, so nobody sees the simulated controller's own programs first
+    std::thread([this] {
+      furnish();   // the simulated wire runs fast for this, then at its real pace
+      set_clock();
+      sim.realtime = true;
+      server.serve();
     }).detach();
-  });
-  return port;
+  }
+
+  int put(const std::string& q, const std::string& body, const char* method = "PUT") { return api.handle(method, q, body, {}).status; }
+
+  // The programs as the controller has them, one line each: a real controller keeps them through a power cut, the
+  // simulated one doesn't. Put back as they were, not through the API, which won't write a smart program.
+  std::string programs_file() const { return path + ".programs"; }
+  std::string programs_text() {
+    std::ostringstream o;
+    for (const rb::Program& q : ctl.status().programs) {
+      o << q.seasonal_pct << ' ' << q.mode << ' ' << q.cycle_days;
+      for (bool d : q.days) o << ' ' << int(d);
+      for (int s : q.starts) o << ' ' << s;
+      for (uint32_t s : q.run_s) o << ' ' << s;
+      o << '\n';
+    }
+    return o.str();
+  }
+  bool restore_programs() {
+    std::istringstream in(slurp(programs_file()));
+    std::vector<rb::Program> want = ctl.status().programs;
+    if (want.empty()) return false;
+    for (rb::Program& q : want) {
+      in >> q.seasonal_pct >> q.mode >> q.cycle_days;
+      for (bool& d : q.days) in >> d;
+      for (int& s : q.starts) in >> s;
+      for (uint32_t& s : q.run_s) in >> s;
+    }
+    if (!in) return false;
+    for (const rb::Program& q : want) {
+      auto cmd = std::make_shared<rb::Command>();
+      cmd->type = rb::CmdType::WriteProgram;
+      cmd->prog = q;
+      ctl.submit(cmd, 8000);
+    }
+    return true;
+  }
+  void keep_programs() {
+    std::string had;
+    for (;;) {
+      std::string now = programs_text();
+      if (!now.empty() && now != had) { std::ofstream(programs_file()) << now; had = now; }
+      std::this_thread::sleep_for(std::chrono::seconds(2));
+    }
+  }
+
+  // Once the module has the controller: on the first start, name things and write the programs as an owner would in the
+  // app; after that, put the programs back as they were left.
+  void furnish() {
+    for (int i = 0; i < 300 && !ctl.status().connected; i++) std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    if (fresh) {
+      for (size_t i = 0; i < p.zones.size(); i++) {
+        const Zone& z = p.zones[i];
+        std::string at = "/api/zones/" + std::to_string(i + 1);
+        put(at, std::string("{\"name\":\"") + z.name + "\",\"kind\":\"" + z.kind + "\"}");
+        put(at + "/flow", std::string("{\"lpm\":") + z.lpm + "}");
+      }
+      for (size_t z = p.zones.size() + 1; z <= 13; z++) put("/api/zones/" + std::to_string(z), "{\"hidden\":true}");
+    }
+    rb::json::Value w;   // a place for its pretend weather: somewhere this device's mornings are mornings
+    if (rb::json::parse(api.handle("GET", "/api/weather", "", {}).body, w) && w.get("lat") && w.get("lat")->num == 0) {
+      time_t t = time(nullptr);
+      struct tm lt;
+      localtime_r(&t, &lt);
+      put("/api/weather", "{\"lat\":35.37,\"lon\":" + std::to_string((lt.tm_gmtoff - (lt.tm_isdst > 0 ? 3600 : 0)) / 240) + "}");
+    }
+    for (int i = 0; i < 300 && ctl.status().programs.empty(); i++) std::this_thread::sleep_for(std::chrono::milliseconds(100));   // read before written
+    if (fresh || !restore_programs())
+      for (const Plan& pl : p.plans) {
+        std::string rt, at = std::string("/api/programs/") + pl.letter;
+        for (int z = 1; z <= 13; z++) {
+          int s = 0;
+          for (int q : pl.zones) if (q == z) s = p.zones[size_t(z - 1)].secs;
+          rt += std::string(z > 1 ? "," : "") + "{\"zone\":" + std::to_string(z) + ",\"seconds\":" + std::to_string(s) + "}";
+        }
+        std::string body = std::string("{\"seasonal_pct\":100,\"mode\":\"custom\",\"days\":") + pl.days + ",\"starts\":[\"" + pl.start + "\"],\"run_times\":[" + rt + "]}";
+        for (int i = 0; i < 30 && put(at, body) != 200; i++) std::this_thread::sleep_for(std::chrono::seconds(1));
+        put(at + "/meta", std::string("{\"name\":\"") + pl.name + "\"" + (*pl.tag ? std::string(",\"tag\":\"") + pl.tag + "\"" : "") + "}");
+      }
+    if (fresh && *p.smart) {
+      put("/api/smart", p.smart);
+      put("/api/programs/A/meta", std::string("{\"smart\":{\"on\":true,\"win_from\":120,\"win_to\":480,\"groups\":[") + p.groups + "]}}");
+    }
+    put("/api/smart/run", "", "POST");   // tonight's plan, now (a module forgets it over a restart); refused when no program is smart
+    std::thread([this] { keep_programs(); }).detach();
+    api.handle("GET", "/api/feeding", "", {});   // asks for the yard's year: learn it now, not at the next half minute
+    api.feeding_tick();
+    api.start_weather();
+  }
+};
+}  // namespace
+
+extern "C" int lawnbreak_demo_start(int which, const char* state_path) {
+  static std::mutex mu;
+  static std::map<int, Garden*> running;
+  if (which < 0 || size_t(which) >= properties().size() || !state_path) return 0;
+  std::lock_guard<std::mutex> g(mu);
+  Garden*& it = running[which];
+  if (!it) {
+    it = new Garden(properties()[size_t(which)], kPort + which, state_path);
+    it->start();
+  }
+  return it->port;
 }
