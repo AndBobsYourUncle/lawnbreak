@@ -54,12 +54,6 @@ It also:
 - Never puts down more than 1 in at once.
 
 
-**When nothing is due,** the controller's own screen still shows one watering day, 2 to 6 days ahead. That's on
-purpose: if none of its programs can run, the controller thinks it was set up wrong and blinks its alarm light ("NO WATER
-DAYS"). The evening check moves that day along before it comes. Only if the check can't run for days (no internet, or the
-module is unplugged) does the controller water then, with the last plan's minutes, or a quarter inch (20 minutes at most)
-if there hasn't been a plan yet.
-
 ## When in the day
 
 Each evening it picks tomorrow's start time inside your window ("Start no earlier than / no later than"). It

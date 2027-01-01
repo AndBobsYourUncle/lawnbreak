@@ -394,11 +394,6 @@ class Api {
   void group_kinds();   // with mu_ held: a zone in a group with no kind takes the group's (what it waters, for Keep dry)   // with mu_ held: joins it, taking the group's ground settings
   std::string sprog_json(int index) const;  // with mu_ held
   Response put_program_smart(int index, const std::string& body);   // PUT /api/programs/{A-D}/meta {"smart": {...}}
-  // Nothing due: the controller would blink its alarm ("NO WATER DAYS") at a program with no day on, so one day well
-  // ahead stays on, moved along before it comes. `day` is that weekday, or -1; `at` is the plan that kept it.
-  struct Standby { int day = -1; int64_t at = 0; };
-  Standby standby_[4];
-  Program as_planned(Program p, int64_t now);   // the program without a standby day: what's really going to water
   Plan smart_plans_[4];
   int64_t smart_plan_at_ = 0;
   int64_t smart_from_ = 0;          // the water balance is up to date to here

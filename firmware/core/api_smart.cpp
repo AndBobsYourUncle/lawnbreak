@@ -185,7 +185,6 @@ Response Api::put_program_smart(int index, const std::string& body) {
     if (o.empty() && before > 0) sprogs_[i].on = false;
   }
   sprogs_[index] = p;
-  if (!p.on) standby_[index] = {};   // its days are the owner's again, all of them shown
   if (p.on && !was_on) smart_day_ = 0;   // turned on: plan tonight
   if (!smart_on()) extra_queue_.clear();
   return {200, "application/json", "{\"ok\":true}"};
@@ -326,7 +325,6 @@ bool Api::run_smart(int64_t now, bool write, std::vector<std::pair<int, Plan>>& 
       for (int st : next->starts_min) busy.push_back({st, st + (run + 59) / 60});
     }
     std::string action = plan.summary;
-    int keep = -2;   // the standby day written; -2: the program wasn't touched
     // 3. Into the controller's program.
     if (write && plan.ok && paused[i]) {
       action = "Paused, so the program is unchanged";
@@ -349,38 +347,10 @@ bool Api::run_smart(int64_t now, bool write, std::vector<std::pair<int, Plan>>& 
         // The expected watering days on, with the first one's times and minutes (one set for all its days; each
         // evening's plan refines them). None expected: no day on, the minutes stay, unused.
         for (size_t k = 0; k < ahead.size(); k++) if (ahead[k].water) p.days[wday[k]] = true;
-        keep = -1;
         if (next) {
           for (int k = 0; k < kStarts; k++) p.starts[k] = k < int(next->starts_min.size()) ? next->starts_min[size_t(k)] : kNoStart;
           for (int k = 0; k < kZoneSlots; k++) p.run_s[k] = 0;
           for (const ZonePlan& z : next->zones) if (z.zone >= 1 && z.zone <= kZoneSlots) p.run_s[z.zone - 1] = uint32_t(z.cycle_seconds);
-        } else if (!today) {
-          // A program that can run, or the controller blinks its alarm if no other can (found on a real ME3, 2027-01-01:
-          // it named A, an empty one, until this one had a day on). At least 2 days ahead, so a
-          // later check moves it before it comes; the one already on if it can stay, for fewer writes. If the checks
-          // stop working for days, it waters then with the last minutes, which is better than never.
-          for (int k = 0; k < kZoneSlots; k++) {
-            bool ours = false;
-            for (const SmartZone& z : c.zones) ours |= z.on && z.zone == k + 1;
-            if (!ours) p.run_s[k] = 0;
-          }
-          bool runs = false, starts = false;
-          for (uint32_t sec : p.run_s) runs |= sec > 0;
-          if (!runs)   // new, and never due yet: no last minutes to keep, so a quarter inch, 20 minutes at most
-            for (const SmartZone& z : c.zones)
-              if (z.on && z.zone >= 1 && z.zone <= kZoneSlots && z.rate_in_hr > 0) {
-                p.run_s[z.zone - 1] = uint32_t(60 * std::max(1, std::min(20, int(0.25 / z.rate_in_hr * 60 + 0.5))));
-                runs = true;
-              }
-          for (int st : p.starts) starts |= st < kNoStart;
-          if (runs && !starts) p.starts[0] = c.win_from;
-          if (!runs) for (int& st : p.starts) st = kNoStart;   // nothing it can water
-          for (size_t k = 1; runs && k < 6; k++) {
-            if (!days[k].allowed) continue;
-            keep = wday[k];
-            if (was.days[wday[k]]) break;
-          }
-          if (keep >= 0) p.days[keep] = true;
         }
         bool same = was.mode == p.mode && was.seasonal_pct == p.seasonal_pct;
         for (int d = 0; d < 7; d++) same &= was.days[d] == p.days[d];
@@ -396,10 +366,6 @@ bool Api::run_smart(int64_t now, bool write, std::vector<std::pair<int, Plan>>& 
           action = "Couldn't write the plan to program " + letter(i) + ": " + cmd->error;
         }
       }
-    }
-    if (keep != -2 && plan.ok) {
-      std::lock_guard<std::mutex> g(mu_);
-      standby_[i] = {keep, now};
     }
     std::string who = progs.size() > 1 ? title[i] + ": " : "";
     actions.push_back(who + action);
@@ -1001,16 +967,6 @@ Response Api::smart_route(const std::string& method, const std::vector<std::stri
 // sprog \t D \t on \t win_from \t win_to \t lawn \t lawn ...
 // szone \t zone \t rate \t plant \t soil \t sun \t adjust \t deficit \t use_k \t hold_k \t looks \t heads \t sun_from \t sun_to \t sun_at \t new_until \t slope
 // (Each zone's lawn is a zone setting: "zgroup" in api.cpp.)
-Program Api::as_planned(Program p, int64_t now) {
-  std::lock_guard<std::mutex> g(mu_);
-  if (p.index < 0 || p.index >= 4 || !sprogs_[p.index].on || p.mode != 0) return p;
-  const Standby& sb = standby_[p.index];
-  if (sb.day < 0 || sb.day > 6 || now - sb.at > 36 * 3600) return p;   // no check lately: it may really water then
-  for (int d = 0; d < 7; d++) if (p.days[d] != (d == sb.day)) return p;   // changed at the controller: as it is
-  p.days[sb.day] = false;
-  return p;
-}
-
 std::string Api::smart_line() {   // called with mu_ held
   std::string b;
   if (!smart_.zones.empty() || smart_on())
@@ -1023,9 +979,6 @@ std::string Api::smart_line() {   // called with mu_ held
     for (const std::string& a : sp.groups) b += "\t" + a;
     b += "\n";
   }
-  for (int i = 0; i < 4; i++)
-    if (sprogs_[i].on && standby_[i].day >= 0)
-      b += "standby\t" + letter(i) + "\t" + std::to_string(standby_[i].day) + "\t" + std::to_string(standby_[i].at) + "\n";
   for (const SmartZone& z : smart_.zones)
     b += "szone\t" + std::to_string(z.zone) + "\t" + num(z.rate_in_hr, "%.3f") + "\t" + z.plant + "\t" + z.soil + "\t" + z.sun + "\t" +
          num(z.adjust) + "\t" + num(z.deficit_in, "%.3f") + "\t" + num(z.use_k, "%.3f") + "\t" + num(z.hold_k, "%.3f") + "\t" +
@@ -1054,8 +1007,6 @@ void Api::smart_load(const std::string& line) {   // called with mu_ held, at st
     sp.win_from = std::atoi(f[3].c_str());
     sp.win_to = std::atoi(f[4].c_str());
     for (size_t k = 5; k < f.size(); k++) if (!f[k].empty()) sp.groups.push_back(f[k]);
-  } else if (f[0] == "standby" && f.size() == 4 && f[1].size() == 1 && f[1][0] >= 'A' && f[1][0] <= 'D') {
-    standby_[f[1][0] - 'A'] = {std::atoi(f[2].c_str()), std::strtoll(f[3].c_str(), nullptr, 10)};
   } else if (f[0] == "szone" && f.size() >= 16) {
     if (f.size() >= 18) {   // saved by a test build before smart watering moved onto programs: on and the group were here
       if (!f[13].empty()) groups_[std::atoi(f[1].c_str())] = f[13];
