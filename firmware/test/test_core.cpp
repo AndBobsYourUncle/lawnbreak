@@ -1302,7 +1302,11 @@ static void test_controller_and_api() {
       std::string v1 = "{\"zones\":[2,5],\"lat\":10.5,\"lon\":20.5}", v2 = "{\"zones\":[6],\"lat\":11.5,\"lon\":21.5}";
       app.handle("POST", "/api/valves", v1, own.sign("POST", "/api/valves", v1, wnow));
       app.handle("POST", "/api/valves", v2, own.sign("POST", "/api/valves", v2, wnow));
+      const std::string spot = "{\"lat\":33.25,\"lon\":-44.5}";
+      CHECK(app.handle("PUT", "/api/valves/controller", spot, bearer(t2)).status == 403, "controller's place: an operator can't move it");
+      CHECK(app.handle("PUT", "/api/valves/controller", spot, own.sign("PUT", "/api/valves/controller", spot, wnow)).body.find("33.25") != std::string::npos, "controller's place: the owner sets it");
       r = app.handle("GET", "/api/valves", "", bearer(key));
+      CHECK(r.status == 200 && r.body.find("33.25") == std::string::npos, "controller's place: not for someone with only some zones");
       CHECK(r.status == 200 && r.body.find("\"zones\":[2],\"lat\":10.5") != std::string::npos && r.body.find("11.5") == std::string::npos,
             "valve boxes: limited to some zones, only theirs");
       CHECK(app.handle("GET", "/api/valves/2/photo", "", bearer(key)).body.find("no valve box") != std::string::npos &&
@@ -2212,11 +2216,22 @@ static void test_smart() {
           "valves: a box two zones share");
     CHECK(va.handle("POST", "/api/valves", "{\"zones\":[3],\"note\":\"By the gate\"}").body.find("{\"id\":2,\"zones\":[3],\"note\":\"By the gate\"") != std::string::npos, "valves: a note alone");
     CHECK(va.status_json().find("10.1234567") == std::string::npos, "valves: the spot isn't in the status");
+    {   // the controller's own place, beside them
+      for (const char* bad : {"{}", "{\"note\":\"Garage\"}", "{\"lat\":91,\"lon\":0}", "{\"lat\":1}", "{\"lat\":1,\"lon\":2,\"source\":\"guess\"}"})
+        CHECK(va.handle("PUT", "/api/valves/controller", bad).status == 400, "controller's place: a bad one is refused");
+      CHECK(va.handle("GET", "/api/valves", "").body.find("\"controller\"") == std::string::npos, "controller's place: none to start");
+      std::string b = va.handle("PUT", "/api/valves/controller", "{\"lat\":11.7654321,\"lon\":-21.5,\"accuracy_m\":3,\"source\":\"phone\",\"note\":\"Garage,\\tleft wall\"}").body;
+      CHECK(b.find("],\"controller\":{\"lat\":11.7654321,\"lon\":-21.5000000,\"accuracy_m\":3.0,\"source\":\"phone\",\"note\":\"Garage, left wall\",\"at\":") != std::string::npos, "controller's place: saved");
+      CHECK(va.status_json().find("11.7654321") == std::string::npos && va.handle("GET", "/api/activity", "").body.find("left wall") == std::string::npos, "controller's place: only with the valves");
+      CHECK(va.handle("GET", "/api/info", "").body.find("\"place\"") != std::string::npos, "controller's place: in the features");
+      CHECK(va.handle("POST", "/api/valves/controller", "{}").status == 405, "controller's place: PUT or DELETE");
+    }
     CHECK(va.handle("GET", "/api/activity", "").body.find("hose bib") == std::string::npos, "valves: nor in the activity log");
     r = va.handle("GET", "/api/valves", "");
     Api vb(ctl, [&] { return store; }, [&](const std::string& x) { store = x; }, "<html>", "lb-test01");
     vb.set_clock([&] { return now; });
-    CHECK(vb.handle("GET", "/api/valves", "").body == r.body, "valves: survive a restart");
+    CHECK(vb.handle("GET", "/api/valves", "").body == r.body && r.body.find("\"controller\"") != std::string::npos, "valves: survive a restart, the controller's place too");
+    CHECK(vb.handle("DELETE", "/api/valves/controller", "").body.find("\"controller\"") == std::string::npos && vb.handle("GET", "/api/valves", "").body.find("\"id\":1") != std::string::npos, "controller's place: removed, the boxes stay");
     r = vb.handle("PUT", "/api/valves/2", "{\"zones\":[2,3],\"note\":\"By the gate\"}");
     CHECK(r.body.find("\"id\":1,\"zones\":[1],") != std::string::npos && r.body.find("\"id\":2,\"zones\":[2,3]") != std::string::npos, "valves: a zone moves to its new box");
     r = vb.handle("PUT", "/api/valves/2", "{\"zones\":[1,2,3],\"note\":\"By the gate\"}");

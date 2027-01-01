@@ -143,7 +143,7 @@ struct ValveImportSheet: View {
 
     @ViewBuilder private func summary(_ lines: [String]) -> some View {
         Section { ForEach(Array(lines.enumerated()), id: \.offset) { Text($1) } } footer: {
-            Text("They're under Valve boxes on Today.")
+            Text("They're on the map now.")
         }
     }
 

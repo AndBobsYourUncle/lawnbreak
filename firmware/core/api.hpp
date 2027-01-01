@@ -19,6 +19,7 @@
 #include <deque>
 
 namespace rb {
+namespace json { struct Value; }
 
 struct Response {
   int status = 200;
@@ -447,6 +448,7 @@ class Api {
   // Valve boxes (core/api_valves.cpp)
   struct ValveBox { int id = 0; std::vector<int> zones; bool placed = false; double lat = 0, lon = 0, accuracy_m = 0; int64_t at = 0; int64_t photo = 0; std::string note, source, point; };   // photo: when it was taken (0: none); source: phone, map or survey; point: its id in the survey
   std::vector<ValveBox> valves_;
+  ValveBox spot_;   // the controller's own place (placed: it has one; no zones, id or photo)
   Response backup_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const Grant* who);
   std::string state_blob();
   Restorer restorer_;
@@ -455,6 +457,9 @@ class Api {
   bool adopted_ = false;           // id_ came with a backup
   std::string valves_json(const std::vector<int>& only);
   Response valves_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const std::vector<int>& only);
+  static std::string read_place(const json::Value& v, ValveBox& b);
+  Response controller_place(const std::string& method, const std::string& body, const std::vector<int>& only);
+  void place_load(const std::string& line);
   std::string valves_line();
   void valves_load(const std::string& line);
   Response valve_photo(const std::string& method, int id, const std::string& body, const std::vector<int>& only);

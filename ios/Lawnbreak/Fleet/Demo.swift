@@ -66,12 +66,12 @@ enum Demo {
     /// A survey to try the import with: made-up points for the fleet's two properties, as a GPS rover's CSV has them.
     static let survey = """
     point_id,latitude,longitude,controller_id,zone,description,accuracy_m
-    OS-01,35.373120,-119.018700,Oak Street office,1,Left of the front steps,0.014
-    OS-02,35.373180,-119.018340,Oak Street office,2;3,By the street sign,0.016
-    OS-03,35.372860,-119.018420,Oak Street office,5,Courtyard under the bench,0.021
-    HC-01,35.374610,-119.020150,Hillcrest entrance,1,Behind the gate pillar,0.013
-    HC-02,35.374890,-119.019800,Hillcrest entrance,2,Top of the north slope,0.015
-    HC-03,35.374470,-119.019660,Hillcrest entrance,3,Foot of the south slope,0.015
-    HC-04,35.374300,-119.020300,Hillcrest entrance,6;7,In the flower bed,0.018
+    OS-01,35.353340,-119.101340,Oak Street office,1,Left of the front steps,0.014
+    OS-02,35.353400,-119.100980,Oak Street office,2;3,By the street sign,0.016
+    OS-03,35.353080,-119.101060,Oak Street office,5,Courtyard under the bench,0.021
+    HC-01,35.349250,-119.099470,Hillcrest entrance,1,Behind the gate pillar,0.013
+    HC-02,35.349530,-119.099120,Hillcrest entrance,2,Top of the north slope,0.015
+    HC-03,35.349110,-119.098980,Hillcrest entrance,3,Foot of the south slope,0.015
+    HC-04,35.348940,-119.099620,Hillcrest entrance,6;7,In the flower bed,0.018
     """
 }

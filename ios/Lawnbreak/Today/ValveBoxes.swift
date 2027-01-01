@@ -25,8 +25,6 @@ struct ValveBoxSheet: View {
     @State private var source: String?
     @State private var note = ""
     @State private var zones: Set<Int> = []
-    @State private var camera: MapCameraPosition = .automatic
-    @State private var locator = OneShotLocation()
     @State private var locating = false
     @State private var saving = false
     @State private var removing = false
@@ -91,7 +89,7 @@ struct ValveBoxSheet: View {
     @ViewBuilder private func viewer(_ b: ValveBox) -> some View {
         Section {
             if let c = b.coordinate {
-                Map(initialPosition: .region(Self.near(c))) {
+                Map(initialPosition: .region(ValveBox.near(c))) {
                     Marker("Valve box", systemImage: "wrench.adjustable.fill", coordinate: c).tint(Theme.water)
                     UserAnnotation()
                 }
@@ -99,7 +97,7 @@ struct ValveBoxSheet: View {
                 .mapControls { MapUserLocationButton(); MapCompass() }
                 .frame(height: 280)
                 .listRowInsets(EdgeInsets())
-                Button { directions(c) } label: { Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") }
+                Button { c.directions(to: "\(store.name) valve box") } label: { Label("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") }
             }
             if !b.note.isEmpty { Label(b.note, systemImage: "text.alignleft") }
             if let p = b.point { LabeledContent("Survey point", value: p) }
@@ -124,37 +122,11 @@ struct ValveBoxSheet: View {
             .accessibilityLabel("Photo of the valve box")
     }
 
-    private func directions(_ c: CLLocationCoordinate2D) {
-        let item = MKMapItem(placemark: MKPlacemark(coordinate: c))
-        item.name = "\(store.name) valve box"
-        item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDefault])
-    }
-
     // MARK: marking
 
     @ViewBuilder private var editor: some View {
-        Section {
-            if let spot {
-                MapReader { proxy in
-                    Map(position: $camera) {
-                        Marker("Valve box", systemImage: "wrench.adjustable.fill", coordinate: spot).tint(Theme.water)
-                    }
-                    .mapStyle(.hybrid)
-                    .onTapGesture { p in
-                        if let c = proxy.convert(p, from: .local) { self.spot = c; accuracy = nil; source = "map" }   // placed by hand
-                    }
-                }
-                .frame(height: 280)
-                .listRowInsets(EdgeInsets())
-            }
-            Button { useHere() } label: {
-                if locating { HStack(spacing: 10) { ProgressView(); Text("Finding you…") } }
-                else { Label("Use my location", systemImage: "location.fill") }
-            }
-            .disabled(locating)
-        } footer: {
-            Text(spot == nil ? "Stand at the box, then tap." : accuracy.map { "Good to about \(ValveBox.distance($0)). Tap to move it." } ?? "Tap the map to move it.")
-        }
+        SpotSection(title: "Valve box", icon: "wrench.adjustable.fill", tint: Theme.water, prompt: "Stand at the box, then tap.",
+                    spot: $spot, accuracy: $accuracy, source: $source, locating: $locating, error: $error)
         Section {
             if let shown = newPhoto ?? (dropPhoto ? nil : photo) { picture(shown) }
             if UIImagePickerController.isSourceTypeAvailable(.camera) {
@@ -168,7 +140,7 @@ struct ValveBoxSheet: View {
             Text(newPhoto != nil && spot == nil && trimmed.isEmpty ? "Add its location or a note too." : "Step back so a landmark is in it.")
         }
         Section {
-            TextField("3 ft left of the hose bib", text: Binding(get: { note }, set: { note = Self.fit($0) }), axis: .vertical).lineLimit(1...3)
+            TextField("3 ft left of the hose bib", text: Binding(get: { note }, set: { note = ValveBox.fit($0) }), axis: .vertical).lineLimit(1...3)
         } header: { Text("How to find it") } footer: {
             Text("Anyone with these zones can see this.")
         }
@@ -205,29 +177,8 @@ struct ValveBoxSheet: View {
         newPhoto = nil
         picked = nil
         dropPhoto = false
-        if let c = spot { camera = .region(Self.near(c)) }
         error = nil
         editing = true
-    }
-
-    private func useHere() {
-        locating = true
-        error = nil
-        Task {
-            defer { locating = false }
-            guard let l = await locator.fix(accuracy: kCLLocationAccuracyBest) else {
-                error = "Couldn't get \(Device.this)'s location. Is Location allowed for Lawnbreak?"
-                return
-            }
-            guard l.horizontalAccuracy >= 0, l.horizontalAccuracy <= 100 else {
-                error = "That's only good to \(ValveBox.distance(l.horizontalAccuracy)). Turn on Precise Location for Lawnbreak, or try again outside."
-                return
-            }
-            spot = l.coordinate
-            accuracy = l.horizontalAccuracy
-            source = "phone"
-            camera = .region(Self.near(l.coordinate))
-        }
     }
 
     /// The box first, then its photo: the module keeps them apart.
@@ -288,15 +239,75 @@ struct ValveBoxSheet: View {
         let nm = store.status?.zones.first { $0.zone == n }?.name ?? "Zone \(n)"
         return nm == "Zone \(n)" ? nm : "\(n) · \(nm)"
     }
-    /// The module keeps 120 bytes.
-    private static func fit(_ s: String) -> String {
-        var t = s.replacingOccurrences(of: "\n", with: " ")
-        while t.utf8.count > 120 { t.removeLast() }
-        return t
+}
+
+/// Marking a spot: from where you're standing, then moved by tapping the map.
+struct SpotSection: View {
+    let title: String, icon: String, tint: Color, prompt: String
+    @Binding var spot: CLLocationCoordinate2D?
+    @Binding var accuracy: Double?
+    @Binding var source: String?
+    @Binding var locating: Bool
+    @Binding var error: String?
+    @State private var camera: MapCameraPosition = .automatic
+    @State private var locator = OneShotLocation()
+
+    var body: some View {
+        Section {
+            if let spot {
+                MapReader { proxy in
+                    Map(position: $camera) { Marker(title, systemImage: icon, coordinate: spot).tint(tint) }
+                        .mapStyle(.hybrid)
+                        .onTapGesture { p in
+                            if let c = proxy.convert(p, from: .local) { self.spot = c; accuracy = nil; source = "map" }   // placed by hand
+                        }
+                }
+                .frame(height: 280)
+                .listRowInsets(EdgeInsets())
+                .onAppear { camera = .region(ValveBox.near(spot)) }
+            }
+            Button { useHere() } label: {
+                if locating { HStack(spacing: 10) { ProgressView(); Text("Finding you…") } }
+                else { Label("Use my location", systemImage: "location.fill") }
+            }
+            .disabled(locating)
+        } footer: {
+            Text(spot == nil ? prompt : accuracy.map { "Good to about \(ValveBox.distance($0)). Tap to move it." } ?? "Tap the map to move it.")
+        }
     }
-    private static func near(_ c: CLLocationCoordinate2D) -> MKCoordinateRegion {
-        MKCoordinateRegion(center: c, latitudinalMeters: 60, longitudinalMeters: 60)
+
+    private func useHere() {
+        locating = true
+        error = nil
+        Task {
+            defer { locating = false }
+            guard let l = await locator.fix(accuracy: kCLLocationAccuracyBest) else {
+                error = "Couldn't get \(Device.this)'s location. Is Location allowed for Lawnbreak?"
+                return
+            }
+            guard l.horizontalAccuracy >= 0, l.horizontalAccuracy <= 100 else {
+                error = "That's only good to \(ValveBox.distance(l.horizontalAccuracy)). Turn on Precise Location for Lawnbreak, or try again outside."
+                return
+            }
+            spot = l.coordinate
+            accuracy = l.horizontalAccuracy
+            source = "phone"
+            camera = .region(ValveBox.near(l.coordinate))
+        }
     }
+}
+
+extension CLLocationCoordinate2D {
+    /// Opens Maps with the way there.
+    func directions(to name: String) {
+        let item = MKMapItem(placemark: MKPlacemark(coordinate: self))
+        item.name = name
+        item.openInMaps(launchOptions: [MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDefault])
+    }
+}
+
+extension ControllerPlace {
+    var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lon) }
 }
 
 extension ValveBox {
@@ -304,11 +315,25 @@ extension ValveBox {
         guard let lat, let lon else { return nil }
         return CLLocationCoordinate2D(latitude: lat, longitude: lon)
     }
+    static func near(_ c: CLLocationCoordinate2D) -> MKCoordinateRegion {
+        MKCoordinateRegion(center: c, latitudinalMeters: 60, longitudinalMeters: 60)
+    }
+    /// A note as the module keeps it: one line, 120 bytes.
+    static func fit(_ s: String) -> String {
+        var t = s.replacingOccurrences(of: "\n", with: " ")
+        while t.utf8.count > 120 { t.removeLast() }
+        return t
+    }
+    /// Its zones by name; just the numbers when there are several.
+    @MainActor func names(in store: ControllerStore) -> String {
+        if zones.count == 1, let z = store.status?.zones.first(where: { $0.zone == zones[0] }) { return z.name }
+        return "Zones " + zones.map(String.init).joined(separator: ", ")
+    }
     /// How much to trust the pin: where it came from, and how close it is.
-    var trust: String? {
-        guard coordinate != nil else { return nil }
+    var trust: String? { coordinate == nil ? nil : Self.trust(source, accuracy_m) }
+    static func trust(_ source: String?, _ accuracy_m: Double?) -> String? {
         let from = ["phone": "From a phone.", "map": "Placed by hand.", "survey": "Surveyed."][source ?? ""]
-        let good = accuracy_m.flatMap { $0 > 0 ? "Good to about \(Self.distance($0))." : nil }
+        let good = accuracy_m.flatMap { $0 > 0 ? "Good to about \(distance($0))." : nil }
         return from == nil && good == nil ? nil : [from, good].compactMap { $0 }.joined(separator: " ")
     }
     /// A survey is good to an inch, a phone to a few yards.
@@ -354,80 +379,5 @@ enum ValvePhoto {
             if CGImageDestinationFinalize(dest) { return out as Data }
         }
         return nil
-    }
-}
-
-/// Every valve box on one map, from Today.
-struct ValveMapView: View {
-    @Environment(ControllerStore.self) private var store
-    @State private var boxes: [ValveBox]?
-    @State private var error: String?
-    @State private var selected: Int?
-    @State private var open: ValveBoxPick?
-
-    var body: some View {
-        Group {
-            if let boxes {
-                let placed = boxes.filter { $0.coordinate != nil }, unplaced = boxes.filter { $0.coordinate == nil }
-                if boxes.isEmpty {
-                    ContentUnavailableView("No valve boxes yet", systemImage: "mappin.slash",
-                                           description: Text(store.may("manager") ? "Stand at one and tap +." : "A manager can mark them."))
-                } else {
-                    VStack(spacing: 0) {
-                        if !placed.isEmpty {
-                            Map(selection: $selected) {
-                                ForEach(placed) { b in
-                                    Marker(names(b), systemImage: "wrench.adjustable.fill", coordinate: b.coordinate!).tint(Theme.water).tag(b.id)
-                                }
-                                UserAnnotation()
-                            }
-                            .mapStyle(.hybrid)
-                            .mapControls { MapUserLocationButton(); MapCompass(); MapScaleView() }
-                        }
-                        if !unplaced.isEmpty {
-                            List {
-                                Section("Not on the map") {
-                                    ForEach(unplaced) { b in
-                                        Button { open = .box(b.id) } label: {
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text(names(b)).foregroundStyle(.primary)
-                                                Text(b.note).font(.lbCaption).foregroundStyle(.secondary)
-                                            }
-                                        }
-                                        .tint(.primary)
-                                    }
-                                }
-                            }
-                            .frame(maxHeight: placed.isEmpty ? .infinity : 220)
-                        }
-                    }
-                }
-            } else if let error {
-                ContentUnavailableView("Couldn't load them", systemImage: "wifi.exclamationmark", description: Text(error))
-            } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-        .navigationTitle("Valve boxes")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if boxes != nil, store.may("manager") {
-                ToolbarItem(placement: .primaryAction) { Button("Add a valve box", systemImage: "plus") { open = .new } }
-            }
-        }
-        .task {
-            guard let api = await store.routedAPI() else { error = "Couldn't reach \(store.name)."; return }
-            do { boxes = try await api.valves() } catch { self.error = error.localizedDescription }
-        }
-        .onChange(of: selected) { _, id in if let id { open = .box(id) } }
-        .sheet(item: $open, onDismiss: { selected = nil }) { p in
-            ValveBoxSheet(pick: p, boxes: Binding(get: { boxes ?? [] }, set: { boxes = $0 })).environment(store)
-        }
-    }
-
-    /// Its zones by name; just the numbers when there are several.
-    private func names(_ b: ValveBox) -> String {
-        if b.zones.count == 1, let z = store.status?.zones.first(where: { $0.zone == b.zones[0] }) { return z.name }
-        return "Zones " + b.zones.map(String.init).joined(separator: ", ")
     }
 }

@@ -1,5 +1,6 @@
 // Valve boxes on the Api (docs/api.md): where each one is buried, and which zones' valves are in it, so the next
 // person can find it under the grass. GET/POST /api/valves, PUT/DELETE /api/valves/{id}, GET/PUT/DELETE /api/valves/{id}/photo.
+// The controller's own place goes with them: PUT/DELETE /api/valves/controller.
 // The spot is exact, so it's kept apart from the status: it never goes to Home Assistant, and someone whose access is
 // limited to some zones only gets those zones' boxes.
 #include <algorithm>
@@ -53,13 +54,66 @@ std::string Api::valves_json(const std::vector<int>& only) {
     o << ",\"note\":" << json::str(b.note) << ",\"at\":" << b.at << "}";
     first = false;
   }
-  o << "]}";
+  o << "]";
+  if (spot_.placed && only.empty()) {   // not for someone with only some zones
+    o << ",\"controller\":{\"lat\":" << num(spot_.lat, "%.7f") << ",\"lon\":" << num(spot_.lon, "%.7f");
+    if (spot_.accuracy_m > 0) o << ",\"accuracy_m\":" << metres(spot_.accuracy_m);
+    if (!spot_.source.empty()) o << ",\"source\":" << json::str(spot_.source);
+    o << ",\"note\":" << json::str(spot_.note) << ",\"at\":" << spot_.at << "}";
+  }
+  o << "}";
   return o.str();
+}
+
+// A place from a request, for a box or the controller: lat and lon, accuracy_m, note and source, each left out or right.
+// Empty, or what's wrong.
+std::string Api::read_place(const json::Value& v, ValveBox& b) {
+  auto given = [&](const char* k) { const json::Value* x = v.get(k); return x && x->type != json::Value::Null ? x : nullptr; };
+  const json::Value *lat = given("lat"), *lon = given("lon"), *acc = given("accuracy_m"), *note = given("note"), *source = given("source");
+  if (lat || lon) {
+    if (!in_range(lat, 90) || !in_range(lon, 180)) return "lat and lon: both, in degrees";
+    b.placed = true, b.lat = lat->num, b.lon = lon->num;
+  }
+  if (acc) {
+    if (acc->type != json::Value::Number || acc->num < 0 || acc->num > 10000) return "accuracy_m: 0 to 10000 metres";
+    b.accuracy_m = acc->num;
+  }
+  if (note) {
+    if (note->type != json::Value::String || note->str.size() > 120) return "note: 120 chars max";
+    one_line(b.note = note->str);
+  }
+  if (source) {
+    if (source->type != json::Value::String || (source->str != "phone" && source->str != "map" && source->str != "survey"))
+      return "source: phone, map or survey";
+    b.source = source->str;
+  }
+  return "";
+}
+
+// PUT or DELETE /api/valves/controller: where the controller itself is.
+Response Api::controller_place(const std::string& method, const std::string& body, const std::vector<int>& only) {
+  ValveBox b;
+  if (method == "PUT") {
+    json::Value v;
+    if (!json::parse(body, v) || v.type != json::Value::Object) return error(400, "a JSON object");
+    if (std::string e = read_place(v, b); !e.empty()) return error(400, e);
+    if (!b.placed) return error(400, "lat and lon: both, in degrees");
+    b.at = clock_ ? clock_() : int64_t(time(nullptr));
+  } else if (method != "DELETE") {
+    return error(405, "PUT or DELETE /api/valves/controller");
+  }
+  {
+    std::lock_guard<std::mutex> g(mu_);
+    spot_ = b;
+  }
+  save_state();
+  return {200, "application/json", valves_json(only)};
 }
 
 // `only`: the zones this person's access covers (empty: all).
 Response Api::valves_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const std::vector<int>& only) {
   if (method == "GET" && p.size() == 2) return {200, "application/json", valves_json(only)};
+  if (p.size() == 3 && p[2] == "controller") return controller_place(method, body, only);
   bool add = method == "POST" && p.size() == 2, put = method == "PUT" && p.size() == 3, del = method == "DELETE" && p.size() == 3;
   bool photo = p.size() == 4 && p[3] == "photo" && (method == "GET" || method == "PUT" || method == "DELETE");
   if (!add && !put && !del && !photo) return error(405, "GET or POST /api/valves, PUT or DELETE /api/valves/{id}, GET, PUT or DELETE /api/valves/{id}/photo");
@@ -86,26 +140,10 @@ Response Api::valves_route(const std::string& method, const std::vector<std::str
     }
     std::sort(b.zones.begin(), b.zones.end());
     b.zones.erase(std::unique(b.zones.begin(), b.zones.end()), b.zones.end());
-    auto given = [&](const char* k) { const json::Value* x = v.get(k); return x && x->type != json::Value::Null ? x : nullptr; };
-    const json::Value *lat = given("lat"), *lon = given("lon"), *acc = given("accuracy_m"), *note = given("note"), *source = given("source"), *point = given("point");
-    if (lat || lon) {
-      if (!in_range(lat, 90) || !in_range(lon, 180)) return error(400, "lat and lon: both, in degrees");
-      b.placed = true, b.lat = lat->num, b.lon = lon->num;
-    }
-    if (acc) {
-      if (acc->type != json::Value::Number || acc->num < 0 || acc->num > 10000) return error(400, "accuracy_m: 0 to 10000 metres");
-      b.accuracy_m = acc->num;
-    }
-    if (note) {
-      if (note->type != json::Value::String || note->str.size() > 120) return error(400, "note: 120 chars max");
-      one_line(b.note = note->str);
-    }
-    if (source) {
-      if (source->type != json::Value::String || (source->str != "phone" && source->str != "map" && source->str != "survey"))
-        return error(400, "source: phone, map or survey");
-      b.source = source->str, said_source = true;
-    }
-    if (point) {
+    if (std::string e = read_place(v, b); !e.empty()) return error(400, e);
+    said_source = !b.source.empty();
+    const json::Value* point = v.get("point");
+    if (point && point->type != json::Value::Null) {
       if (point->type != json::Value::String || point->str.size() > 40) return error(400, "point: 40 chars max");
       one_line(b.point = point->str);
       said_point = true;
@@ -194,7 +232,22 @@ std::string Api::valves_line() {   // with mu_ held
   for (const ValveBox& b : valves_)
     o += "valve\t" + std::to_string(b.id) + "\t" + zones_csv(b.zones) + "\t" + (b.placed ? num(b.lat, "%.7f") : "") + "\t" +
          (b.placed ? num(b.lon, "%.7f") : "") + "\t" + metres(b.accuracy_m) + "\t" + std::to_string(b.at) + "\t" + std::to_string(b.photo) + "\t" + b.note + "\t" + b.source + "\t" + b.point + "\n";
+  if (spot_.placed)   // place \t lat \t lon \t accuracy \t at \t source \t note
+    o += "place\t" + num(spot_.lat, "%.7f") + "\t" + num(spot_.lon, "%.7f") + "\t" + metres(spot_.accuracy_m) + "\t" + std::to_string(spot_.at) + "\t" + spot_.source + "\t" + spot_.note + "\n";
   return o;
+}
+
+void Api::place_load(const std::string& line) {   // with mu_ held, at start-up
+  std::vector<std::string> f;
+  size_t a = 0;
+  for (size_t t; f.size() < 6 && (t = line.find('\t', a)) != std::string::npos; a = t + 1) f.push_back(line.substr(a, t - a));
+  if (f.size() < 6) return;
+  spot_.placed = true;
+  spot_.lat = std::atof(f[1].c_str()), spot_.lon = std::atof(f[2].c_str());
+  spot_.accuracy_m = std::atof(f[3].c_str());
+  spot_.at = std::atoll(f[4].c_str());
+  spot_.source = f[5];
+  spot_.note = line.substr(a);
 }
 
 void Api::valves_load(const std::string& line) {   // with mu_ held, at start-up

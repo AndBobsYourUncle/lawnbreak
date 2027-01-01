@@ -604,6 +604,26 @@ public struct ValveBox: Codable, Equatable, Identifiable {
     }
 }
 
+/// Where the controller itself is (firmware with "place").
+public struct ControllerPlace: Codable, Equatable {
+    public var lat: Double
+    public var lon: Double
+    public var accuracy_m: Double?
+    public var source: String?   // "phone" or "map"
+    public var note: String
+    public var at: Int
+    public init(lat: Double, lon: Double, accuracy_m: Double?, source: String?, note: String, at: Int = 0) {
+        self.lat = lat; self.lon = lon; self.accuracy_m = accuracy_m; self.source = source; self.note = note; self.at = at
+    }
+}
+
+/// A property's map (GET /api/valves): its valve boxes, and its controller once that's placed.
+public struct PropertyPlaces: Codable, Equatable {
+    public var valves: [ValveBox]
+    public var controller: ControllerPlace?
+    public init(valves: [ValveBox], controller: ControllerPlace? = nil) { self.valves = valves; self.controller = controller }
+}
+
 /// Mowing (GET /api/mowing): each lawn's height, and about when it's next due.
 public struct MowingState: Codable, Equatable {
     public struct Mowed: Codable, Equatable, Identifiable {

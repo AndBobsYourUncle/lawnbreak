@@ -416,7 +416,17 @@ public struct ModuleAPI {
     public func unfed(group: String, at: Int) async throws -> FeedingState {
         try await call("POST", "api/feeding/unfed", json: ["group": group, "at": at], as: FeedingState.self)
     }
-    private struct Valves: Codable { let valves: [ValveBox] }
+    private typealias Valves = PropertyPlaces
+    /// The valve boxes and the controller's own place.
+    public func places() async throws -> PropertyPlaces { try await call("GET", "api/valves", as: PropertyPlaces.self) }
+    /// Where the controller is; nil takes it off the map. For modules with "place".
+    public func setPlace(_ p: ControllerPlace?) async throws -> PropertyPlaces {
+        guard let p else { return try await call("DELETE", "api/valves/controller", as: PropertyPlaces.self) }
+        var j: [String: Any] = ["lat": p.lat, "lon": p.lon, "note": p.note]
+        if let a = p.accuracy_m { j["accuracy_m"] = a }
+        if let s = p.source { j["source"] = s }
+        return try await call("PUT", "api/valves/controller", json: j, as: PropertyPlaces.self)
+    }
     /// Valve boxes: where they're buried. People limited to some zones only get those zones' boxes.
     public func valves() async throws -> [ValveBox] { try await call("GET", "api/valves", as: Valves.self).valves }
     /// Adds a box (id 0) or replaces one; its zones leave any other box.

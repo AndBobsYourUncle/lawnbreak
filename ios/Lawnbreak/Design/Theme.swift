@@ -6,6 +6,7 @@ import LawnbreakKit
 /// keep them in step with it.
 enum Theme {
     // identity
+    static let forest = Color(hex: 0x1e7a4c)                       // a controller's pin: white shows on it, over a satellite map
     static let sprout = Color(hex: 0x4cc38a)                       // brand green; label on it is onSprout
     static let onSprout = Color(hex: 0x04140b)
     static let night = Color(hex: 0x07120c)

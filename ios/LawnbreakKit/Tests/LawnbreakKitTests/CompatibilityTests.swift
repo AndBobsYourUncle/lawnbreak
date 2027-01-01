@@ -144,6 +144,8 @@ final class AppRequestsTests: XCTestCase {
         _ = try? await api.mowed(group: "Back lawn", cut: "third"); _ = try? await api.mowed(group: "Back lawn", cut: nil)
         _ = try? await api.unmowed(group: "Back lawn", at: at)
         _ = try? await api.valves()
+        _ = try? await api.setPlace(ControllerPlace(lat: 37.4, lon: -122.1, accuracy_m: 4, source: "phone", note: "Garage"))
+        _ = try? await api.setPlace(nil)
         _ = try? await api.saveValve(ValveBox(id: 0, zones: [1, 2], lat: 37.4, lon: -122.1, accuracy_m: 4, source: "survey", point: "V1", note: "By the gate", at: 0))
         _ = try? await api.saveValve(ValveBox(id: 1, zones: [1], lat: 37.4, lon: -122.1, accuracy_m: nil, source: "map", note: "Under the hose", at: 0))
         _ = try? await api.setValvePhoto(1, Data([0xFF, 0xD8, 0xFF, 0xE0])); _ = try? await api.valvePhoto(1)

@@ -28,7 +28,8 @@ const char* kPage = "<!doctype html><title>Lawnbreak demo</title><p>The Lawnbrea
 struct Zone { const char *name, *kind, *lpm; int secs; };   // rotors on the lawns, drip on the beds: water use in History
 struct Plan { const char *letter, *name, *days, *start; std::vector<int> zones; const char* tag; };
 // `smart`: the PUT /api/smart that groups its lawns, and `groups` the ones its program A then waters by the weather.
-struct Property { const char *id, *name; std::vector<Zone> zones; std::vector<Plan> plans; const char *smart, *groups; };
+// `places`: PUT or POST bodies for its map, the controller's first (made-up spots on open grass, matching the app's sample survey).
+struct Property { const char *id, *name; std::vector<Zone> zones; std::vector<Plan> plans; const char *smart, *groups; std::vector<const char*> places; };
 const char* kMWF = "[false,true,false,true,false,true,false]";
 const char* kTTS = "[false,false,true,false,true,false,true]";
 
@@ -38,12 +39,16 @@ const std::vector<Property>& properties() {
        {{"Front lawn", "lawn", "38", 900}, {"Back lawn", "lawn", "30", 600}, {"Side strip", "lawn", "15", 600}, {"Parkway", "lawn", "19", 600},
         {"Flower beds", "beds", "8", 1200}, {"Veggie patch", "beds", "6", 600}},
        {{"A", "Lawns", kMWF, "06:00", {1, 2, 3, 4}, ""}, {"B", "Beds and veggies", kMWF, "06:45", {5, 6}, ""}},
-       "", ""},
+       "", "",
+       {R"({"lat":35.352800,"lon":-119.108300,"source":"phone","accuracy_m":4,"note":"Garage, left of the door"})",
+        R"({"zones":[1,4],"lat":35.352920,"lon":-119.108180,"source":"phone","accuracy_m":4,"note":"2 ft left of the front walk"})",
+        R"({"zones":[2,3],"lat":35.352660,"lon":-119.108420,"source":"map","note":"Behind the hose bib"})"}},
       {"demo-2", "Oak Street office",
        {{"Entrance lawn", "lawn", "42", 720}, {"Street lawn", "lawn", "40", 720}, {"Parking islands", "beds", "12", 900}, {"Hedges", "beds", "10", 900},
         {"Courtyard trees", "trees", "9", 1500}},
        {{"A", "Lawns", kTTS, "04:30", {1, 2}, ""}, {"B", "Beds and trees", kMWF, "04:50", {3, 4, 5}, "Beds and trees"}},
-       "", ""},
+       "", "",
+       {R"({"lat":35.353200,"lon":-119.101200,"source":"map","note":"Mechanical room, ground floor"})"}},
       {"demo-3", "Hillcrest entrance",
        {{"Main gate lawn", "lawn", "45", 900}, {"North slope", "lawn", "40", 600}, {"South slope", "lawn", "40", 600}, {"Median", "lawn", "28", 600},
         {"Playground", "lawn", "36", 720}, {"Gate flowers", "beds", "8", 900}, {"Path shrubs", "beds", "11", 1200}, {"Street trees", "trees", "9", 1500}},
@@ -54,7 +59,8 @@ const std::vector<Property>& properties() {
          {"zone":5,"group":"Gate lawn","plant":"tall_fescue","soil":"loam","sun":"part","heads":"spray","rate_in_hr":1.5,"deficit_in":0.7},
          {"zone":2,"group":"The slopes","plant":"tall_fescue","soil":"loam","sun":"part","heads":"rotary","rate_in_hr":0.6,"slope":12,"deficit_in":0.65},
          {"zone":3,"group":"The slopes","plant":"tall_fescue","soil":"loam","sun":"full","heads":"rotary","rate_in_hr":0.6,"slope":18,"deficit_in":0.65}]})",
-       "\"Gate lawn\",\"The slopes\""},
+       "\"Gate lawn\",\"The slopes\"",
+       {R"({"lat":35.349200,"lon":-119.099400,"source":"map","note":"Gray box behind the gate"})"}},
   };
   return all;
 }
@@ -235,6 +241,8 @@ struct Garden {
         for (int i = 0; i < 30 && put(at, body) != 200; i++) std::this_thread::sleep_for(std::chrono::seconds(1));
         put(at + "/meta", std::string("{\"name\":\"") + pl.name + "\"" + (*pl.tag ? std::string(",\"tag\":\"") + pl.tag + "\"" : "") + "}");
       }
+    if (fresh)
+      for (size_t i = 0; i < p.places.size(); i++) put(i ? "/api/valves" : "/api/valves/controller", p.places[i], i ? "POST" : "PUT");
     if (fresh && *p.smart) {
       put("/api/smart", p.smart);
       put("/api/programs/A/meta", std::string("{\"smart\":{\"on\":true,\"win_from\":120,\"win_to\":480,\"groups\":[") + p.groups + "]}}");

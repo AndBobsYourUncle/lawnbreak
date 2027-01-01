@@ -89,6 +89,8 @@ POST	/api/mowing/mowed	-	{"cut":"third","group":"Back lawn"}
 POST	/api/mowing/mowed	-	{"group":"Back lawn"}
 POST	/api/mowing/unmowed	-	{"at":1795650000,"group":"Back lawn"}
 GET	/api/valves	-	
+PUT	/api/valves/controller	-	{"accuracy_m":4,"lat":37.399999999999999,"lon":-122.09999999999999,"note":"Garage","source":"phone"}
+DELETE	/api/valves/controller	-	
 POST	/api/valves	-	{"accuracy_m":4,"lat":37.399999999999999,"lon":-122.09999999999999,"note":"By the gate","point":"V1","source":"survey","zones":[1,2]}
 PUT	/api/valves/1	-	{"lat":37.399999999999999,"lon":-122.09999999999999,"note":"Under the hose","source":"map","zones":[1]}
 PUT	/api/valves/1/photo	photo	

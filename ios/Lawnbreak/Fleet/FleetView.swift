@@ -9,6 +9,7 @@ struct FleetView: View {
     @State private var bulk = false
     @State private var adding = UserDefaults.standard.bool(forKey: "debugAdding")
     @State private var importing = false
+    @State private var mapping = false
     // -debugFleetProgram Lawn opens that fleet program (screenshots)
     @State private var path: [String] = []
 
@@ -45,8 +46,24 @@ struct FleetView: View {
                             }
                         }
                     }
+                    if !fleet.records.isEmpty {
+                        SectionTitle(text: "Map")
+                        Button { mapping = true } label: {
+                            Card(padding: 14) {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "map").font(.title2).foregroundStyle(Theme.sproutText).frame(width: 34)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Every property").font(.lbCardTitle)
+                                        Text("Controllers and valve boxes.").font(.lbCaption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer(minLength: 0)
+                                    Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
                     if fleet.controllers.contains(where: { $0.may("manager") }) {
-                        SectionTitle(text: "Valve boxes")
                         Button { importing = true } label: {
                             Card(padding: 14) {
                                 HStack(spacing: 12) {
@@ -69,9 +86,11 @@ struct FleetView: View {
             .background(Color(.systemGroupedBackground))
             .navigationTitle("Fleet")
             .navigationDestination(for: String.self) { tag in FleetProgramView(tag: tag) }
+            .navigationDestination(isPresented: $mapping) { FleetMapView(open: open) }
             .task {
                 #if DEBUG
                 if UserDefaults.standard.string(forKey: "debugImport") != nil { try? await Task.sleep(for: .seconds(4)); importing = true }
+                if UserDefaults.standard.bool(forKey: "debugFleetMap") { try? await Task.sleep(for: .seconds(3)); mapping = true }   // screenshots
                 #endif
                 if let t = UserDefaults.standard.string(forKey: "debugFleetProgram"), path.isEmpty {
                     try? await Task.sleep(for: .seconds(2))

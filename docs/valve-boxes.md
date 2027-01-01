@@ -4,8 +4,12 @@ Where each box is buried, a photo, how to find it, and which zones' valves are i
 whoever services the yard next sees them. They're never sent to Home Assistant, and someone limited to some zones only
 sees those zones' boxes.
 
-- **From a phone:** Today → Valve boxes → +. Stand at the box and tap Use my location. Good to several feet.
+- **From a phone:** Today → Map → +. Stand at the box and tap Use my location. Good to several feet.
 - **From a survey:** Fleet → Import from a survey (shown with two or more controllers). Good to whatever the receiver was.
+
+The controller can have a pin too: Today → Map → + → Controller (module firmware 0.1.5). Fleet → Every property shows
+each property's controller on one map, and the valve boxes once you're close. A property without a controller pin sits in
+the middle of its valve boxes. Someone limited to some zones doesn't get the controller's pin.
 
 Each pin says where it came from (a phone, a survey, or placed by hand) and, when that's known, how close it is.
 

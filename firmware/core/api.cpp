@@ -185,6 +185,7 @@ Api::Api(Controller& c, std::function<std::string()> load, std::function<void(co
     else if (line.compare(0, tab, "climate") == 0 || line.compare(0, tab, "gfeed") == 0 || line.compare(0, tab, "gfed") == 0) feeding_load(line);
     else if (line.compare(0, tab, "gmow") == 0 || line.compare(0, tab, "gmowed") == 0) mowing_load(line);
     else if (line.compare(0, tab, "valve") == 0) valves_load(line);
+    else if (line.compare(0, tab, "place") == 0) place_load(line);
     else if (line.compare(0, tab, "zgroup") == 0) {   // zgroup \t zone \t Back lawn
       size_t t2 = line.find('\t', tab + 1);
       int zz;
@@ -376,6 +377,7 @@ std::string Api::features_json() {
   auto add = [&f](const char* n) { f += (f.size() > 1 ? ",\"" : "\"") + std::string(n) + "\""; };
   add("backup");     // POST /api/backup
   add("slope");      // PUT /api/smart zones take a slope
+  add("place");      // PUT /api/valves/controller: where the controller is
   if (restorer_) add("restore");   // POST /api/restore
   if (updater_) {
     add("updates");   // POST /api/update with an image
@@ -1775,6 +1777,7 @@ std::string Api::describe(const std::string& m, const std::vector<std::string>& 
   }
   if (r == "smart" && p.size() == 3 && p[2] == "run") return "Ran smart watering's nightly plan";
   if (r == "valves" && p.size() == 4) return m == "DELETE" ? "Removed a valve box's photo" : "Saved a valve box's photo";
+  if (r == "valves" && p.size() == 3 && p[2] == "controller") return m == "DELETE" ? "Removed the controller from the map" : "Saved where the controller is";
   if (r == "valves") return m == "DELETE" ? "Removed a valve box" : "Saved where a valve box is";
   if (r == "mowing") return p.size() == 2 ? "Changed a lawn's mowing height" : p[2] == "mowed" ? "Logged a mowing" : "Removed a logged mowing";
   if (r == "feeding" && p.size() == 2) return "Changed a lawn's feeding settings";
