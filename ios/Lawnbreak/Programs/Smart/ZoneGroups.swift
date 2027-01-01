@@ -359,7 +359,7 @@ struct ZoneGroupSetup: View {
                     }
                     }
                 } header: { Text("What's there") } footer: {
-                    if l.ready { FootText("Sun can differ by zone: set it on the zone.") }
+                    if l.ready { FootText("Sun and slope can differ: set them on the zone.") }
                 }
                 Section {
                     ForEach(l.zones) { z in
@@ -382,7 +382,7 @@ struct ZoneGroupSetup: View {
                         } label: { Label("Add a zone", systemImage: "plus") }
                     }
                 } header: { Text("Zones") } footer: {
-                    if l.ready { FootText("Each zone has its own sprinklers and sun.") }
+                    if l.ready { FootText("Sprinklers, sun and slope are per zone.") }
                 }
                 Section {
                     TextField("Name", text: $name).focused($nameFocused)
@@ -533,6 +533,7 @@ struct SmartZoneView: View {
     @State private var error: String?
     @FocusState private var rateFocused: Bool
     @State private var measuring = false
+    @State private var measuringSlope = false
 
     private var z: SmartState.Zone? { state?.zones.first { $0.zone == zone } }
 
@@ -578,6 +579,21 @@ struct SmartZoneView: View {
                          ? "As you see it today. It follows the sun all year."
                          : "Shaded part of the day? Pick By the hour.")
             }
+            if let z {
+                Section {
+                    if let slope = z.slope {
+                        Picker("Slope", selection: Binding(get: { slope }, set: { save(["slope": $0]) })) {
+                            ForEach(Slope.steps, id: \.percent) { Text($0.name).tag($0.percent) }
+                            if !Slope.steps.contains(where: { $0.percent == slope }) { Text("\(slope)%").tag(slope) }
+                        }
+                        Button("Measure with this phone") { measuringSlope = true }
+                    } else {
+                        Text("Slope").foregroundStyle(.secondary)
+                    }
+                } footer: {
+                    FootText(z.slope == nil ? "Update the module's firmware to use slopes." : "On a slope it waters in shorter rounds.")
+                }
+            }
             if let z, z.rate_in_hr > 0 {
                 Section {
                     Gauge(value: max(0, z.bucket_in - z.deficit_in), in: 0...max(z.bucket_in, 0.01)) {
@@ -601,6 +617,10 @@ struct SmartZoneView: View {
         .navigationBarTitleDisplayMode(.inline)
         .contentMargins(.bottom, 24, for: .scrollContent)   // room above the tab bar, like the other screens
         .onAppear { if let r = z?.rate_in_hr, r > 0 { rate = String(format: "%.2f", r) } }
+        .sheet(isPresented: $measuringSlope) { MeasureSlope(name: name) { save(["slope": $0]) } }
+        #if DEBUG
+        .task { if UserDefaults.standard.object(forKey: "debugGrade") != nil, controller.id.hasPrefix("sim-") { measuringSlope = true } }
+        #endif
         .sheet(isPresented: $measuring) {
             MeasureRate(controller: controller, zone: zone, name: name) { r in
                 rate = String(format: "%.2f", r)

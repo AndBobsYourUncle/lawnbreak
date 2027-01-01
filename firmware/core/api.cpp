@@ -375,6 +375,7 @@ std::string Api::features_json() {
   std::string f = "[";
   auto add = [&f](const char* n) { f += (f.size() > 1 ? ",\"" : "\"") + std::string(n) + "\""; };
   add("backup");     // POST /api/backup
+  add("slope");      // PUT /api/smart zones take a slope
   if (restorer_) add("restore");   // POST /api/restore
   if (updater_) {
     add("updates");   // POST /api/update with an image

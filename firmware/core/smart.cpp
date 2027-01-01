@@ -155,10 +155,16 @@ double soil_intake(const std::string& s) {
   return 0.4;
 }
 double cycle_max_in(const SmartZone& z) {
-  if (z.rate_in_hr <= soil_intake(z.soil)) return 9;   // the soil keeps up: no need to split
-  if (z.soil == "sand") return 0.5;
-  if (z.soil == "clay") return 0.15;
-  return 0.25;
+  double k = slope_k(z.slope);
+  if (z.rate_in_hr <= soil_intake(z.soil) * k) return 9;   // the soil keeps up: no need to split
+  return (z.soil == "sand" ? 0.5 : z.soil == "clay" ? 0.15 : 0.25) * k;
+}
+double slope_k(int slope) {
+  static constexpr double at[][2] = {{3, 1}, {6.5, 0.73}, {10, 0.55}, {15, 0.4}};   // percent, share (each band at its middle)
+  if (slope <= at[0][0]) return 1;
+  for (int i = 1; i < 4; i++)
+    if (slope <= at[i][0]) return at[i - 1][1] + (at[i][1] - at[i - 1][1]) * (slope - at[i - 1][0]) / (at[i][0] - at[i - 1][0]);
+  return at[3][1];
 }
 int soak_min(const std::string& s) {
   if (s == "sand") return 15;
@@ -370,14 +376,7 @@ const SmartZone* find_zone(const SmartConfig& c, int zone) {
 // are split into cycles (every zone in each, as the controller repeats the whole program at each start), with a
 // soak between them.
 Slot best_slot(const SmartConfig& c, const std::vector<ZonePlan>& due, const Forecast& f, int64_t midnight, int64_t sunrise,
-               int no_from, int no_to) {
-  int cycles = 1, soak = 0;
-  for (const ZonePlan& d : due) {
-    const SmartZone* z = find_zone(c, d.zone);
-    int n = int(std::ceil(d.need_in / cycle_max_in(*z) - 1e-9));
-    if (n > 1) soak = std::max(soak, soak_min(z->soil));
-    cycles = std::max(cycles, std::min(n, kMaxCycles));
-  }
+               int no_from, int no_to, int cycles, int soak) {
   Slot best;
   double best_score = 1e9, coldest = 99;
   bool has_et = f.et0_mm.size() == f.t.size();
@@ -443,6 +442,25 @@ Slot best_slot(const SmartConfig& c, const std::vector<ZonePlan>& due, const For
   }
   if (!best.ok) best.coldest_c = coldest;
   return best;
+}
+
+// The same with as many rounds as the soils and slopes call for. A slope's extra rounds take longer; when those don't
+// fit the window, as many as do (never fewer than flat ground would get): watering a bit fast beats not watering.
+Slot best_slot(const SmartConfig& c, const std::vector<ZonePlan>& due, const Forecast& f, int64_t midnight, int64_t sunrise,
+               int no_from, int no_to) {
+  int cycles = 1, flat = 1, soak = 0;
+  for (const ZonePlan& d : due) {
+    SmartZone z = *find_zone(c, d.zone);
+    auto rounds = [&] { return std::min(int(std::ceil(d.need_in / cycle_max_in(z) - 1e-9)), kMaxCycles); };
+    int n = rounds();
+    if (n > 1) soak = std::max(soak, soak_min(z.soil));
+    cycles = std::max(cycles, n);
+    z.slope = 0;
+    flat = std::max(flat, rounds());
+  }
+  Slot s = best_slot(c, due, f, midnight, sunrise, no_from, no_to, cycles, soak);
+  while (!s.ok && s.coldest_c >= 90 && cycles > flat) s = best_slot(c, due, f, midnight, sunrise, no_from, no_to, --cycles, soak);
+  return s;
 }
 
 int month_of(int64_t t) {

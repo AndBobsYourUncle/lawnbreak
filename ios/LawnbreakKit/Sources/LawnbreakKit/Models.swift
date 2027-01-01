@@ -327,6 +327,8 @@ public struct SmartState: Codable, Equatable {
         public var new_until: Int?
         public var isNew: Bool { (new_until ?? 0) > Int(Date().timeIntervalSince1970) }
         public var sunByHour: Bool { (sun_from ?? -1) >= 0 || (sun_to ?? -1) >= 0 }
+        /// How steep it is, percent (nil: firmware before 0.1.5). On a slope it waters in shorter rounds.
+        public var slope: Int?
         public var adjust: Double
         public var deficit_in: Double
         public var bucket_in: Double

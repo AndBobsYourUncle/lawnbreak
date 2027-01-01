@@ -28,6 +28,7 @@ How releases are published: [releases.md](releases.md).
 |---|---|---|
 | `updates` | 0.1.0 | Takes an image with `POST /api/update` (also `"updates": true`, which older firmware sends) |
 | `release` | 0.1.2 (list) | `GET /api/update`, `POST /api/update/check` and `/install`: the module installs the published release itself. Firmware from 2026-12-07 has these without listing them; the app tries `GET /api/update` and treats a refusal as no |
+| `slope` | 0.1.5 | `PUT /api/smart` zones take `slope` (percent), and `GET` gives it |
 
 The app checks features, not version numbers, so it works the same with the Pi build, the simulator and forks.
 A feature the module lacks stays visible in the app, with a note that the module needs newer firmware and an

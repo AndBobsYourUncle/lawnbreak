@@ -20,6 +20,7 @@ struct ZoneGroupView: View {
     @State private var mowingHow = false
     @State private var settingUp: ZoneGroup?
     @State private var debugSetup = false
+    @State private var debugZone: Int?
 
     private var lawn: ZoneGroup? { ZoneGroup.all(s).first { $0.name == name } }
     private var program: Program? { store.programs.first { $0.isSmart && ($0.smart?.groups.contains(name) ?? false) } }
@@ -202,8 +203,10 @@ struct ZoneGroupView: View {
                 let d = UserDefaults.standard.string(forKey: "debugGroupOpen")
                 if d == "water" { settingUp = l }
                 if d == "setup" { debugSetup = true }
+                if let d, d.hasPrefix("zone"), let n = Int(d.dropFirst(4)) { debugZone = n }   // zone3
             }
         }
+        .navigationDestination(item: $debugZone) { SmartZoneView(controller: store, zone: $0, name: "Zone \($0)", lawn: name, state: $s) }
         .navigationDestination(isPresented: $debugSetup) { ZoneGroupSetup(controller: store, program: program?.program, id: name, state: $s) }
         #endif
         .refreshable { await load() }

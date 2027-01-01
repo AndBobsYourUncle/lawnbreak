@@ -32,6 +32,7 @@ struct SmartZone {
   // the shade times for every other day of the year. Both -1: the `sun` preset.
   int sun_from = -1, sun_to = -1;
   int64_t sun_at = 0;
+  int slope = 0;                 // how steep it is, percent (rise over run x 100): shorter rounds so it soaks in before it runs off
   int64_t new_until = 0;         // a new lawn (seed or sod) until then: kept damp with short waterings, out of the morning plan
   std::string group;              // the lawn or bed it's part of ("Front lawn"), a zone setting the Api fills in; zones in one
                                  // group share all but sprinklers and sun
@@ -91,6 +92,10 @@ double bucket_in(const SmartZone& z);       // inches the root zone holds betwee
 // slower than the soil soaks it up), and how long to let it soak in before the next cycle (minutes).
 double soil_intake(const std::string& soil);   // inches per hour
 double cycle_max_in(const SmartZone& z);
+// What a slope leaves of both, against flat ground (1 down to 0.4). From the NRCS table in UC ANR 8216, whose
+// maximum rates average 73% of flat's at 5-8% and 55% at 8-12% across its soils; blended between those bands.
+// It has nothing steeper: 0.4 from 15% on is an estimate.
+double slope_k(int slope);
 int soak_min(const std::string& soil);
 constexpr int kMaxCycles = 6;               // the controller's start times per program
 constexpr double kTrigger = 0.5;            // water when half the bucket is used (management allowed depletion)

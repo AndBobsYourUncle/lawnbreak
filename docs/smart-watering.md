@@ -119,6 +119,31 @@ next zone's sprinklers, skip any that only caught spray from another zone, and e
 When sprinklers put water down faster than the soil soaks it in (spray heads on loam or clay), it waters in
 rounds (up to 6) with a soak between: 15 minutes for sand, 30 for loam, 60 for clay.
 
+## Slopes
+
+Water runs off a slope sooner, so a sloped zone gets the same water in shorter rounds. Each zone has its own slope, as
+a percent: the rise over the run, so 1 foot down in 10 feet along is 10%. Needs module firmware 0.1.5.
+
+| Slope | What it can take at a time, next to flat ground |
+|---|---|
+| Up to 3% | the same |
+| 6.5% | 73% |
+| 10% | 55% |
+| 15% and up | 40% |
+
+In between, it blends. The 73% and 55% are the averages over soil types in the NRCS table of maximum sprinkler rates
+in [UC ANR Publication 8216](https://ccfruitandnuts.ucanr.edu/sites/default/files/2013-04/165622.pdf) (bands of 5–8%
+and 8–12%, against 0–5%). The table stops at 12%; the 40% is our estimate.
+
+**Measuring it.** On the zone's page (or while setting up a lawn), **Measure with this phone**: lay a straight board on
+the ground pointing downhill, stand the phone on the board on its long edge, hold it still and add the spot. A few
+spots are averaged. On its edge, the camera bump doesn't tip it. No board or no iPhone: pick Flat, Slight, Moderate or
+Steep. If a zone is part flat and part hill, use the hill, since that's where runoff starts.
+
+**Limits.** The controller takes 6 start times, so 6 rounds is the most, and every zone in the program runs in every
+round. When a slope's extra rounds don't fit your watering window, it uses fewer rather than skip the watering. Very
+steep clay under spray heads can still run off; drip or slower nozzles are the real fix there.
+
 **Drip and bubblers** put water at the roots, so none is lost to wind or evaporation and the leaves stay dry.
 Those zones get no extra minutes for wind, don't wait out a windy day, can run at any hour of the window, and
 skip the afternoon cool spray (which works by wetting the blades). For drip under grass, the rate is

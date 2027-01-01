@@ -67,7 +67,7 @@ POST	/api/update/install	-
 POST	/api/wifi/done	-	{}
 PUT	/api/zones/1	-	{"group":"Back lawn"}
 GET	/api/smart	-	
-PUT	/api/smart	-	{"check_ins":true,"zones":[{"group":"Back lawn","heads":"rotor","plant":"tall_fescue","rate_in_hr":0.5,"soil":"sand","sun":"full","zone":1},{"group":"Back lawn","heads":"spray","plant":"tall_fescue","rate_in_hr":1.5,"soil":"sand","sun":"part","zone":2}]}
+PUT	/api/smart	-	{"check_ins":true,"zones":[{"group":"Back lawn","heads":"rotor","plant":"tall_fescue","rate_in_hr":0.5,"slope":8,"soil":"sand","sun":"full","zone":1},{"group":"Back lawn","heads":"spray","plant":"tall_fescue","rate_in_hr":1.5,"soil":"sand","sun":"part","zone":2}]}
 PUT	/api/smart	-	{"zones":[{"group":"Strip","plant":"tall_fescue","zone":3}]}
 PUT	/api/smart	-	{"zones":[{"group":"","zone":3}]}
 PUT	/api/programs/D/meta	-	{"smart":{"groups":["Back lawn"],"on":true,"win_from":0,"win_to":480}}

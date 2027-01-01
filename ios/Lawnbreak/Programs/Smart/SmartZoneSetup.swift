@@ -38,7 +38,7 @@ struct SmartZoneSetup: View {
         }
     }
 
-    private enum Step: Equatable { case what, zones, grass, winter, sun, soil, heads(Int), measured(Int), done }
+    private enum Step: Equatable { case what, zones, grass, winter, sun, soil, slope, heads(Int), measured(Int), done }
     @State private var step: Step = .what
     @State private var kind = ""          // ZoneKind raw value for the zones' tag ("" = leave their kind alone)
     @State private var picked: Set<Int> = []
@@ -46,6 +46,9 @@ struct SmartZoneSetup: View {
     @State private var plant = "cool_grass"
     @State private var sun = "full"
     @State private var soil = "loam"
+    @State private var slope = 0
+    @State private var takesSlope = false   // its firmware knows slopes (0.1.5)
+    @State private var measuringSlope = false
     @State private var sprinklers: [Int: (heads: String, rate: Double)] = [:]
     @State private var measured = ""
     @State private var saving = false
@@ -72,12 +75,17 @@ struct SmartZoneSetup: View {
             }
             .navigationTitle(cleanName.isEmpty || step == .what ? (watering ? "Add a lawn or bed" : "New group") : cleanName)
             .navigationBarTitleDisplayMode(.inline)
+            .task { takesSlope = (try? await controller.api?.info())?.supports("slope") == true }
+            .sheet(isPresented: $measuringSlope) {
+                MeasureSlope(name: cleanName) { slope = $0; step = .heads(0) }
+            }
             #if DEBUG
             .task {   // -debugGroupZones "1,2": answers for a lawn of those zones (simulator)
                 let z = (UserDefaults.standard.string(forKey: "debugGroupZones") ?? "").split(separator: ",").compactMap { Int($0) }
                 if step == .sun, UserDefaults.standard.bool(forKey: "debugGroupRest"), controller.id.hasPrefix("sim-") {   // the rest, for smart watering
                     try? await Task.sleep(for: .seconds(4))
                     (sun, soil) = ("full", "sand")
+                    if UserDefaults.standard.bool(forKey: "debugSlope") { step = .slope; return }
                     for i in members.indices { pick(i, "rotor", 0.5) }
                 }
                 guard !z.isEmpty, controller.id.hasPrefix("sim-"), step == .what else { return }
@@ -167,10 +175,16 @@ struct SmartZoneSetup: View {
             }
             .padding(12)
             .background(RoundedRectangle(cornerRadius: 12).fill(Color(.secondarySystemBackground)))
-            choice("Gritty, falls apart", "Sandy soil: water drains through fast.", "circle.grid.3x3") { soil = "sand"; step = .heads(0) }
-            choice("Holds its shape, crumbles when poked", "Loam: the in-between most yards have.", "square.grid.3x3.fill") { soil = "loam"; step = .heads(0) }
-            choice("Sticky, makes a ribbon", "Clay: holds lots of water, soaks it up slowly.", "rectangle.fill") { soil = "clay"; step = .heads(0) }
-            choice("Not sure", "Starts as loam, and adjusts from how it looks.", "questionmark.circle") { soil = "loam"; step = .heads(0) }
+            choice("Gritty, falls apart", "Sandy soil: water drains through fast.", "circle.grid.3x3") { soil = "sand"; soilDone() }
+            choice("Holds its shape, crumbles when poked", "Loam: the in-between most yards have.", "square.grid.3x3.fill") { soil = "loam"; soilDone() }
+            choice("Sticky, makes a ribbon", "Clay: holds lots of water, soaks it up slowly.", "rectangle.fill") { soil = "clay"; soilDone() }
+            choice("Not sure", "Starts as loam, and adjusts from how it looks.", "questionmark.circle") { soil = "loam"; soilDone() }
+        case .slope:
+            question("How steep is \(it)?", members.count > 1 ? "The steepest good-sized part. You can change a single zone later." : "The steepest good-sized part.")
+            choice("Measure it", "With this phone and a straight board.", "level") { measuringSlope = true }
+            ForEach(Slope.steps, id: \.percent) { s in
+                choice(s.name, s.detail, s.icon) { slope = s.percent; step = .heads(0) }
+            }
         case .heads(let i):
             question("What do \(zoneName(members[i]))'s sprinklers look like when they run?",
                      members.count > 1 ? "Run that zone a minute and watch one. Zone \(i + 1) of \(members.count)." : "Run the zone for a minute and watch one.")
@@ -218,6 +232,9 @@ struct SmartZoneSetup: View {
         if watering { step = .sun } else { save() }
     }
 
+    /// Soil answered: on to the slope, if the module can use it.
+    private func soilDone() { step = takesSlope ? .slope : .heads(0) }
+
     private func pick(_ i: Int, _ heads: String, _ rate: Double) {
         sprinklers[members[i]] = (heads, rate)
         error = nil
@@ -249,7 +266,9 @@ struct SmartZoneSetup: View {
         let zones: [[String: Any]] = members.map { z in
             guard watering else { return ["zone": z, "group": cleanName, "plant": plant] }
             let s = sprinklers[z] ?? ("spray", 1.5)
-            return ["zone": z, "group": cleanName, "plant": plant, "sun": sun, "soil": soil, "heads": s.heads, "rate_in_hr": s.rate]
+            var f: [String: Any] = ["zone": z, "group": cleanName, "plant": plant, "sun": sun, "soil": soil, "heads": s.heads, "rate_in_hr": s.rate]
+            if takesSlope { f["slope"] = slope }
+            return f
         }
         Task {
             do {

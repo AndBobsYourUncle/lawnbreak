@@ -125,7 +125,7 @@ final class AppRequestsTests: XCTestCase {
         _ = try? await api.setGroup(zone: 1, "Back lawn")
         _ = try? await api.smart()
         _ = try? await api.setSmart(["check_ins": true, "zones": [
-            ["zone": 1, "group": "Back lawn", "heads": "rotor", "rate_in_hr": 0.5, "plant": "tall_fescue", "soil": "sand", "sun": "full"],
+            ["zone": 1, "group": "Back lawn", "heads": "rotor", "rate_in_hr": 0.5, "plant": "tall_fescue", "soil": "sand", "slope": 8, "sun": "full"],
             ["zone": 2, "group": "Back lawn", "heads": "spray", "rate_in_hr": 1.5, "plant": "tall_fescue", "soil": "sand", "sun": "part"]]])
         _ = try? await api.setSmart(["zones": [["zone": 3, "group": "Strip", "plant": "tall_fescue"]]])   // just a group
         _ = try? await api.setSmart(["zones": [["zone": 3, "group": ""]]])
