@@ -253,6 +253,9 @@ public struct Program: Codable, Equatable, Identifiable {
     /// Watering time with the seasonal adjustment applied.
     public var adjustedTotal: Int { total_s * seasonal_pct / 100 }
     public var isScheduled: Bool { !starts.isEmpty && run_times.contains { $0.seconds > 0 } }
+    /// It will water some day as it stands in the controller. When no program will, the controller takes it for a
+    /// mistake and blinks its alarm light ("NO WATER DAYS"), though smart watering may just have nothing due.
+    public var willRun: Bool { isScheduled && paused == nil && (mode != "custom" || days.contains(true)) }
 
     public static let dayLetters = ["S", "M", "T", "W", "T", "F", "S"]
     public static let dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]

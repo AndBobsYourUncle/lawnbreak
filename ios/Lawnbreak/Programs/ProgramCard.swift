@@ -58,6 +58,9 @@ struct ProgramCard: View {
                             .font(.lbCaption).foregroundStyle(.secondary)
                     } else if program.isSmart && !program.days.contains(true) {
                         Text("Nothing due this week").font(.lbCaption).foregroundStyle(.secondary)
+                        if !store.programs.contains(where: \.willRun) {
+                            Text("The alarm light may blink. That's OK.").font(.lbCaption).foregroundStyle(.secondary)
+                        }
                     } else if program.isScheduled {
                         Text(program.daysSummary).font(.lbCaption).foregroundStyle(.secondary)
                         FlowChips(items: program.startMinutes.map { $0.clockText })

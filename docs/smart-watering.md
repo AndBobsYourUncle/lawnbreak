@@ -54,6 +54,10 @@ It also:
 - Never puts down more than 1 in at once.
 
 
+**If the controller's alarm light blinks** and its screen says "NO WATER DAYS" (or "NO START TIMES"), that's usually
+fine. When nothing is due, such as in a rainy week, smart watering leaves no watering days on. If no other program can
+run either, the controller takes that for a mistake. It stops once a watering is planned.
+
 ## When in the day
 
 Each evening it picks tomorrow's start time inside your window ("Start no earlier than / no later than"). It
