@@ -4,14 +4,20 @@ import LawnbreakKit
 /// Settings → this controller → Alerts: notifications through this phone's own iCloud (CloudAlerts.swift).
 struct AlertsSection: View {
     let controller: ControllerStore
-    @State private var on = false
-    @State private var started = true
-    @State private var state: ModuleAPI.AlertsState?
+    @State private var on: Bool
+    @State private var started: Bool
+    private var state: ModuleAPI.AlertsState? { controller.alertsState }
     @State private var working = false
     @State private var step = ""                // what turning alerts on or off is doing right now
     @State private var testing = false
     @State private var testResult: (ok: Bool, text: String)?
     @State private var error: String?
+
+    init(controller: ControllerStore) {   // on from the start, not once it has scrolled in
+        self.controller = controller
+        _on = State(initialValue: CloudAlerts.isOn(controller.id))
+        _started = State(initialValue: CloudAlerts.wantsStarted(controller.id))
+    }
 
     private var mine: ModuleAPI.AlertsState.Dest? { state?.destinations.first { $0.id == CloudAlerts.dest } }
 
@@ -62,7 +68,7 @@ struct AlertsSection: View {
     }
 
     private func load() async {
-        state = try? await controller.api?.alerts()
+        if let a = try? await controller.api?.alerts() { controller.take(alerts: a) }
         // alerts are per Apple ID: turned on from another of this person's devices, they're on here too
         if !working, mine != nil, !on {
             on = true

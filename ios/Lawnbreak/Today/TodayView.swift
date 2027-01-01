@@ -63,11 +63,8 @@ struct TodayView: View {
     }
 
     private func zoneCard(_ z: ModuleStatus.Zone, _ s: ModuleStatus?, _ waiting: Bool) -> some View {
-        ZoneCard(zone: z, run: s?.current?.zone == z.zone ? s?.current : nil)
-            .redacted(reason: waiting ? .placeholder : [])
-            .allowsHitTesting(!waiting)
-            .onTapGesture { if store.canAsk { runZone = z } }
-            .contextMenu {
+        ZoneCell(zone: z, all: s?.zones ?? [], running: s?.current?.zone == z.zone, waiting: waiting,
+                 tap: { if store.canAsk { runZone = z } }, choices: {
                 Button("Water…", systemImage: "play.fill") { runZone = z }
                 Button("Rename…", systemImage: "pencil") { newName = z.name; renameZone = z }
                 Button(z.isHidden ? "Show this zone" : "Hide (not in use)", systemImage: z.isHidden ? "eye" : "eye.slash") {
@@ -85,7 +82,7 @@ struct TodayView: View {
                 } else {
                     Button("Flag a problem…", systemImage: "exclamationmark.triangle") { flagNote = ""; flagZone = z }
                 }
-            }
+        }).equatable()
     }
 
     private var isStale: Bool {

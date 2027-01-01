@@ -3,7 +3,7 @@ import LawnbreakKit
 
 struct ZoneCard: View {
     let zone: ModuleStatus.Zone
-    let run: ModuleStatus.Run?
+    let running: Bool
 
     /// Grey stand-ins while the first status is on its way.
     static let placeholders: [ModuleStatus.Zone] = (1...6).compactMap { n in
@@ -19,15 +19,11 @@ struct ZoneCard: View {
                     .frame(width: 34, height: 34)
                     .background(zone.active ? AnyShapeStyle(.white.opacity(0.22)) : AnyShapeStyle(Theme.water.opacity(0.12)), in: Circle())
                 Spacer()
-                if zone.note != nil && run == nil {
+                if zone.note != nil && !running {
                     Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(zone.active ? .white : Theme.sun)
                         .accessibilityLabel("Problem flagged")
                 }
-                if let run {
-                    Text(run.remaining_s.minutesSeconds)
-                        .font(.lbData)
-                        .foregroundStyle(.white)
-                }
+                if running { ZoneCountdown(zone: zone.zone) }
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(zone.name)
@@ -46,6 +42,39 @@ struct ZoneCard: View {
                                 : AnyShapeStyle(Color(.secondarySystemGroupedBackground)),
                     in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+}
+
+/// The time left, on its own so that the card (and its menu, if open) doesn't redraw every second.
+private struct ZoneCountdown: View {
+    @Environment(ControllerStore.self) private var store
+    let zone: Int
+    var body: some View {
+        if let run = store.status?.current, run.zone == zone {
+            Text(run.remaining_s.minutesSeconds).font(.lbData).foregroundStyle(.white)
+        }
+    }
+}
+
+/// A zone's card with its menu. Redrawn only when this zone or the list of zones changes: every redraw of the card
+/// rebuilds an open menu, and its words flicker.
+struct ZoneCell<Choices: View>: View, Equatable {
+    let zone: ModuleStatus.Zone
+    let all: [ModuleStatus.Zone]
+    let running: Bool
+    let waiting: Bool
+    let tap: () -> Void
+    @ViewBuilder let choices: () -> Choices
+
+    nonisolated static func == (a: Self, b: Self) -> Bool {
+        a.zone == b.zone && a.all == b.all && a.running == b.running && a.waiting == b.waiting
+    }
+    var body: some View {
+        ZoneCard(zone: zone, running: running)
+            .redacted(reason: waiting ? .placeholder : [])
+            .allowsHitTesting(!waiting)
+            .onTapGesture(perform: tap)
+            .contextMenu { choices() }
     }
 }
 

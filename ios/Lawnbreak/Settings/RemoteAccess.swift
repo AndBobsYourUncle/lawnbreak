@@ -5,7 +5,7 @@ import LawnbreakKit
 /// Lawnbreak doesn't run one you have to use: the relay is a blind, swappable pipe.
 struct RemoteAccessSection: View {
     let controller: ControllerStore
-    @State private var state: RelayState?
+    private var state: RelayState? { controller.relayState }
     @State private var url = ""
     @State private var working = false
     @State private var error: String?
@@ -75,14 +75,15 @@ struct RemoteAccessSection: View {
     /// status turns to Connected by itself.
     private func load() async {
         guard controller.access != .unclaimed else { return }
-        state = try? await controller.api?.relayState()
+        await read()
         for _ in 0..<30 {
             guard let s = state, !s.url.isEmpty, !s.connected, s.error.isEmpty || s.error == "connecting" else { return }
             try? await Task.sleep(for: .seconds(2))
             if Task.isCancelled { return }
-            state = try? await controller.api?.relayState()
+            await read()
         }
     }
+    private func read() async { if let s = try? await controller.api?.relayState() { controller.take(relay: s) } }
 
     private func set(_ u: String) async {
         endEditing()
@@ -90,11 +91,11 @@ struct RemoteAccessSection: View {
         working = true
         error = nil
         do {
-            state = try await api.setRelay(u)
+            controller.take(relay: try await api.setRelay(u))
             controller.update(box: nil, relay: u)
             for _ in 0..<12 where !(state?.connected ?? true) && !u.isEmpty {   // watch it connect
                 try? await Task.sleep(for: .milliseconds(500))
-                state = try? await api.relayState()
+                await read()
             }
         } catch { self.error = error.localizedDescription }
         working = false

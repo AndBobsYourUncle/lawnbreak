@@ -56,6 +56,8 @@ struct SettingsView: View {
             .navigationDestination(isPresented: $showWeather) { if let c = fleet.selected { WeatherView(controller: c) } }
             .navigationDestination(isPresented: $showHA) { if let c = fleet.selected { HomeAssistantView(controller: c) } }
             .navigationTitle("Settings")
+            // all of it now, not as each section scrolls in; again once it's connected
+            .task(id: "\(fleet.selected?.id ?? "") \(fleet.selected?.link == .live) \(visit)") { await fleet.selected?.loadSettings() }
             .toolbar { ControllerSwitcher() }
             .sheet(isPresented: $adding) { AddControllerSheet().presentationDetents([.medium, .large]) }
             .sheet(item: $sheet) { s in
@@ -163,24 +165,14 @@ private struct ControllerSettings: View {
             if controller.takesUpdates && !updateOnTop { ModuleUpdateSection(controller: controller) }
         }
         Section("Connection") {
-            LabeledContent("Status") {
-                StatusPill(text: statusText, color: statusColor)
-            }
+            LabeledContent("Status") { LinkPill(controller: controller) }
             LabeledContent("Address", value: controller.viaRelay ? "Via relay" : (controller.moduleURL?.host() ?? "Searching…"))
             LabeledContent("ID") { Text(controller.id).font(.lbData).foregroundStyle(.secondary) }
             if !demo, controller.myGrant == nil || controller.myGrant?.role == "owner" {
                 NavigationLink { BackupView(controller: controller) } label: { Label("Backup and move", systemImage: "arrow.right.arrow.left") }
             }
         }
-        if let s = controller.status {
-            Section("Controller") {
-                LabeledContent("Model", value: "ESP-Me3")
-                LabeledContent("Firmware", value: s.firmware)
-                ClockRows(controller: controller, shown: "\(s.date) \(s.time)")
-                LabeledContent("Dial", value: s.dialOff ? "OFF" : "AUTO")
-                LabeledContent("Zones", value: "\(s.zones.count)")
-            }
-        }
+        ControllerFacts(controller: controller)
         Section {
             Button("Re-read programs from the controller") { Task { await controller.refreshPrograms() } }
             Button("Remove from \(Device.this)", role: .destructive) { confirmRemove = true }
@@ -210,6 +202,12 @@ private struct ControllerSettings: View {
             if g != record.groups { fleet.setGroups(controller.id, g) }
         }
     }
+}
+
+/// These two read the status, which ticks while a zone waters, so they're apart from the rest of Settings.
+private struct LinkPill: View {
+    let controller: ControllerStore
+    var body: some View { StatusPill(text: statusText, color: statusColor) }
 
     private var statusText: String {
         switch controller.health {
@@ -229,27 +227,46 @@ private struct ControllerSettings: View {
     }
 }
 
+private struct ControllerFacts: View {
+    let controller: ControllerStore
+    var body: some View {
+        if let s = controller.status {
+            Section("Controller") {
+                LabeledContent("Model", value: "ESP-Me3")
+                LabeledContent("Firmware", value: s.firmware)
+                ClockRows(controller: controller)
+                LabeledContent("Dial", value: s.dialOff ? "OFF" : "AUTO")
+                LabeledContent("Zones", value: "\(s.zones.count)")
+            }
+        }
+    }
+}
+
+/// Just the ticking time, so that it's all that redraws each second.
+private struct ClockText: View {
+    let controller: ControllerStore
+    var body: some View { Text(controller.clock).monospacedDigit() }
+}
+
 /// The controller's clock, how far off it is, and (for managers) keeping it right: the module sets it when it's
 /// 90 s or more off (firmware/core/api_clock.cpp). Older modules have no /api/clock: just the time.
 struct ClockRows: View {
     let controller: ControllerStore
-    let shown: String
-    @State private var state: ModuleAPI.ClockState?
+    private var state: ModuleAPI.ClockState? { controller.clockState }
 
     var body: some View {
         LabeledContent("Clock") {
             VStack(alignment: .trailing, spacing: 2) {
-                Text(shown)
+                ClockText(controller: controller)
                 if let d = state?.drift_s { Text(Self.drift(d)).font(.lbCaption).foregroundStyle(abs(d) < 90 ? Theme.sproutText : Theme.sun) }
             }
         }
-        .task { state = try? await controller.api?.clock() }   // (an EmptyView's task may never run in a List)
         if let st = state, st.tz != nil {
             let zone = (st.tz ?? "").isEmpty ? "The module's own" + (st.zone_now.map { " (\($0))" } ?? "") : TimeZonePicker.title(st.tz!)
             if controller.may("manager") {
                 NavigationLink {
                     TimeZonePicker(current: st.tz ?? "") { tz in
-                        Task { if let n = try? await controller.api?.setClock(tz: tz) { state = n } }
+                        Task { if let n = try? await controller.api?.setClock(tz: tz) { controller.take(clock: n) } }
                     }
                 } label: { LabeledContent("Time zone", value: zone) }
             } else {
@@ -258,7 +275,7 @@ struct ClockRows: View {
         }
         if let st = state, controller.may("manager") {
             Toggle("Keep the clock right", isOn: Binding(get: { st.sync }, set: { on in
-                Task { if let n = try? await controller.api?.setClock(sync: on) { state = n } }
+                Task { if let n = try? await controller.api?.setClock(sync: on) { controller.take(clock: n) } }
             }))
         }
     }

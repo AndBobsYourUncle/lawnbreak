@@ -17,6 +17,39 @@ final class ControllerStore {
     private(set) var status: ModuleStatus? {
         didSet { statusChanged(from: oldValue) }
     }
+    /// The controller's date and time, apart from the status: it ticks every second, and every screen that reads the
+    /// status would redraw with it (an open menu's words pulsed, and Settings moved under a scrolling finger).
+    private(set) var clock = ""
+    @ObservationIgnored private var lastBeat = Date.distantPast
+    private func take(_ s: ModuleStatus) {
+        let now = "\(s.date) \(s.time)"
+        if clock != now { clock = now }
+        if let old = status, s.sameButClock(old) {
+            // nothing new, but it was heard from: the widgets' "updated" and the Lock Screen card keep in step
+            if Date().timeIntervalSince(lastBeat) > 30 { beat() }
+        } else { status = s }
+    }
+    private func beat() {
+        lastBeat = Date()
+        LiveActivities.update(self)
+        Snapshots.changed()
+    }
+
+    /// What Settings shows from the module, kept between visits so its sections don't grow while you scroll.
+    private(set) var clockState: ModuleAPI.ClockState?
+    private(set) var relayState: RelayState?
+    private(set) var alertsState: ModuleAPI.AlertsState?
+    func take(clock c: ModuleAPI.ClockState) { if clockState != c { clockState = c } }
+    func take(relay r: RelayState) { if relayState != r { relayState = r } }
+    func take(alerts a: ModuleAPI.AlertsState) { if alertsState != a { alertsState = a } }
+    /// Reads them all at once; one that can't be read keeps what it had.
+    func loadSettings() async {
+        guard let api else { return }
+        async let c = try? api.clock(), r = try? api.relayState(), a = try? api.alerts()
+        if let c = await c { take(clock: c) }
+        if let r = await r { take(relay: r) }
+        if let a = await a { take(alerts: a) }
+    }
     private(set) var programs: [Program] = []
     /// Remaining seconds when the current zone was first seen running: the progress ring's full length.
     private(set) var runLength: [Int: Int] = [:]
@@ -244,10 +277,10 @@ final class ControllerStore {
                     guard let api = await self?.chooseRoute() else { return }
                     for try await s in api.events() {
                         guard let self else { return }
-                        self.status = s
-                        if let n = s.name, !n.isEmpty { self.name = n }
+                        self.take(s)
+                        if let n = s.name, !n.isEmpty, n != self.name { self.name = n }
                         if self.link != .live, self.access == .unknown { Task { await self.refreshAccess() } }   // first contact
-                        self.link = .live
+                        if self.link != .live { self.link = .live; self.beat() }
                         delay = 1
                         wasLive = true
                     }
@@ -296,7 +329,7 @@ final class ControllerStore {
             }
             guard let api else { busy = false; return }
             do {
-                if let s = try await op(api) { status = s }
+                if let s = try await op(api) { take(s) }
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -308,11 +341,11 @@ final class ControllerStore {
     /// (direct, else the relay) first. Throws the module's refusal or a connection error.
     func perform(routed op: (ModuleAPI) async throws -> ModuleStatus?) async throws {
         guard let api = await chooseRoute() else { throw ModuleError.refused("\(name) can't be reached.") }
-        if let s = try await op(api) { status = s }
+        if let s = try await op(api) { take(s) }
     }
 
     /// A reply that carries the new status (a zone's kind changed elsewhere): show it now, before the stream does.
-    func apply(_ s: ModuleStatus?) { if let s { status = s } }
+    func apply(_ s: ModuleStatus?) { if let s { take(s) } }
 
     /// The module by whichever way works right now (direct, else the relay), for work in the background.
     func routedAPI() async -> ModuleAPI? { await chooseRoute() }
@@ -321,7 +354,7 @@ final class ControllerStore {
     func perform(async op: (ModuleAPI) async throws -> ModuleStatus?) async -> String? {
         guard let api else { return "Not connected" }
         do {
-            if let s = try await op(api) { status = s }
+            if let s = try await op(api) { take(s) }
             return nil
         } catch {
             return error.localizedDescription
@@ -333,8 +366,7 @@ final class ControllerStore {
     private var programsStamp: Int?
 
     private func statusChanged(from old: ModuleStatus?) {
-        LiveActivities.update(self)
-        Snapshots.changed()
+        beat()
         guard let s = status else { return }
         // programs: fetch whenever the module has re-read them
         if s.programs_stamp != programsStamp, s.programs_stamp ?? 0 > 0 {

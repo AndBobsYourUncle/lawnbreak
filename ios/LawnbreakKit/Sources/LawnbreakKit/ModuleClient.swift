@@ -345,9 +345,9 @@ public struct ModuleAPI {
         return info
     }
 
-    public struct AlertsState: Codable {
-        public struct Dest: Codable, Identifiable { public let id: String; public let name: String; public let env: String; public let started: Bool; public let last_ok: Int; public let last_error: String }
-        public struct Recent: Codable, Identifiable { public let at: Int; public let kind: String; public let title: String; public let body: String; public var id: String { "\(at)\(kind)" } }
+    public struct AlertsState: Codable, Equatable {
+        public struct Dest: Codable, Equatable, Identifiable { public let id: String; public let name: String; public let env: String; public let started: Bool; public let last_ok: Int; public let last_error: String }
+        public struct Recent: Codable, Equatable, Identifiable { public let at: Int; public let kind: String; public let title: String; public let body: String; public var id: String { "\(at)\(kind)" } }
         public let destinations: [Dest]
         public let recent: [Recent]
     }

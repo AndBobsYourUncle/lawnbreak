@@ -33,8 +33,8 @@ public struct ModuleStatus: Codable, Equatable {
     public let model: Int
     public let `protocol`: String
     public let firmware: String
-    public let time: String
-    public let date: String
+    public private(set) var time: String
+    public private(set) var date: String
     public let dial: String
     public let rain_delay_days: Int
     public let rain_sensor: Int
@@ -43,7 +43,13 @@ public struct ModuleStatus: Codable, Equatable {
     public let current: Run?
     public let queue: [Run]
     public let programs_stamp: Int?
-    public let version: Int
+    public private(set) var version: Int
+    /// The same apart from the controller's clock, which ticks every second.
+    public func sameButClock(_ o: ModuleStatus) -> Bool {
+        var a = self
+        a.time = o.time; a.date = o.date; a.version = o.version
+        return a == o
+    }
     /// Keeping the lawn dry right now (Keep dry): scheduled watering of these zones is skipped until `until`.
     public var dry: DryNow? = nil
     public struct DryNow: Codable, Equatable {
