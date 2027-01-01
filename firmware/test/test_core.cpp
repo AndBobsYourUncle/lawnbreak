@@ -2121,6 +2121,24 @@ static void test_smart() {
     later = now2 + 2 * 86400;
     CHECK(shown(again) != none, "smart: with no check for two days, the day is shown: it may really water");
     CHECK(c2.handle("PUT", "/api/programs/D/meta", "{\"smart\":{\"on\":false}}").status == 200 && shown(c2) != none, "smart: turned off, its day shows");
+    {   // a new smart program in an empty one, with nothing due yet: no minutes to keep, so it gets a few
+      std::string st4;
+      wx = smart_meteo(now2 - now2 % 3600 - 24 * 3600, 96, 1, [](int64_t) { return 4.0; });   // a cool week
+      Api n(ctl, [] { return std::string(); }, [&](const std::string& v) { st4 = v; }, "<html>", "lb-test01");
+      n.set_clock([&] { return now2; });
+      n.set_history_store([] { return std::string(); }, [](const std::string&) {});
+      n.set_weather_fetch([&](const std::string&, const std::string&, std::string& body, std::string&) { body = wx; return true; });
+      std::string empty = "{\"days\":[false,false,false,false,false,false,false],\"starts\":[],\"run_times\":[";
+      for (int z = 1; z <= 4; z++) empty += (z > 1 ? "," : "") + std::string("{\"zone\":") + std::to_string(z) + ",\"seconds\":0}";
+      CHECK(n.handle("PUT", "/api/programs/D", empty + "]}").status == 200 && on_days().empty(), "new smart program: D emptied first");
+      n.handle("PUT", "/api/weather", "{\"lat\":35.37,\"lon\":-119.02}");
+      n.handle("PUT", "/api/smart", "{\"zones\":[{\"zone\":1,\"group\":\"Front\",\"rate_in_hr\":1.5,\"plant\":\"tall_fescue\",\"deficit_in\":0},"
+                                    "{\"zone\":2,\"group\":\"Front\",\"rate_in_hr\":0.4,\"plant\":\"tall_fescue\",\"deficit_in\":0}]}");
+      CHECK(n.handle("PUT", "/api/programs/D/meta", "{\"smart\":{\"on\":true,\"groups\":[\"Front\"]}}").status == 200, "new smart program: on");
+      CHECK(n.handle("POST", "/api/smart/run", "").status == 200 && on_days().size() == 1 && sim.obj[0x1D].v[18] == 180 &&
+            sim.obj[0x15].v[66] == 600 && sim.obj[0x15].v[67] == 1200 && shown(n) == none,
+            "new smart program: nothing due, yet it can run (a day, a start, a few minutes), and the app shows nothing due");
+    }
     wx = wx0;
     now2 = now0;
     store = store_was;

@@ -355,7 +355,8 @@ bool Api::run_smart(int64_t now, bool write, std::vector<std::pair<int, Plan>>& 
           for (int k = 0; k < kZoneSlots; k++) p.run_s[k] = 0;
           for (const ZonePlan& z : next->zones) if (z.zone >= 1 && z.zone <= kZoneSlots) p.run_s[z.zone - 1] = uint32_t(z.cycle_seconds);
         } else if (!today) {
-          // A day on, or the controller calls it a programming error and blinks its alarm. At least 2 days ahead, so a
+          // A program that can run, or the controller blinks its alarm if no other can (found on a real ME3, 2027-01-01:
+          // it named A, an empty one, until this one had a day on). At least 2 days ahead, so a
           // later check moves it before it comes; the one already on if it can stay, for fewer writes. If the checks
           // stop working for days, it waters then with the last minutes, which is better than never.
           for (int k = 0; k < kZoneSlots; k++) {
@@ -365,9 +366,15 @@ bool Api::run_smart(int64_t now, bool write, std::vector<std::pair<int, Plan>>& 
           }
           bool runs = false, starts = false;
           for (uint32_t sec : p.run_s) runs |= sec > 0;
+          if (!runs)   // new, and never due yet: no last minutes to keep, so a quarter inch, 20 minutes at most
+            for (const SmartZone& z : c.zones)
+              if (z.on && z.zone >= 1 && z.zone <= kZoneSlots && z.rate_in_hr > 0) {
+                p.run_s[z.zone - 1] = uint32_t(60 * std::max(1, std::min(20, int(0.25 / z.rate_in_hr * 60 + 0.5))));
+                runs = true;
+              }
           for (int st : p.starts) starts |= st < kNoStart;
           if (runs && !starts) p.starts[0] = c.win_from;
-          if (!runs) for (int& st : p.starts) st = kNoStart;   // nothing in it at all: an unused program, no alarm
+          if (!runs) for (int& st : p.starts) st = kNoStart;   // nothing it can water
           for (size_t k = 1; runs && k < 6; k++) {
             if (!days[k].allowed) continue;
             keep = wday[k];
