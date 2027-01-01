@@ -65,6 +65,15 @@ struct AddControllerSheet: View {
                     if let error { Text(error).foregroundStyle(Theme.alert) }
                     else { Text("Controllers on this network show up by themselves. Controllers at other properties arrive with remote access.") }
                 }
+                if !Demo.ids.allSatisfy({ fleet.record($0) != nil }) {
+                    Section {
+                        Button {
+                            working = true
+                            Task { error = await Demo.add(to: fleet, all: true); working = false; if error == nil { dismiss() } }
+                        } label: { Label("Try a demo fleet", systemImage: "building.2") }
+                        .disabled(working)
+                    } footer: { Text("Three pretend properties, beside your own.") }
+                }
             }
             .navigationDestination(isPresented: $settingUp) { ModuleSetupView(closeAll: { dismiss() }) }
             .navigationTitle("Add controller")
