@@ -1,165 +1,165 @@
 {
- "built": "2026-12-30",
+ "built": "2026-12-31",
  "pages": [
   {
    "slug": "compatibility",
    "path": "/compatibility",
-   "sha": "11277c01eb3728cb"
+   "sha": "9ee35873d5c2c9ac"
   },
   {
    "slug": "features",
    "path": "/features",
-   "sha": "afa7b4996519ad4c"
+   "sha": "d28431a0f5d1a198"
   },
   {
    "slug": "home",
    "path": "/",
-   "sha": "8db01ffdbadecf52"
+   "sha": "222c29196d77c129"
   },
   {
    "slug": "not-found",
    "path": "/not-found",
-   "sha": "183cdc06ec7f3e00"
+   "sha": "e7b6ab0006d17927"
   },
   {
    "slug": "privacy",
    "path": "/privacy",
-   "sha": "1aa7e0d3bdc12c1f"
+   "sha": "e15acc6787e03da5"
   },
   {
    "slug": "support",
    "path": "/support",
-   "sha": "f72a7211784aeaa3"
+   "sha": "871271ee78b90d41"
   },
   {
    "slug": "docs__alerts",
    "path": "/docs/alerts",
-   "sha": "d59075c858867f60"
+   "sha": "295a3f1e5e702fa8"
   },
   {
    "slug": "docs__calendar",
    "path": "/docs/calendar",
-   "sha": "4efd48f10d0622ac"
+   "sha": "fa6d5f20b1c776ef"
   },
   {
    "slug": "docs__getting-started",
    "path": "/docs/getting-started",
-   "sha": "de42eb1f04431cd2"
+   "sha": "1654c1c44bbb8863"
   },
   {
    "slug": "docs__history",
    "path": "/docs/history",
-   "sha": "e05431e9c6c9be13"
+   "sha": "3c8f09fce20f3934"
   },
   {
    "slug": "docs__home-assistant",
    "path": "/docs/home-assistant",
-   "sha": "7af958cfab895fb7"
+   "sha": "994c7ec81c301b75"
   },
   {
    "slug": "docs__how-it-works",
    "path": "/docs/how-it-works",
-   "sha": "a5b18267bcb0771e"
+   "sha": "6f79e5c5058d713e"
   },
   {
    "slug": "docs",
    "path": "/docs",
-   "sha": "5f0792e85fe7e6e8"
+   "sha": "03a730690b1eaead"
   },
   {
    "slug": "docs__integrations",
    "path": "/docs/integrations",
-   "sha": "428bfb7d226f21c5"
+   "sha": "4dcde10032979689"
   },
   {
    "slug": "docs__lock-screen-and-watch",
    "path": "/docs/lock-screen-and-watch",
-   "sha": "730a19d0452aa583"
+   "sha": "0b08e7de61bfca4c"
   },
   {
    "slug": "docs__programs",
    "path": "/docs/programs",
-   "sha": "20dd2e6628c19ec9"
+   "sha": "1fe90bb2ecb7a4fb"
   },
   {
    "slug": "docs__remote-access",
    "path": "/docs/remote-access",
-   "sha": "d43c89f4df2cb34e"
+   "sha": "7fcfbbe9445aca37"
   },
   {
    "slug": "docs__several-controllers",
    "path": "/docs/several-controllers",
-   "sha": "a0d05a80f179d462"
+   "sha": "80158c99ae45235a"
   },
   {
    "slug": "docs__sharing",
    "path": "/docs/sharing",
-   "sha": "ef157791f0974ff7"
+   "sha": "ed8cecd6f907049d"
   },
   {
    "slug": "docs__the-module",
    "path": "/docs/the-module",
-   "sha": "36948194d53dcc59"
+   "sha": "0a43981fd9cd5ab1"
   },
   {
    "slug": "docs__troubleshooting",
    "path": "/docs/troubleshooting",
-   "sha": "8adaf61c0ff5e59f"
+   "sha": "120d695e7aa5edc1"
   },
   {
    "slug": "docs__walk-test",
    "path": "/docs/walk-test",
-   "sha": "c3c2711095d85f17"
+   "sha": "7b1bfbd7832adf05"
   },
   {
    "slug": "docs__watering",
    "path": "/docs/watering",
-   "sha": "e856c36699cb6bf8"
+   "sha": "4c64a76f1524b473"
   },
   {
    "slug": "docs__weather",
    "path": "/docs/weather",
-   "sha": "40eab9fdfc5d2387"
+   "sha": "7620c3ad98cde1e1"
   },
   {
    "slug": "docs__web-page",
    "path": "/docs/web-page",
-   "sha": "988c72e362887b7e"
+   "sha": "5e41ea1bcd05f671"
   },
   {
    "slug": "build__app",
    "path": "/build/app",
-   "sha": "76abf3dae5cf1925"
+   "sha": "0991b3d4fbd8452f"
   },
   {
    "slug": "build__breadboard",
    "path": "/build/breadboard",
-   "sha": "35a0df160d8bfa5e"
+   "sha": "b3472f11513ee31f"
   },
   {
    "slug": "build__flash",
    "path": "/build/flash",
-   "sha": "0095f5f98d108dd6"
+   "sha": "8247b2c9c80464b0"
   },
   {
    "slug": "build",
    "path": "/build",
-   "sha": "86ff320912a2692c"
+   "sha": "f6727b6ae37d49b0"
   },
   {
    "slug": "build__kit-guide",
    "path": "/build/kit-guide",
-   "sha": "ceb05e1296afb386"
+   "sha": "d7a40535fa05693a"
   },
   {
    "slug": "build__kit",
    "path": "/build/kit",
-   "sha": "8ad3298747fbc132"
+   "sha": "eeb8b628ef32cf85"
   },
   {
    "slug": "build__your-own",
    "path": "/build/your-own",
-   "sha": "ba368e7daf30950b"
+   "sha": "2f329347d8653f91"
   },
   {
    "slug": "css",
@@ -236,7 +236,7 @@
   {
    "file": "docs/images/og-card.jpg",
    "slug": "lawnbreak/site/og-card.jpg",
-   "sha": "dcb4a6c561fd15e8"
+   "sha": "2fcc321791df0a08"
   },
   {
    "file": "docs/images/watch-1-watering.png",

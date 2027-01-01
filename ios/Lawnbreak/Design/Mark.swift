@@ -16,15 +16,17 @@ struct LawnbreakMark: View {
     private static let arcR: [CGFloat] = [11, 20, 29]
     private static let arcOpacity: [Double] = [1, 0.72, 0.46]
     private static let bands: [(CGFloat, CGFloat, CGFloat)] = [(40, 61, 0), (61, 66, -4), (66, 72, 3), (72, 80, 0), (80, 84, -3), (84, 96, 0)]
-    private static let pixels: [(CGFloat, CGFloat, CGFloat, Int)] = [(67, 66.5, 5, 2), (73, 62, 3.5, 1), (70, 75, 4, 3), (76, 69, 3, 2), (65, 85, 3, 4), (79, 78, 2.5, 3)]
+    private static let pixels: [(CGFloat, CGFloat, CGFloat, Int)] = [(70, 66.3, 5.6, 2), (67.4, 74.2, 4.8, 3), (65.2, 59.6, 4.2, 3), (74.8, 75.6, 3.9, 2), (78, 67.6, 3.7, 2),
+                                                                           (73.2, 60.2, 3.3, 2), (81.4, 73.8, 3.1, 6), (84, 64.2, 3, 6), (65.5, 82.3, 3.2, 6)]
     private static let bandsSmall: [(CGFloat, CGFloat, CGFloat)] = [(40, 64, 0), (64, 73, 4), (73, 96, 0)]
     private static let pixelsSmall: [(CGFloat, CGFloat, CGFloat, Int)] = [(69, 62, 6, 1), (73, 73, 5, 1)]
 
     private var arcColor: Color { scheme == .dark ? Color(hex: 0x4cc38a) : Color(hex: 0x157a4b) }
+    /// One per slice; the full mark's last is for the far pixels.
     private var bandColors: [Color] {
         switch (scheme, small) {
-        case (.dark, false): return [0xeaf3ec, 0xbfe8d1, 0x4cc38a, 0xd9f1e3, 0x9fdcbd, 0xeaf3ec].map { Color(hex: $0) }
-        case (.light, false): return [0x07120c, 0x1f4a33, 0x157a4b, 0x0f2418, 0x2f6b4c, 0x07120c].map { Color(hex: $0) }
+        case (.dark, false): return [0xeaf3ec, 0xbfe8d1, 0x4cc38a, 0xd9f1e3, 0x9fdcbd, 0xeaf3ec, 0x2c7d55].map { Color(hex: $0) }
+        case (.light, false): return [0x07120c, 0x1f4a33, 0x157a4b, 0x0f2418, 0x2f6b4c, 0x07120c, 0x63b78e].map { Color(hex: $0) }
         case (.dark, true): return [0xeaf3ec, 0x4cc38a, 0xeaf3ec].map { Color(hex: $0) }
         case (.light, true): return [0x07120c, 0x157a4b, 0x07120c].map { Color(hex: $0) }
         }
