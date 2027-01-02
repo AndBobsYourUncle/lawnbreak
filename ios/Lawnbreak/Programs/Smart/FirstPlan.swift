@@ -48,21 +48,24 @@ struct FirstPlanSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Does this look right?").font(.title3.bold())
-                        Text("How long each zone waters when it's due.").font(.lbCaption).foregroundStyle(.secondary)
-                    }
+                    Text("How long each zone waters when it's due.").font(.lbCaption).foregroundStyle(.secondary)
                     UsualMinutes(zones: zones, zoneName: zoneName)
-                    Button("Looks right") { dismiss() }.sproutButton()
-                    Button("Turn it off") { turnOff(); dismiss() }
                 }
                 .padding()
             }
-            .navigationTitle("Smart watering")
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 14) {
+                    Button { dismiss() } label: { Text("Looks right").frame(maxWidth: .infinity) }
+                        .sproutButton().controlSize(.large)
+                    Button("Turn it off") { turnOff(); dismiss() }
+                }
+                .padding(.horizontal).padding(.top, 8).padding(.bottom, 12)
+            }
+            .navigationTitle("Does this look right?")
             .navigationBarTitleDisplayMode(.inline)
         }
         .interactiveDismissDisabled()
-        .presentationDetents([.medium, .large])
+        .presentationDetents(zones.count > 4 || zones.contains(where: \.usualIsTooLong) ? [.large] : [.medium, .large])
     }
 }
 

@@ -214,7 +214,8 @@ struct SmartZoneSetup: View {
                      : "Does this look right? It's how long each zone waters when it's due. Measuring a zone from its page gets closer.")
                     .foregroundStyle(.secondary)
                 UsualMinutes(zones: (state?.zones ?? []).filter { $0.group == cleanName }, zoneName: zoneName)
-                Button("Looks right") { dismiss() }.sproutButton()
+                Button { dismiss() } label: { Text("Looks right").frame(maxWidth: .infinity) }
+                    .sproutButton().controlSize(.large)
             }
         }
     }
