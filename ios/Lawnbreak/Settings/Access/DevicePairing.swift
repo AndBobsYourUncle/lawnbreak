@@ -35,6 +35,7 @@ enum DevicePairing {
     /// there's nothing to do (one fetch of a zone that's usually empty). Called on opening the app and on a push.
     static func sync() async {
         guard let fleet, CloudAlerts.configured else { log("not set up in this build"); return }
+        guard !DeviceKey.id.isEmpty else { log("this device's key can't be read yet"); return }
         if running { again = true; return }
         running = true
         repeat {

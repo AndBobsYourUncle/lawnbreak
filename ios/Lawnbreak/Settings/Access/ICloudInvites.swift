@@ -161,6 +161,7 @@ enum ICloudInvites {
 
     /// The person's side: a request in each share whose controller this device isn't on yet; join when answered.
     private static func ask(_ fleet: FleetStore) async {
+        guard !DeviceKey.id.isEmpty else { return }   // the key can't be read yet
         guard let zones = try? await shared.allRecordZones() else { return }
         var waitingFor: [String] = []
         for z in zones {

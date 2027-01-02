@@ -16,7 +16,40 @@ public enum DeviceKey {
     public private(set) static var notSaved = false
     /// The widget extension only ever reads the app's key: making one there would replace this phone's identity.
     private static let isExtension = Bundle.main.bundleURL.pathExtension == "appex"
-    private static let key: Key? = isTest ? .software(P256.Signing.PrivateKey()) : load() ?? (isExtension ? nil : create())
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var known: Key?
+    /// Nil while the saved key can't be read (a phone not unlocked since it restarted): asked again next time.
+    private static var key: Key? {
+        lock.withLock {
+            if known == nil {
+                if isTest { known = .software(P256.Signing.PrivateKey()) }
+                else {
+                    switch load() {
+                    case .found(let k): known = k
+                    case .none: known = isExtension ? nil : create()
+                    case .unreadable: break
+                    }
+                }
+            }
+            return known
+        }
+    }
+
+    private enum Saved { case found(Key), none, unreadable }
+
+    /// Only a keychain that says there is no key means there is none. Any other failure leaves the saved one
+    /// alone: replacing it would make this phone a stranger to its controllers.
+    /// `shared` is the app's shared group (nil without one), `anywhere` the search without a group.
+    static func isMissing(shared: OSStatus?, anywhere: OSStatus) -> Bool {
+        anywhere == errSecItemNotFound && (shared == nil || shared == errSecItemNotFound || shared == errSecMissingEntitlement)
+    }
+
+    /// A saved key that won't open is dead only if the Secure Enclave works right now (it doesn't while locked).
+    private static var enclaveWorks: Bool {
+        guard SecureEnclave.isAvailable, let k = try? SecureEnclave.P256.Signing.PrivateKey() else { return false }
+        return (try? k.signature(for: Data("check".utf8))) != nil
+    }
+
     /// `swift test` on a Mac gets a throwaway key: reading the saved one brings up a password window.
     private static var isTest: Bool {
         #if DEBUG && os(macOS)
@@ -59,19 +92,24 @@ public enum DeviceKey {
 
     // MARK: keychain
 
-    private static func load() -> Key? {
+    private static func load() -> Saved {
         var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                 kSecReturnData as String: true, kSecReturnAttributes as String: true]
         var out: CFTypeRef?
         // the shared group first (where the widgets look); else wherever an older install saved it
-        var shared = false
+        var shared = false, sharedStatus: OSStatus?
         if let group = AlertKeys.group {
             q[kSecAttrAccessGroup as String] = group
-            shared = SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess
+            sharedStatus = SecItemCopyMatching(q as CFDictionary, &out)
+            shared = sharedStatus == errSecSuccess
             q[kSecAttrAccessGroup as String] = nil
         }
-        guard shared || SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let item = out as? [String: Any],
-              let data = item[kSecValueData as String] as? Data, let kind = item[kSecAttrAccount as String] as? String else { return nil }
+        if !shared {
+            let status = SecItemCopyMatching(q as CFDictionary, &out)
+            guard status == errSecSuccess else { return isMissing(shared: sharedStatus, anywhere: status) ? .none : .unreadable }
+        }
+        guard let item = out as? [String: Any], let data = item[kSecValueData as String] as? Data,
+              let kind = item[kSecAttrAccount as String] as? String else { return .unreadable }
         var key: Key?
         if kind == "enclave", let k = try? SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: data) { key = .enclave(k) }
         if kind == "software", let k = try? P256.Signing.PrivateKey(rawRepresentation: data) { key = .software(k) }
@@ -86,7 +124,8 @@ public enum DeviceKey {
             print("DeviceKey: copied to the shared group, status \(st)")
             #endif
         }
-        return key
+        if let key { return .found(key) }
+        return kind == "enclave" && !enclaveWorks ? .unreadable : .none
     }
 
     private static func create() -> Key {
