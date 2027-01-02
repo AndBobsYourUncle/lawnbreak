@@ -87,7 +87,14 @@ void set_sta(const std::string& ssid, const std::string& pass) {
 
 void own_up() {
   if (ap_on) return;
-  if (!ap) ap = esp_netif_create_default_wifi_ap();
+  if (!ap) {
+    ap = esp_netif_create_default_wifi_ap();
+    // tell phones where the setup page is as they get their address (DHCP option 114), besides the DNS and the redirect
+    static char page[] = "http://192.168.4.1/";
+    esp_netif_dhcps_stop(ap);
+    esp_netif_dhcps_option(ap, ESP_NETIF_OP_SET, ESP_NETIF_CAPTIVEPORTAL_URI, page, strlen(page));
+    esp_netif_dhcps_start(ap);
+  }
   esp_wifi_set_mode(WIFI_MODE_APSTA);   // the station side stays on: it keeps trying, and it scans
   wifi_config_t c{};
   strncpy(reinterpret_cast<char*>(c.ap.ssid), own.c_str(), sizeof c.ap.ssid - 1);

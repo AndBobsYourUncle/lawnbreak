@@ -1372,7 +1372,7 @@ static void test_controller_and_api() {
       app.set_wifi(wh);
       app.set_captive([&] { return own_up; });
       r = app.handle("GET", "/hotspot-detect.html", "");
-      CHECK(r.status == 302 && r.location == "http://192.168.4.1/" && r.body.empty(), "the setup network: a phone's internet check is sent to the page");
+      CHECK(r.status == 302 && r.location == "http://192.168.4.1/" && !r.body.empty() && r.body.size() < 1000, "the setup network: a phone's internet check is sent to the page");
       CHECK(app.handle("GET", "/", "").status == 200, "which is the page itself");
       {
         app.handle("POST", "/api/wifi/app", "{}");

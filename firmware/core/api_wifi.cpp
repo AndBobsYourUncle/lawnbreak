@@ -34,7 +34,9 @@ Response Api::portal(const std::vector<std::string>& p) {
   if (iphone) {   // answered at once: a wait here (for the app to say hello) may have kept the page from opening by itself
     if (app_here()) return {200, "text/html", "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>"};   // word for word what iOS expects
   }
-  return {302, "text/plain", "", "http://192.168.4.1/"};
+  // iOS wants something in the body too: with an empty redirect the page didn't open by itself (ESP-IDF's captive_portal
+  // example says so as well)
+  return {302, "text/html", "<html><head><title>Lawnbreak</title></head><body><a href=\"http://192.168.4.1/\">Set up your Lawnbreak module</a></body></html>", "http://192.168.4.1/"};
 }
 
 Response Api::wifi_route(const std::string& method, const std::vector<std::string>& p, const std::string& body, const std::string& who) {
