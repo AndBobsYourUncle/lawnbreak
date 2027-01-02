@@ -51,6 +51,7 @@ final class ControllerStore {
             if let c = await c { take(clock: c) }
             if let r = await r { take(relay: r) }
             if let a = await a { take(alerts: a) }
+            if moduleVersion == nil { await refreshInfo() }
             if clockState?.drift_s != nil && relayState != nil && alertsState != nil { return }
             if wait == 0 { return }
             try? await Task.sleep(for: .seconds(wait))
@@ -138,10 +139,19 @@ final class ControllerStore {
         if let n = i.local, !n.isEmpty { localName = n }   // its network name, for sharing
         moduleVersion = i.version
         takesUpdates = i.updates ?? false
+        UserDefaults.standard.set(takesUpdates ? i.version ?? "" : "none", forKey: "lastModule.\(id)")
         moduleAPI = i.api
         guard takesUpdates, !viaRelay else { return }
         moduleRelease = try? await api.updateState()
         if (moduleRelease?.latest ?? "").isEmpty { phoneRelease = await PublishedRelease.latest() }
+    }
+
+    /// Settings' Module section, there before the module has answered: the version it had last time ("…" if never
+    /// read), or nil for one that doesn't take updates.
+    var shownModuleVersion: String? {
+        if let moduleVersion { return takesUpdates ? moduleVersion : nil }
+        let last = UserDefaults.standard.string(forKey: "lastModule.\(id)") ?? ""
+        return last == "none" ? nil : last.isEmpty ? "…" : last
     }
 
     /// The newest firmware this person can put on the module (the owner, at home): the published release, through

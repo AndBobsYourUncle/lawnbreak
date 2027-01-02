@@ -142,7 +142,7 @@ struct ModuleUpdateSection: View {
 
     private var plain: some View {
         Section {
-            LabeledContent("Firmware", value: controller.moduleVersion ?? "…")
+            LabeledContent("Firmware", value: controller.shownModuleVersion ?? "…")
             if controller.moduleAPI > knownModuleAPI {
                 Label("This module's firmware is newer than this app understands. Update the Lawnbreak app.", systemImage: "exclamationmark.triangle.fill")
                     .font(.lbCaption).foregroundStyle(Theme.sun)

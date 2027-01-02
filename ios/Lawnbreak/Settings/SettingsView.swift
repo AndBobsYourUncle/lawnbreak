@@ -162,7 +162,7 @@ private struct ControllerSettings: View {
             AlertsSection(controller: controller)
             AccessSection(controller: controller)
             RemoteAccessSection(controller: controller)
-            if controller.takesUpdates && !updateOnTop { ModuleUpdateSection(controller: controller) }
+            if controller.shownModuleVersion != nil && !updateOnTop { ModuleUpdateSection(controller: controller) }
         }
         Section("Connection") {
             LabeledContent("Status") { LinkPill(controller: controller) }
