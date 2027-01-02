@@ -1,8 +1,8 @@
 {
- "version": "0.1.5+56bc318",
- "url": "https://nicks-org.tessryxusermedia.com/lawnbreak/site/firmware/0.1.5-56bc318/lawnbreak.bin",
- "size": 2296976,
- "sha256": "5a0bb2d0a4be516879505ddfe0c8e8a6ec218c678e273f50512747dc4f4a36bd",
- "notes": "Smart watering now has safety limits, so a wrong sprinkler rate can't run a zone for hours. Zones on a slope water in shorter rounds, and the controller can have a pin on the map.",
+ "version": "0.1.6+992452a",
+ "url": "https://nicks-org.tessryxusermedia.com/lawnbreak/site/firmware/0.1.6-992452a/lawnbreak.bin",
+ "size": 2301376,
+ "sha256": "fa666d7a3b5d5f98b1f6c650006f7f600fcf11fe11440ba40c457ea58b4a5aa7",
+ "notes": "Fixes a crash that could stop updates from installing. Setting up over the module's own Wi-Fi is smoother: the page opens by itself and says when it's done.",
  "page": "https://github.com/AndBobsYourUncle/lawnbreak/commits/main/firmware"
 }
