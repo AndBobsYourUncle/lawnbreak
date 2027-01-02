@@ -114,7 +114,7 @@ The app suggests the zones you've already tagged with that kind (Today → Edit 
 
 How fast a zone puts down water, in inches an hour, turns inches into minutes. You can start with the type
 (typical rates: spray heads 1.5, rotors 0.5, rotary nozzles 0.4, drip 0.5, bubblers 1.0), but measuring is
-better. On the zone's page, **Measure with rain gauges** runs the zone alone for 10 minutes, then asks for the
+better. The app asks about a rate under 0.25 or over 3, since few sprinklers have one. On the zone's page, **Measure with rain gauges** runs the zone alone for 10 minutes, then asks for the
 readings and works out the rate (average depth × 6). Use straight-sided rain gauges (tuna cans work), 4–6 of
 them, on a calm morning. Where zones overlap, put them in this zone's own area, up to about halfway to the
 next zone's sprinklers, skip any that only caught spray from another zone, and empty them between zones.
@@ -221,6 +221,12 @@ only written when something changed. The controller knows weekdays, not dates: t
 weekdays, so each is one date. If the module goes away, the controller keeps that weekly pattern (say every
 Saturday and Tuesday) with the last minutes until it's back. The app warns you when a zone is also in another program (it would get watered
 twice) and can take it out.
+
+## It's an estimate
+
+It can't see your lawn. It works from the weather, published numbers for your plants and soil, and what you tell it
+about each zone. When you turn it on, the app shows about how long each zone will water, so you can see if something's
+off. Look at the lawn and the plan now and then, most of all in the first few weeks, and say when it looks dry or soggy.
 
 ## Limits
 

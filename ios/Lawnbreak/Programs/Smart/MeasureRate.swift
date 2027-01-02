@@ -13,6 +13,9 @@ struct MeasureRate: View {
     @State private var readings = ["", "", ""]
     @FocusState private var focus: Int?
     @State private var endsAt: Date?
+    @State private var askRate: Double?
+
+    private func use(_ r: Double) { save(r); step = .done(r) }
 
     private enum Step { case ready, running, read, done(Double) }
     private static let minutes = 10
@@ -112,10 +115,10 @@ struct MeasureRate: View {
                     LabeledContent("Rate", value: String(format: "%.2f in/hr", a * 60 / Double(Self.minutes)))
                     Button("Use this rate") {
                         let r = a * 60 / Double(Self.minutes)
-                        save(r)
-                        step = .done(r)
+                        if SprinklerRate.unusual(r) { askRate = r } else { use(r) }
                     }
                     .disabled(a <= 0)
+                    .asksAboutRate($askRate) { use($0) }
                 }
             }
         case .done(let r):

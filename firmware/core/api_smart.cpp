@@ -386,9 +386,15 @@ bool Api::run_smart(int64_t now, bool write, std::vector<std::pair<int, Plan>>& 
     }
     if (!over.empty()) {
       bool was_water = plan.water;
-      plan.water = false;
-      for (const ZonePlan& z : plan.zones) plan.water |= z.seconds > 0;
-      plan.summary = (was_water && !plan.water ? "No watering tomorrow" : plan.summary) + ". " + left_out;
+      int left = 0;
+      for (const ZonePlan& z : plan.zones) left += z.seconds > 0;
+      plan.water = left > 0;
+      if (was_water) {   // the planner's own summary counts the zones left out
+        char b[80];
+        snprintf(b, sizeof b, "Watering %d zone%s at %d:%02d", left, left == 1 ? "" : "s", plan.start_min / 60, plan.start_min % 60);
+        plan.summary = left ? b : "No watering tomorrow";
+      }
+      plan.summary += ". " + left_out;
     }
     std::string action = plan.summary;
     if (write && paused[i]) {

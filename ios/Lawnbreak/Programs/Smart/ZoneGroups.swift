@@ -74,7 +74,7 @@ struct SmartProgramSections: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Label("\(zoneName(a.zone)) would get watered twice", systemImage: "exclamationmark.triangle.fill")
                             .font(.lbStrong).foregroundStyle(Theme.sun)
-                        Text("It's also in program \(a.program) (\((a.seconds + 59) / 60) min). Take it out of \(a.program) and this gives it just what it needs.")
+                        Text("It's also in program \(a.program) (\((a.seconds + 59) / 60) min). Take it out of \(a.program) and smart watering plans it from the weather.")
                             .font(.lbCaption).foregroundStyle(.secondary)
                         Button("Take it out of program \(a.program)") { removeDouble(a) }.buttonStyle(.bordered).disabled(working)
                     }
@@ -530,6 +530,7 @@ struct SmartZoneView: View {
     @Binding var state: SmartState?
     @Environment(\.dismiss) private var dismiss
     @State private var rate = ""
+    @State private var askRate: Double?
     @State private var error: String?
     @FocusState private var rateFocused: Bool
     @State private var measuring = false
@@ -553,6 +554,7 @@ struct SmartZoneView: View {
                     Text("in/hr").foregroundStyle(.secondary)
                 }
                 .onSubmit { saveRate() }
+                .asksAboutRate($askRate, fix: { rate = String(format: "%.2f", z?.rate_in_hr ?? 0) }) { useRate($0) }
                 .onChange(of: rateFocused) { _, f in if !f { saveRate() } }
                 Button("Measure with rain gauges") { measuring = true }
             } header: { Text("How fast it waters") }
@@ -624,7 +626,7 @@ struct SmartZoneView: View {
         .sheet(isPresented: $measuring) {
             MeasureRate(controller: controller, zone: zone, name: name) { r in
                 rate = String(format: "%.2f", r)
-                save(["rate_in_hr": r, "heads": "measured"])
+                save(["rate_in_hr": r, "heads": SprinklerRate.heads(measured: z?.heads)])
             }
         }
     }
@@ -632,7 +634,11 @@ struct SmartZoneView: View {
     private func saveRate() {
         let v = Double(rate.replacingOccurrences(of: ",", with: ".")) ?? 0
         guard v > 0, abs(v - (z?.rate_in_hr ?? 0)) > 0.001 else { return }
-        save(["rate_in_hr": v, "heads": "measured"])
+        if SprinklerRate.unusual(v) { askRate = v } else { useRate(v) }
+    }
+
+    private func useRate(_ v: Double) {
+        save(["rate_in_hr": v, "heads": SprinklerRate.heads(measured: z?.heads)])
     }
 
     /// A time of day for minutes after midnight, saved as minutes (to the quarter hour).

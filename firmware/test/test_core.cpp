@@ -1647,6 +1647,7 @@ static void test_limits(Controller& ctl, SimLink& sim) {
   CHECK(r.body.find("Zone 1 left out: ") != std::string::npos && sim.start_writes == w0, "limits: the preview says so and writes nothing");
   CHECK(a.handle("POST", "/api/smart/run", "").status == 200 && minutes(1) == 0 && minutes(2) > 20 && minutes(2) <= 90, "limits: the zone with the typo gets none, the other its water");
   r = a.handle("GET", "/api/smart", "");
+  CHECK(r.body.find("\"summary\":\"Watering 1 zone at ") != std::string::npos, "limits: the plan counts only the zones it waters");
   CHECK(r.body.find("\"error\":\"Zone 1 left out: ") != std::string::npos && r.body.find("Check its sprinkler rate") != std::string::npos, "limits: shown as a problem");
   auto alerts = [&] {
     std::string b = a.handle("GET", "/api/activity", "").body;

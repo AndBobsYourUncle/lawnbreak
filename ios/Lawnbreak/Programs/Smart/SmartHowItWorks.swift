@@ -37,6 +37,11 @@ struct SmartHowItWorks: View {
                         para("Tell it now and then how a lawn looks. It tunes itself a little with each answer.")
                         para("Sometimes it asks, late in the afternoon.")
                     }
+                    part("It's an estimate", "eye.fill") {
+                        para("It can't see your lawn. It works from the weather and what you tell it about each zone.")
+                        para("So look at the lawn and the plan now and then, most of all in the first few weeks.")
+                        para("As a safety net, modules with firmware 0.1.5 or newer won't send a plan that runs a zone for too many hours.")
+                    }
                 }
                 .padding(20)
             }

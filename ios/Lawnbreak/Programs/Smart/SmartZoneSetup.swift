@@ -51,6 +51,7 @@ struct SmartZoneSetup: View {
     @State private var measuringSlope = false
     @State private var sprinklers: [Int: (heads: String, rate: Double)] = [:]
     @State private var measured = ""
+    @State private var askRate: Double?
     @State private var saving = false
     @State private var error: String?
 
@@ -198,19 +199,22 @@ struct SmartZoneSetup: View {
                 Text("inches per hour").foregroundStyle(.secondary)
             }
             Button("Next") {
-                if let v = Double(measured.replacingOccurrences(of: ",", with: ".")), v >= 0.05, v <= 5 { pick(i, "measured", v) }
-                else { error = "That should be between 0.05 and 5." }
+                if let v = Double(measured.replacingOccurrences(of: ",", with: ".")), v >= 0.05, v <= 5 {
+                    if SprinklerRate.unusual(v) { askRate = v } else { pick(i, "measured", v) }
+                } else { error = "That should be between 0.05 and 5." }
             }
             .sproutButton()
+            .asksAboutRate($askRate) { pick(i, "measured", $0) }
         case .done:
             VStack(alignment: .leading, spacing: 12) {
                 Image(systemName: "checkmark.seal.fill").font(.system(size: 44)).foregroundStyle(Theme.water)
                 Text("\(cleanName) is set up").font(.title2.bold())
                 Text(sprinklers.values.allSatisfy { $0.heads == "measured" }
-                     ? "Its watering is worked out each day from the weather. Saying how it looks now and then fine-tunes it."
-                     : "It starts from what those sprinklers usually put down. Measure a zone from its page to make it exact. Saying how it looks now and then fine-tunes it.")
+                     ? "Does this look right? It's how long each zone waters when it's due."
+                     : "Does this look right? It's how long each zone waters when it's due. Measuring a zone from its page gets closer.")
                     .foregroundStyle(.secondary)
-                Button("Done") { dismiss() }.sproutButton()
+                UsualMinutes(zones: (state?.zones ?? []).filter { $0.group == cleanName }, zoneName: zoneName)
+                Button("Looks right") { dismiss() }.sproutButton()
             }
         }
     }

@@ -21,6 +21,8 @@ struct ProgramEditor: View {
     @State private var smartFinishing: ZoneGroup?     // a group that needs its sprinklers first
     @State private var smartError: String?
     @State private var howItWorks = false
+    @State private var firstPlan: FirstPlan?
+    private struct FirstPlan: Identifiable { let id = UUID(); let zones: [SmartState.Zone] }
 
     private var stored: Program? { store.programs.first { $0.program == letter } }
     private var original: Program? { stored?.editable }
@@ -220,6 +222,18 @@ struct ProgramEditor: View {
             Text("It won't run until you resume it. Its start times are kept, so nothing needs remembering.")
         }
         .task(id: isSmart) { if isSmart, smart == nil { await loadSmart() } }
+        #if DEBUG
+        .task {   // -debugFirstPlan YES with -debugEdit D: the look at the plan, as if just turned on (simulator)
+            guard UserDefaults.standard.bool(forKey: "debugFirstPlan"), store.id.hasPrefix("sim-") else { return }
+            await loadSmart()
+            firstPlan = FirstPlan(zones: smart?.zones.filter { $0.program == letter } ?? [])
+        }
+        #endif
+        .sheet(item: $firstPlan) { f in
+            FirstPlanSheet(zones: f.zones, zoneName: { n in store.status?.zones.first { $0.zone == n }?.name ?? "Zone \(n)" }) {
+                setSmart(["on": false])
+            }
+        }
         .sheet(isPresented: $howItWorks) { SmartHowItWorks() }
         .sheet(isPresented: $smartAdding) {
             SmartZoneSetup(controller: store, free: freeZones, taken: ZoneGroup.all(smart).map(\.name), state: $smart) { name in
@@ -283,20 +297,22 @@ struct ProgramEditor: View {
             if !on { setSmart(["on": false]); return }
             if smart == nil { await loadSmart() }
             let lawns = openGroups.filter(\.ready).map(\.name)
-            if !lawns.isEmpty { setSmart(["on": true, "groups": lawns]) }
+            if !lawns.isEmpty { setSmart(["on": true, "groups": lawns], showPlan: true) }
             else if !unreadyGroups.isEmpty { smartChoosing = true }
             else if !freeZones.isEmpty { smartAdding = true }
             else { smartError = "Every zone is in a lawn another program waters." }
         }
     }
 
-    private func setSmart(_ fields: [String: Any]) {
+    private func setSmart(_ fields: [String: Any], showPlan: Bool = false) {
         smartBusy = true
         Task {
             if let e = await store.setSmart(program: letter, fields) { smartError = e } else {
                 smartError = nil
                 await loadSmart()
                 draft = original
+                let watered = smart?.zones.filter { $0.program == letter } ?? []
+                if showPlan, !watered.isEmpty { firstPlan = FirstPlan(zones: watered) }
             }
             smartBusy = false
         }
