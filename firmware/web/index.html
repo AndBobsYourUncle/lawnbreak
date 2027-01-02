@@ -80,6 +80,7 @@ label.f{display:block;font-size:14px;color:var(--muted);margin:12px 0 4px}
 .check input{width:20px;height:20px;accent-color:var(--sprout)}
 .sheetbg{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:20;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:var(--ground);border:1px solid var(--line);border-radius:22px 22px 0 0;width:100%;max-width:600px;max-height:92vh;overflow:auto;padding:18px 16px 28px}
+@media(max-width:639px){.sheet{border-bottom:0}}
 @media(min-width:640px){.sheetbg{align-items:center}.sheet{border-radius:22px}}
 .sheet h2{margin:0 0 4px;font-size:24px;letter-spacing:-.01em}
 .bar{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:16px}
@@ -767,24 +768,24 @@ function setupView() {
 }
 // The app may be giving it your Wi-Fi meanwhile (over Bluetooth): this screen says so instead of staying put.
 let setupWatch = null;
+function setupEnd(title, text) {
+  clearInterval(setupWatch); setupWatch = null;
+  if (es) { es.close(); es = null; }
+  $("setupDoneTitle").textContent = title; $("setupDoneText").textContent = text;
+  show("setupDone");
+}
 function watchSetup() {
   if (setupWatch) return;
   let missed = 0;
-  const end = (title, text) => {
-    clearInterval(setupWatch); setupWatch = null;
-    if (es) { es.close(); es = null; }
-    $("setupDoneTitle").textContent = title; $("setupDoneText").textContent = text;
-    show("setupDone");
-  };
   setupWatch = setInterval(async () => {
     if ($("setup").hidden) { clearInterval(setupWatch); setupWatch = null; return; }
     if (sheetOpen()) return;   // the Wi-Fi sheet reports for itself
     let w = null;
     try { const q = await fetch("/api/wifi", authed({ signal: AbortSignal.timeout(2500) })); if (q.ok) w = await q.json(); } catch (e) {}
     if ($("setup").hidden || sheetOpen()) return;
-    if (w && w.joined) return end("It's on your Wi-Fi", "Close this page and finish in the Lawnbreak app.");
+    if (w && w.joined) return setupEnd("It's on your Wi-Fi", "Close this page and finish in the Lawnbreak app.");
     missed = w ? 0 : missed + 1;
-    if (missed >= 3) end("Its setup network is off", "If you gave it your Wi-Fi in the Lawnbreak app, it's done here: close this page and finish there. If not, press the module's button twice and join its network again.");
+    if (missed >= 3) setupEnd("Its setup network is off", "If you gave it your Wi-Fi in the Lawnbreak app, it's done here: close this page and finish there. If not, press the module's button twice and join its network again.");
   }, 3000);
 }
 $("setupGo").onclick = () => wifiSheet();
@@ -832,9 +833,10 @@ function wifiSheet() {
     const dev = /iPhone|Android/.test(navigator.userAgent) ? "phone" : "computer";
     // one clear status screen in place of the form, from the top: joining, then joined or why not
     const show = (h, p, done) => {
-      el.innerHTML = `<h3>${h}</h3><p>${p}</p>` + (done ? '<div class="bar"><button id="wDone">Done</button></div>' : "");
+      el.innerHTML = `<h3>${h}</h3><p>${p}</p>` + (done ? '<div class="bar"><button id="wDone" style="width:100%">Done</button></div>' : "");
       el.scrollTop = 0;
       if (done) $("wDone").onclick = async () => {   // the setup network goes now, which closes this window on a phone
+        if (done === "joined" && !$("setup").hidden) setupEnd("It's on your Wi-Fi", "Finish in the Lawnbreak app.");   // not the first step again, for the second that takes
         closeSheet();
         try { await api("POST", "/api/wifi/done", {}); } catch (e) {}
       };
@@ -853,10 +855,10 @@ function wifiSheet() {
       await new Promise(res => setTimeout(res, 2000));
       let w;
       try { w = await api("GET", "/api/wifi"); }
-      catch (e) { show("It's on your Wi-Fi", joined, true); return; }   // it left its own network: that's it joining
+      catch (e) { show("It's on your Wi-Fi", joined, "joined"); return; }   // it left its own network: that's it joining
       if (w.note && !w.note.startsWith("Joining")) {
         W = w; loadWifi();
-        if (w.joined && w.ssid === ssid) { show("It's on your Wi-Fi", joined, true); return; }
+        if (w.joined && w.ssid === ssid) { show("It's on your Wi-Fi", joined, "joined"); return; }
         wifiSheet(); $("wSsid").value = ssid;
         $("wMsg").innerHTML = `<p><b>Couldn't join ${esc(ssid)}.</b> ${esc(w.note)}</p>`;
         return;
