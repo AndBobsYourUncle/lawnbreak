@@ -123,13 +123,14 @@ struct ModuleUpdateSection: View {
                 if controller.updateOffered || working {
                     Button { confirm = true } label: {
                         HStack(spacing: 8) {
-                            if working { ProgressView().controlSize(.small) }
-                            Text(working ? step : "Update the module").fontWeight(.semibold)
+                            if working { ProgressView().controlSize(.small).tint(Theme.night) }
+                            Text(working ? step : "Update the module").fontWeight(.semibold).lineLimit(1)
                         }
                         .frame(maxWidth: .infinity)
                     }
                     .sproutButton().controlSize(.large)
-                    .disabled(working)
+                    .allowsHitTesting(!working)   // not .disabled: its gray made the step unreadable
+                    .accessibilityRemoveTraits(working ? .isButton : [])
                     .padding(.top, 4)
                 }
             }
@@ -170,7 +171,7 @@ struct ModuleUpdateSection: View {
     }
 
     private func update() {
-        guard let offer = controller.updateOffer, let api = controller.api else { return }
+        guard !working, let offer = controller.updateOffer, let api = controller.api else { return }
         let target = offer.version, before = controller.moduleVersion
         started = offer
         working = true
@@ -184,7 +185,7 @@ struct ModuleUpdateSection: View {
             case .module:
                 step = "Starting…"
                 do { try await api.installRelease() } catch { result = (false, error.localizedDescription); return }
-                step = "The module is downloading and installing it…"
+                step = "Installing…"
             case .phone(let release):
                 step = "Downloading…"
                 let image: Data
@@ -219,7 +220,7 @@ struct ModuleUpdateSection: View {
 
     /// Sends an image over the home network; nil when all of it went, else why not.
     private func send(_ image: Data, _ api: ModuleAPI) async -> String? {
-        step = "Sending the update…"
+        step = "Sending…"
         // if the phone is locked or the app left anyway, iOS is asked for the time to finish sending
         let time = BackgroundTime("Module update")
         defer { time.end() }
@@ -227,7 +228,7 @@ struct ModuleUpdateSection: View {
             _ = try await api.update(image: image) { percent in
                 Task { @MainActor in
                     guard working, step.hasPrefix("Sending") else { return }
-                    step = percent < 100 ? "Sending… \(percent)%" : "Sent. The module is checking it…"
+                    step = percent < 100 ? "Sending… \(percent)%" : "Checking…"
                 }
             }
         } catch ModuleError.noReply {
