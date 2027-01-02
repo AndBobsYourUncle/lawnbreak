@@ -1,8 +1,8 @@
 {
- "version": "0.1.4+5638c37",
- "url": "https://nicks-org.tessryxusermedia.com/lawnbreak/site/firmware/0.1.4-5638c37/lawnbreak.bin",
- "size": 2281248,
- "sha256": "53c251ea5b6773283babead6f0c95d25f6e9a6e2beeda982c691d0076db0b3c0",
- "notes": "Set up a new module over Bluetooth, move everything to a new module, smart watering by the weather, lawn feeding and mowing, and valve box locations.",
+ "version": "0.1.5+56bc318",
+ "url": "https://nicks-org.tessryxusermedia.com/lawnbreak/site/firmware/0.1.5-56bc318/lawnbreak.bin",
+ "size": 2296976,
+ "sha256": "5a0bb2d0a4be516879505ddfe0c8e8a6ec218c678e273f50512747dc4f4a36bd",
+ "notes": "Smart watering now has safety limits, so a wrong sprinkler rate can't run a zone for hours. Zones on a slope water in shorter rounds, and the controller can have a pin on the map.",
  "page": "https://github.com/AndBobsYourUncle/lawnbreak/commits/main/firmware"
 }
