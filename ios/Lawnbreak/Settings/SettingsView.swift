@@ -230,14 +230,13 @@ private struct LinkPill: View {
 private struct ControllerFacts: View {
     let controller: ControllerStore
     var body: some View {
-        if let s = controller.status {
-            Section("Controller") {
-                LabeledContent("Model", value: "ESP-Me3")
-                LabeledContent("Firmware", value: s.firmware)
-                ClockRows(controller: controller)
-                LabeledContent("Dial", value: s.dialOff ? "OFF" : "AUTO")
-                LabeledContent("Zones", value: "\(s.zones.count)")
-            }
+        let s = controller.status   // every row is there from the start, so the page doesn't move as they fill in
+        Section("Controller") {
+            LabeledContent("Model", value: "ESP-Me3")
+            LabeledContent("Firmware", value: s?.firmware ?? "…")
+            ClockRows(controller: controller)
+            LabeledContent("Dial", value: s.map { $0.dialOff ? "OFF" : "AUTO" } ?? "…")
+            LabeledContent("Zones", value: s.map { "\($0.zones.count)" } ?? "…")
         }
     }
 }
@@ -253,11 +252,14 @@ private struct ClockText: View {
 struct ClockRows: View {
     let controller: ControllerStore
     private var state: ModuleAPI.ClockState? { controller.clockState }
+    /// Not read yet: the same rows, waiting, so nothing below moves.
+    private var manages: Bool { controller.access == .unknown ? ["owner", "manager", "unclaimed"].contains(controller.lastAccess) : controller.may("manager") }
 
     var body: some View {
         LabeledContent("Clock") {
             VStack(alignment: .trailing, spacing: 2) {
-                ClockText(controller: controller)
+                if controller.status == nil { Text("…") } else { ClockText(controller: controller) }
+                if state?.drift_s == nil { Text("Checking…").font(.lbCaption).foregroundStyle(.secondary) }
                 if let d = state?.drift_s { Text(Self.drift(d)).font(.lbCaption).foregroundStyle(abs(d) < 90 ? Theme.sproutText : Theme.sun) }
             }
         }
@@ -273,10 +275,12 @@ struct ClockRows: View {
                 LabeledContent("Time zone", value: zone)
             }
         }
-        if let st = state, controller.may("manager") {
-            Toggle("Keep the clock right", isOn: Binding(get: { st.sync }, set: { on in
+        if state == nil { LabeledContent("Time zone", value: "…") }
+        if manages {
+            Toggle("Keep the clock right", isOn: Binding(get: { state?.sync ?? true }, set: { on in
                 Task { if let n = try? await controller.api?.setClock(sync: on) { controller.take(clock: n) } }
             }))
+            .disabled(state == nil)
         }
     }
 

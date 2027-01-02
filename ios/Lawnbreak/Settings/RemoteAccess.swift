@@ -16,7 +16,13 @@ struct RemoteAccessSection: View {
 
     var body: some View {
         Section {
-            if let state, !state.url.isEmpty {
+            if state == nil, let relay = controller.relayURL {   // set up, not read yet: the same rows, waiting
+                LabeledContent("Relay") { Text(relay.host() ?? "…").font(.lbData).foregroundStyle(.secondary) }
+                LabeledContent("Status") { StatusPill(text: "Checking…", color: .secondary) }
+                if isOwner || (controller.access == .unknown && controller.lastAccess == "owner") {
+                    Text("Turn off remote access").foregroundStyle(.tertiary)
+                }
+            } else if let state, !state.url.isEmpty {
                 LabeledContent("Relay") {
                     Text(URL(string: state.url)?.host() ?? state.url).font(.lbData).foregroundStyle(.secondary)
                 }
@@ -31,7 +37,7 @@ struct RemoteAccessSection: View {
                 if isOwner {
                     Button("Turn off remote access", role: .destructive) { Task { await set("") } }.disabled(working)
                 }
-            } else if isOwner {
+            } else if isOwner || (controller.access == .unknown && controller.lastAccess == "owner") {
                 if let last = state?.last, !last.isEmpty {
                     Button { Task { await set(last) } } label: {
                         LabeledContent {

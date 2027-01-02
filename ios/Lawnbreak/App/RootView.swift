@@ -14,7 +14,7 @@ struct RootView: View {
     @State private var picked: BluetoothSetup.Nearby?
     @State private var settingUp = UserDefaults.standard.bool(forKey: "debugWelcomeSetup")   // from the first screen, which goes as soon as there's a module
     private var showsFleet: Bool { fleet.records.count > 1 || !fleet.found.isEmpty }
-    /// Hiding the tab you're on is a crash too, so Fleet stays until you leave it.
+    /// Hiding the tab you're on is a crash too, so Fleet stays until the switch to Today.
     private var keepsFleet: Bool { showsFleet || tab == 0 }
 
     var body: some View {
@@ -44,11 +44,9 @@ struct RootView: View {
             print("root: debugTab", debugTab as Any, "showsFleet", showsFleet, "-> tab", tab)
             #endif
         }
-        .onChange(of: fleet.records.isEmpty) { _, none in if none { tab = 1 } }   // the next one added opens on Today
+        .onChange(of: showsFleet) { _, shown in if !shown && tab == 0 { tab = 1 } }   // one left: to Today, and then the tab hides
         .onChange(of: tab) { old, _ in if old == 3 { settingsVisit += 1 } }
         #if DEBUG
-        // -debugLeaveFleet YES: opens Today after -debugRemoveDemo (the tab hides as it's left)
-        .task { if UserDefaults.standard.bool(forKey: "debugLeaveFleet") { try? await Task.sleep(for: .seconds(20)); tab = 1 } }
         // -debugDemo YES: press "Try the demo" (checks the demo controller end to end)
         .task {
             let all = UserDefaults.standard.bool(forKey: "debugDemoFleet")   // and -debugDemoFleet YES: the fleet, or the rest of it

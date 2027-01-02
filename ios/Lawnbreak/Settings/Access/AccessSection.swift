@@ -15,8 +15,23 @@ struct AccessSection: View {
                       systemImage: "exclamationmark.triangle.fill").foregroundStyle(Theme.sun)
             }
             switch controller.access {
-            case .unknown:
-                HStack { ProgressView(); Text("Checking access…").foregroundStyle(.secondary) }
+            case .unknown:   // as many rows as last time, so the page doesn't move when it's read
+                let last = controller.lastAccess
+                if last == "unclaimed" {
+                    Label("Checking access…", systemImage: "lock.open").foregroundStyle(.secondary)
+                    Label("Claim this controller", systemImage: "key.fill").foregroundStyle(.tertiary)
+                } else {
+                    LabeledContent("You") { Text("Checking…").foregroundStyle(.secondary) }
+                    Group {
+                        if last == "owner" {
+                            Label("People with access", systemImage: "person.2.fill")
+                            Label("Web page", systemImage: "globe")
+                        }
+                        Label("Activity", systemImage: "list.bullet.rectangle")
+                        Text(last == "owner" ? "Reset access…" : "Leave this controller")
+                    }
+                    .foregroundStyle(.tertiary)
+                }
             case .unclaimed:
                 Label("Anyone on this Wi-Fi can control it.", systemImage: "lock.open")
                 Button { openSheet(.claim(controller, .claim)) } label: { Label("Claim this controller", systemImage: "key.fill") }

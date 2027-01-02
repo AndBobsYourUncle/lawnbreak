@@ -69,9 +69,19 @@ final class ControllerStore {
     }
     private(set) var access: Access = .unknown {
         didSet {
+            switch access {
+            case .mine(let g): lastAccess = g.role
+            case .unclaimed: lastAccess = "unclaimed"
+            default: break
+            }
             Snapshots.changed()
             if noAccess, !Self.isNone(oldValue) { Task { await DevicePairing.sync() } }   // turned away: maybe the owner's other device can add us
         }
+    }
+    /// Our role here last time ("unclaimed" if nobody's): Settings lays out its rows with it before the module answers.
+    private(set) var lastAccess: String {
+        get { UserDefaults.standard.string(forKey: "lastAccess.\(id)") ?? "owner" }
+        set { if newValue != lastAccess { UserDefaults.standard.set(newValue, forKey: "lastAccess.\(id)") } }
     }
     /// Claimed by someone else, or our access was removed: reached, and refused.
     var noAccess: Bool { Self.isNone(access) }

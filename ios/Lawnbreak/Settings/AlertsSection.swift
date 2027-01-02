@@ -41,8 +41,8 @@ struct AlertsSection: View {
                 }))
                 if let m = mine, !m.last_error.isEmpty {
                     Label(m.last_error, systemImage: "exclamationmark.triangle.fill").font(.lbCaption).foregroundStyle(Theme.sun)
-                } else if let m = mine, m.last_ok > 0 {
-                    LabeledContent("Last delivered", value: Date(timeIntervalSince1970: TimeInterval(m.last_ok)).formatted(.relative(presentation: .named)))
+                } else {   // there from the start, so the page doesn't move when it's read
+                    LabeledContent("Last delivered", value: mine.map { $0.last_ok > 0 ? Date(timeIntervalSince1970: TimeInterval($0.last_ok)).formatted(.relative(presentation: .named)) : "Not yet" } ?? (state == nil ? "…" : "Not yet"))
                 }
                 Button { sendTest() } label: {
                     HStack(spacing: 8) {
