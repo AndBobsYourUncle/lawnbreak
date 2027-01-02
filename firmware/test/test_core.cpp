@@ -890,6 +890,14 @@ static void test_controller_and_api() {
     CHECK(eh.handle("PUT", "/api/esphome", "{\"new_key\":true}").status == 200 && eh.esphome_config().key != key, "a new key");
   }
 
+  {   // SHA-256 at every length around its 64-byte blocks, and of a firmware-sized image (values from Python's hashlib)
+    auto pattern = [](size_t n) { std::string s(n, 0); for (size_t i = 0; i < n; i++) s[i] = char((i * 7 + 3) % 256); return s; };
+    std::string all;
+    for (size_t n = 0; n <= 300; n++) all += to_hex(sha256(pattern(n)));
+    CHECK(to_hex(sha256(all)) == "9ab015b3431ba48c0f99e81c5bb7d903f6bfea343d7d7b190120d07cc51e653b", "SHA-256 of 0 to 300 bytes");
+    CHECK(to_hex(sha256(pattern(2296976))) == "124b9baf259044b2508f365706241b71b3b7adf98492ef78bb52b2bf72d50331", "SHA-256 of a firmware image");
+  }
+
   // updates from published releases: only an image matching the release file installs
   {
     std::string image(5000, 'x'), served_image = image, release;

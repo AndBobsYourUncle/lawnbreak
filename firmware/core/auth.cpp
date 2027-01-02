@@ -48,7 +48,11 @@ void sha256_compress(uint32_t h[8], const unsigned char block[64]) {
 
 std::string sha256(const std::string& data) {
   uint32_t h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
-  std::string m = data;
+  // whole blocks straight from `data`; only the last piece is copied, to pad it. Copying it all took 9 MB for a 2.3 MB
+  // firmware image, more than a module has, and crashed it mid-update (2027-01-01).
+  size_t whole = data.size() / 64 * 64;
+  for (size_t off = 0; off < whole; off += 64) sha256_compress(h, reinterpret_cast<const unsigned char*>(data.data() + off));
+  std::string m = data.substr(whole);
   uint64_t bits = uint64_t(data.size()) * 8;
   m.push_back(char(0x80));
   while (m.size() % 64 != 56) m.push_back(0);

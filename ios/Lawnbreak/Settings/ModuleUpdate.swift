@@ -208,7 +208,7 @@ struct ModuleUpdateSection: View {
                 // the module gave up (it logs why) and is still on the old firmware
                 if offer.source == .module, i >= 3, controller.moduleVersion == before, let r = controller.moduleRelease, r.busy == false {
                     let why = r.error ?? ""
-                    result = (false, why.isEmpty ? "The module couldn't install it. Its activity log says why." : "The module couldn't install it: \(why)")
+                    result = (false, why.isEmpty ? "The module couldn't install it. Try again." : "The module couldn't install it: \(why)")
                     return
                 }
             }

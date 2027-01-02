@@ -101,7 +101,7 @@ bool https_call(const std::string& host, const std::string& head, const std::str
       size_t sp = all.find(' '), hdr = all.find("\r\n\r\n");
       if (!too_big.empty()) err = too_big;
       else if (sp == std::string::npos || hdr == std::string::npos) err = "no reply from " + host;
-      else { status = std::atoi(all.c_str() + sp + 1); body = all.substr(hdr + 4); ok = true; }
+      else { status = std::atoi(all.c_str() + sp + 1); all.erase(0, hdr + 4); body = std::move(all); ok = true; }   // not a second copy of a 2 MB image
     }
     tls_end(t);
   }
