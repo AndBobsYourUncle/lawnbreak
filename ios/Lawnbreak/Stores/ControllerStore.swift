@@ -42,13 +42,20 @@ final class ControllerStore {
     func take(clock c: ModuleAPI.ClockState) { if clockState != c { clockState = c } }
     func take(relay r: RelayState) { if relayState != r { relayState = r } }
     func take(alerts a: ModuleAPI.AlertsState) { if alertsState != a { alertsState = a } }
-    /// Reads them all at once; one that can't be read keeps what it had.
+    /// Reads them all at once; one that can't be read keeps what it had. What's still missing is asked for again, less
+    /// and less often: a module that has just connected is busy and may not answer the first time.
     func loadSettings() async {
-        guard let api else { return }
-        async let c = try? api.clock(), r = try? api.relayState(), a = try? api.alerts()
-        if let c = await c { take(clock: c) }
-        if let r = await r { take(relay: r) }
-        if let a = await a { take(alerts: a) }
+        for wait in [1, 2, 3, 5, 10, 20, 30, 0] {
+            guard let api else { return }
+            async let c = try? api.clock(), r = try? api.relayState(), a = try? api.alerts()
+            if let c = await c { take(clock: c) }
+            if let r = await r { take(relay: r) }
+            if let a = await a { take(alerts: a) }
+            if clockState?.drift_s != nil && relayState != nil && alertsState != nil { return }
+            if wait == 0 { return }
+            try? await Task.sleep(for: .seconds(wait))
+            if Task.isCancelled { return }   // Settings was left
+        }
     }
     private(set) var programs: [Program] = []
     /// Remaining seconds when the current zone was first seen running: the progress ring's full length.
