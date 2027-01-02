@@ -407,6 +407,10 @@ class Api {
   void smart_extras_tick(int64_t now, const struct tm& lt);
   int64_t smart_try_ = 0;
   std::string smart_error_;
+  // What smart programs had scheduled, for the weekly limits (limits.hpp): local day (yyyymmdd) -> zone -> seconds.
+  std::map<int, std::map<int, int>> smart_gave_;
+  int smart_gave_day_ = 0;          // the last day written down there
+  std::set<int> smart_held_;        // zones a limit is holding back now: one alert each
   std::function<void(const std::string&)> crumb_;
   std::string smart_trace_;   // the last run or preview: each step and the ms it took (finding slow steps on a module)
   std::map<int, double> smart_use_;      // each zone's forecast water use for the day being planned (for check-ins)

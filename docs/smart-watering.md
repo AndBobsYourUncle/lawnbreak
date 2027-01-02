@@ -221,3 +221,25 @@ only written when something changed. The controller knows weekdays, not dates: t
 weekdays, so each is one date. If the module goes away, the controller keeps that weekly pattern (say every
 Saturday and Tuesday) with the last minutes until it's back. The app warns you when a zone is also in another program (it would get watered
 twice) and can take it out.
+
+## Limits
+
+Before a plan goes to the controller, one last check looks only at the days, starts and minutes in it. It doesn't use
+the planner's math, so a mistake there, or a mistyped sprinkler rate, can't turn into hours of water.
+
+| For each zone | Spray heads | Everything else |
+|---|---|---|
+| In one day | 90 minutes | 4 hours |
+| In a week | 6 hours | 14 hours |
+
+And no more than 5.5 inches in any 7 days, counting what was scheduled, even if the module was off and didn't see it
+run. In simulated hot, windy desert Julys, tall fescue took 3.7 to 5 inches a week. Fine-tuning a lawn above 1 raises
+its weekly limits to match.
+
+A zone over a limit is left out, and the app shows why ("Check its sprinkler rate"). The other zones water as
+planned. Very slow sprinklers (under about 0.3 in/hr) can reach the time limits with nothing wrong; measure the rate
+first, and if it's right, water that zone from an ordinary program.
+
+Limits cover the smart waterings only. Programs and runs you set yourself are up to you, and the short sprays for new
+lawns and hot afternoons have their own: 10 and 5 minutes each. A rate that's only a little off still gives a little
+too much or too little, so measuring is worth it. Needs module firmware 0.1.5.

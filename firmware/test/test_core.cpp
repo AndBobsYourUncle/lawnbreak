@@ -9,6 +9,7 @@
 #include "../core/led.hpp"
 #include "../core/ble_setup.hpp"
 #include "../core/api.hpp"
+#include "../core/limits.hpp"
 #include "../core/auth.hpp"
 #include "../core/seal.hpp"
 #include "../core/crypto.hpp"
@@ -1582,6 +1583,141 @@ static void test_feeding() {
   CHECK(plan_feeding(Climate(), "tall_fescue", "loam", s, {}, 20261221, 0).why == "Learning your yard's year", "feeding: waits for the yard's year");
 }
 
+// The last check before a smart program is written (core/limits.cpp)
+static void test_limits(Controller& ctl, SimLink& sim) {
+  const std::vector<int> order = {0, 1, 2, 3, 4, 5, 6};   // today is a Sunday
+  auto zone = [](const char* heads, double rate) { SmartZone z; z.zone = 1; z.on = true; z.heads = heads; z.rate_in_hr = rate; return z; };
+  auto prog = [](int minutes, int starts, std::vector<int> days) {
+    Program p;
+    for (int d : days) p.days[d] = true;
+    for (int k = 0; k < starts; k++) p.starts[k] = 300 + 60 * k;
+    p.run_s[0] = uint32_t(minutes * 60);
+    return p;
+  };
+  Program p = prog(15, 6, {1, 3});
+  CHECK(limit_program(p, {zone("spray", 1.5)}, order, {}).empty() && p.run_s[0] == 900 && p.days[3], "limits: 90 minutes of spray goes out as it is");
+  p = prog(16, 6, {1});
+  auto h = limit_program(p, {zone("spray", 1.5)}, order, {});
+  CHECK(h.size() == 1 && h[0].zone == 1 && p.run_s[0] == 0 && !p.days[1], "limits: every round counts, and a program with nothing left has no days");
+  p = prog(240, 1, {1});
+  CHECK(limit_program(p, {zone("measured", 0.3)}, order, {}).empty(), "limits: 4 hours for slow or measured sprinklers");
+  p = prog(410, 1, {1});
+  h = limit_program(p, {zone("measured", 0.15)}, order, {});
+  CHECK(h.size() == 1 && h[0].why == "6 h 50 min in a day is too long. Check its sprinkler rate", "limits: a misplaced decimal is held back, and says why");
+  p = prog(170, 1, {1, 2, 3, 4, 5, 6});
+  CHECK(limit_program(p, {zone("measured", 0.15)}, order, {}).size() == 1, "limits: short on any day but 17 hours a week is held back too");
+  p = prog(410, 1, {1});
+  p.run_s[1] = 600;
+  CHECK(limit_program(p, {zone("measured", 0.15)}, order, {}).size() == 1 && p.run_s[1] == 600 && p.days[1], "limits: the other zones still water");
+  p = prog(40, 1, {1});
+  CHECK(limit_program(p, {zone("spray", 1.5)}, order, {{1, 4 * 3600 + 1}}).size() == 1, "limits: 6 inches scheduled in the last days, so no more yet");
+  p = prog(40, 1, {3});
+  CHECK(limit_program(p, {zone("spray", 1.5)}, order, {{1, 4 * 3600 + 1}}).empty(), "limits: but a later day is for a later evening to judge");
+  p = prog(40, 1, {1, 2, 3, 4, 5, 6});
+  CHECK(limit_program(p, {zone("spray", 1.5)}, order, {}).empty() && p.days[1] && p.days[5] && !p.days[6], "limits: a week that repeats stays under 5.5 in, the furthest day goes");
+  p = prog(200, 6, {1});
+  p.seasonal_pct = 10;
+  CHECK(day_seconds(p, 1) == 120 * 60 && day_seconds(p, 0) == 0 && day_seconds(p, 99) == 0, "limits: seasonal adjust counts");
+
+  // Through the module: a typo, then the right rate; and waterings it never saw run
+  struct tm ev{};
+  ev.tm_year = 2026 - 1900; ev.tm_mon = 6; ev.tm_mday = 20; ev.tm_hour = 20; ev.tm_min = 5; ev.tm_isdst = -1;
+  int64_t now = int64_t(mktime(&ev));
+  std::string store;
+  auto setup = [&](Api& x) {
+    x.set_clock([&] { return now; });
+    x.set_history_store([] { return std::string(); }, [](const std::string&) {});
+    x.set_weather_fetch([&](const std::string&, const std::string&, std::string& body, std::string&) {
+      body = smart_meteo(now - now % 3600 - 24 * 3600, 216, 10, [](int64_t) { return 5.0; });
+      return true;
+    });
+  };
+  auto minutes = [&](int zone) {   // what program D holds for the zone in a day
+    Program d = ctl.status().programs[3];
+    return std::count(d.days, d.days + 7, true) ? day_seconds(d, zone) / 60 : 0;
+  };
+  Api a(ctl, [] { return std::string(); }, [&](const std::string& x) { store = x; }, "<html>", "lb-test02");
+  setup(a);
+  a.handle("PUT", "/api/weather", "{\"lat\":35.37,\"lon\":-119.02}");
+  a.handle("PUT", "/api/smart", "{\"zones\":[{\"zone\":1,\"group\":\"Typo\",\"heads\":\"measured\",\"rate_in_hr\":0.15,\"plant\":\"tall_fescue\",\"deficit_in\":1.2},"
+                                "{\"zone\":2,\"group\":\"Fine\",\"heads\":\"spray\",\"rate_in_hr\":1.5,\"plant\":\"tall_fescue\",\"deficit_in\":1.2}]}");
+  CHECK(a.handle("PUT", "/api/programs/D/meta", "{\"smart\":{\"on\":true,\"groups\":[\"Typo\",\"Fine\"]}}").status == 200, "limits: a smart program with a mistyped rate");
+  int w0 = sim.start_writes;
+  Response r = a.handle("POST", "/api/smart/preview", "");
+  CHECK(r.body.find("Zone 1 left out: ") != std::string::npos && sim.start_writes == w0, "limits: the preview says so and writes nothing");
+  CHECK(a.handle("POST", "/api/smart/run", "").status == 200 && minutes(1) == 0 && minutes(2) > 20 && minutes(2) <= 90, "limits: the zone with the typo gets none, the other its water");
+  r = a.handle("GET", "/api/smart", "");
+  CHECK(r.body.find("\"error\":\"Zone 1 left out: ") != std::string::npos && r.body.find("Check its sprinkler rate") != std::string::npos, "limits: shown as a problem");
+  auto alerts = [&] {
+    std::string b = a.handle("GET", "/api/activity", "").body;
+    int n = 0;
+    for (size_t k = 0; (k = b.find("Zone 1 won't be watered", k)) != std::string::npos; k++) n++;
+    return n;
+  };
+  CHECK(alerts() == 1, "limits: and as an alert");
+  a.handle("POST", "/api/smart/run", "");
+  CHECK(alerts() == 1, "limits: once, not every evening");
+  a.handle("PUT", "/api/smart", "{\"zones\":[{\"zone\":1,\"heads\":\"measured\",\"rate_in_hr\":1.5}]}");
+  a.handle("POST", "/api/smart/run", "");
+  CHECK(minutes(1) > 20 && minutes(1) <= 90 && a.handle("GET", "/api/smart", "").body.find("\"error\":\"\"") != std::string::npos, "limits: the rate fixed, it waters again");
+  // No run is ever recorded (as if the module were off every morning): the lawn looks dry each evening, but what it
+  // scheduled still counts, through restarts. 5.5 in of 1.5 in/hr spray is 220 minutes in any 7 days.
+  int worst = 0, held = 0;
+  std::vector<int> days;
+  for (int n = 0; n < 12; n++) {
+    Api b(ctl, [&] { return store; }, [&](const std::string& x) { store = x; }, "<html>", "lb-test02");
+    setup(b);
+    b.handle("PUT", "/api/smart", "{\"zones\":[{\"zone\":2,\"deficit_in\":1.2}]}");
+    b.handle("POST", "/api/smart/run", "");
+    time_t tt = time_t(now + 86400);
+    struct tm tm;
+    localtime_r(&tt, &tm);
+    days.push_back(ctl.status().programs[3].days[tm.tm_wday] ? minutes(2) : 0);
+    held += days.back() == 0;
+    int sum = 0;
+    for (size_t k = days.size() > 7 ? days.size() - 7 : 0; k < days.size(); k++) sum += days[k];
+    worst = std::max(worst, sum);
+    now += 86400;
+  }
+  CHECK(worst <= 220 && worst > 100 && held >= 2 && held < 12, "limits: unseen waterings can't pile up past the week's limit");
+  CHECK(store.find("sgave\t") != std::string::npos, "limits: what was scheduled is saved");
+  a.handle("PUT", "/api/programs/D/meta", "{\"smart\":{\"on\":false}}");
+
+  // A healthy lawn in a hot, windy desert July is never held back
+  int bad = 0, watered = 0;
+  for (const char* soil : {"sand", "loam", "clay"}) for (const char* heads : {"spray", "rotary"}) {
+    SmartConfig c;
+    c.enabled = true;
+    c.zones.push_back(zone(heads, std::string(heads) == "spray" ? 1.5 : 0.4));
+    c.zones[0].plant = "tall_fescue", c.zones[0].soil = soil;
+    std::vector<int> gave;
+    for (int n = 0; n < 16; n++) {
+      int64_t m = 1782802800 + n * int64_t(86400);
+      Forecast f;
+      parse_open_meteo(smart_meteo(m - 86400, 216, 8.4, [](int64_t) { return 24.0; }), f);
+      std::vector<PlanDay> d;
+      for (int k = 0; k < 7; k++) d.push_back({m + k * int64_t(86400), true});
+      auto ahead = plan_ahead(c, f, 34.6, -118.1, d, std::vector<int>(7, 1), -1, -1);
+      Program q;
+      const Plan* next = nullptr;
+      for (size_t k = 0; k < ahead.size(); k++) if (ahead[k].water) { q.days[k + 1] = true; if (!next) next = &ahead[k]; }
+      if (next) {
+        for (size_t k = 0; k < next->starts_min.size(); k++) q.starts[k] = next->starts_min[k];
+        q.run_s[0] = uint32_t(next->zones[0].cycle_seconds);
+      }
+      std::map<int, int> before;
+      for (size_t k = gave.size() > 6 ? gave.size() - 6 : 0; k < gave.size(); k++) before[1] += gave[k];
+      bad += !limit_program(q, c.zones, order, before).empty();
+      bool t = !ahead.empty() && ahead[0].water;
+      watered += t;
+      gave.push_back(t ? day_seconds(q, 1) : 0);
+      Weather24 w = sum_weather(f, m, m + 86400, 34.6, -118.1);
+      update_deficit(c.zones[0], w.et0_in, 0, t ? ahead[0].zones[0].need_in : 0, 7, sun_k(c.zones[0], w));
+    }
+  }
+  CHECK(bad == 0 && watered > 20, "limits: a desert July goes through untouched");
+}
+
 static void test_smart() {
   CHECK(std::fabs(wind_loss(0) - 0.02) < 1e-9 && wind_loss(30) == 0.5, "wind loss: small when calm, capped when blowing");
   CHECK(wind_loss(10) > 0.08 && wind_loss(10) < 0.15, "wind loss at 10 mph: about a tenth");
@@ -2169,6 +2305,7 @@ static void test_smart() {
     CHECK(x.handle("GET", "/api/activity", "").body.find("Front lawn is established") != std::string::npos &&
           x.handle("GET", "/api/smart", "").body.find("\"new_until\":0") != std::string::npos, "new lawn: established after its days");
   }
+  test_limits(ctl, sim);
   {   // feeding on the Api: learns the yard's year once, settings and the log survive a restart
     int archive = 0;
     Api fa(ctl, [&] { return store; }, [&](const std::string& x) { store = x; }, "<html>", "lb-test01");

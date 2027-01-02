@@ -151,7 +151,7 @@ Api::Api(Controller& c, std::function<std::string()> load, std::function<void(co
       if (f.size() >= 6) weather_ = {f[0] == "1", std::atof(f[1].c_str()), std::atof(f[2].c_str()), std::atof(f[3].c_str()),
                                      std::atof(f[4].c_str()), std::atof(f[5].c_str())};
     }
-    else if (line.compare(0, tab, "smart") == 0 || line.compare(0, tab, "szone") == 0 || line.compare(0, tab, "sprog") == 0) smart_load(line);
+    else if (line.compare(0, tab, "smart") == 0 || line.compare(0, tab, "szone") == 0 || line.compare(0, tab, "sprog") == 0 || line.compare(0, tab, "sgave") == 0) smart_load(line);
     else if (line.compare(0, tab, "dry") == 0) {   // dry \t id \t start \t end \t before_s \t after_s \t zones \t label
       std::vector<std::string> f;
       size_t a = tab + 1;

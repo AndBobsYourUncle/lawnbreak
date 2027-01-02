@@ -1,6 +1,6 @@
 # The shared module code (firmware/core, firmware/net) plus this platform layer.
 set(FW ${CMAKE_CURRENT_LIST_DIR}/../../..)
-set(CORE proto manchester objects controller api auth crypto tunnel weather smart api_smart feeding api_feeding mowing api_mowing api_valves api_backup alerts mqtt api_mqtt api_calendar api_web api_clock api_dry tz_table seal api_wifi ble_setup debug api_debug esphome api_esphome api_release)
+set(CORE proto manchester objects controller api auth crypto tunnel weather smart api_smart limits feeding api_feeding mowing api_mowing api_valves api_backup alerts mqtt api_mqtt api_calendar api_web api_clock api_dry tz_table seal api_wifi ble_setup debug api_debug esphome api_esphome api_release)
 set(SRCS main.cpp link_esp32.cpp tls_esp.cpp wifi.cpp captive_dns.cpp ble.cpp ota.cpp button.cpp board.cpp web_page.cpp)
 foreach(f ${CORE})
   list(APPEND SRCS ${FW}/core/${f}.cpp)

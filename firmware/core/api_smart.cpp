@@ -21,6 +21,7 @@
 #include <sstream>
 
 #include "api.hpp"
+#include "limits.hpp"
 #include "json.hpp"
 #include "jsonv.hpp"
 
@@ -301,6 +302,9 @@ bool Api::run_smart(int64_t now, bool write, std::vector<std::pair<int, Plan>>& 
   Status s = c_.status();
   std::vector<std::pair<int, int>> busy;   // what the programs planned so far water: the next one fits around it
   std::vector<std::string> actions, errors;
+  std::map<int, std::map<int, int>> gave;   // smart_gave_, brought up to today
+  std::set<int> held;                       // zones a limit holds back, and why
+  std::map<int, std::string> held_why;
   for (int i : progs) {
     SmartConfig c;
     {
@@ -324,34 +328,76 @@ bool Api::run_smart(int64_t now, bool write, std::vector<std::pair<int, Plan>>& 
       for (const ZonePlan& z : next->zones) run += z.cycle_seconds;
       for (int st : next->starts_min) busy.push_back({st, st + (run + 59) / 60});
     }
-    std::string action = plan.summary;
     // 3. Into the controller's program.
-    if (write && plan.ok && paused[i]) {
-      action = "Paused, so the program is unchanged";
-    } else if (write && plan.ok) {
-      if (i >= int(s.programs.size())) {
+    const bool have = i < int(s.programs.size());
+    Program was;
+    if (have) was = s.programs[size_t(i)];
+    Program p = was;
+    if (plan.ok) {
+      p.mode = 0;   // custom days; the cycle length stays as read (our ME3 refuses 1, 2026-12-20)
+      p.seasonal_pct = 100;
+      // Only the days it expects to water: the controller (and the app) then show the real next waterings, not one
+      // every day that the evening plan takes back. Weekdays, not dates: 6 days ahead are 6 different weekdays. If the
+      // module goes away, the controller repeats that weekly pattern with the last minutes.
+      // A check after midnight, before the window ends, leaves this morning's watering as it was.
+      bool today = p.days[lt0.tm_wday] && lt0.tm_hour * 60 + lt0.tm_min < c.win_to;
+      for (int d = 0; d < 7; d++) p.days[d] = false;
+      p.days[lt0.tm_wday] = today;
+      // The expected watering days on, with the first one's times and minutes (one set for all its days; each
+      // evening's plan refines them). None expected: no day on, the minutes stay, unused.
+      for (size_t k = 0; k < ahead.size(); k++) if (ahead[k].water) p.days[wday[k]] = true;
+      if (next) {
+        for (int k = 0; k < kStarts; k++) p.starts[k] = k < int(next->starts_min.size()) ? next->starts_min[size_t(k)] : kNoStart;
+        for (int k = 0; k < kZoneSlots; k++) p.run_s[k] = 0;
+        for (const ZonePlan& z : next->zones) if (z.zone >= 1 && z.zone <= kZoneSlots) p.run_s[z.zone - 1] = uint32_t(z.cycle_seconds);
+      }
+    }
+    // 4. The limits, on the program as it would go out (or, with no plan, on the one that would stay).
+    std::map<int, int> before;
+    int gave_day;
+    {
+      std::lock_guard<std::mutex> g(mu_);
+      gave_day = smart_gave_day_;
+      for (auto& d : smart_gave_) for (auto& z : d.second) gave[d.first][z.first] = std::max(gave[d.first][z.first], z.second);
+    }
+    for (int k = -5; k <= 0; k++) {   // the days since the last one written down ran whatever the controller had
+      struct tm tk;
+      local_midnight(now, k, &tk);
+      int day = yyyymmdd(tk);
+      if (gave_day && day >= gave_day && was.days[tk.tm_wday])
+        for (int n = 1; n <= kZoneSlots; n++) if (int v = day_seconds(was, n)) gave[day][n] = std::max(gave[day][n], v);
+      // today's is in the days ahead too while it's still on (a check before the morning's watering): count it once
+      if (gave.count(day) && !(k == 0 && p.days[tk.tm_wday] && !p.days[wday[0]])) for (auto& z : gave[day]) before[z.first] += z.second;
+    }
+    std::vector<int> order{lt0.tm_wday};
+    order.insert(order.end(), wday.begin(), wday.begin() + 6);
+    std::vector<Held> over;
+    if (!paused[i]) over = limit_program(p, c.zones, order, before);
+    std::string left_out;
+    if (have && p.days[lt0.tm_wday])
+      for (int n = 1; n <= kZoneSlots; n++) if (int v = day_seconds(p, n)) gave[yyyymmdd(lt0)][n] = std::max(gave[yyyymmdd(lt0)][n], v);
+    for (const Held& h : over) {
+      for (ZonePlan& z : plan.zones) if (z.zone == h.zone) z.seconds = z.cycle_seconds = 0, z.why = "left out: " + h.why;
+      std::string t = zone_name(h.zone) + " left out: " + h.why;
+      held.insert(h.zone);
+      held_why[h.zone] = h.why;
+      left_out += (left_out.empty() ? "" : ". ") + t;
+      if (plan.ok) errors.push_back(t);
+    }
+    if (!over.empty()) {
+      bool was_water = plan.water;
+      plan.water = false;
+      for (const ZonePlan& z : plan.zones) plan.water |= z.seconds > 0;
+      plan.summary = (was_water && !plan.water ? "No watering tomorrow" : plan.summary) + ". " + left_out;
+    }
+    std::string action = plan.summary;
+    if (write && paused[i]) {
+      if (plan.ok) action = "Paused, so the program is unchanged";
+    } else if (write && (plan.ok || !over.empty())) {
+      if (!have) {
         plan.ok = false;
         action = "Couldn't write the plan: programs not read from the controller yet";
       } else {
-        const Program& was = s.programs[size_t(i)];
-        Program p = was;
-        p.mode = 0;   // custom days; the cycle length stays as read (our ME3 refuses 1, 2026-12-20)
-        p.seasonal_pct = 100;
-        // Only the days it expects to water: the controller (and the app) then show the real next waterings, not one
-        // every day that the evening plan takes back. Weekdays, not dates: 6 days ahead are 6 different weekdays. If the
-        // module goes away, the controller repeats that weekly pattern with the last minutes.
-        // A check after midnight, before the window ends, leaves this morning's watering as it was.
-        bool today = p.days[lt0.tm_wday] && lt0.tm_hour * 60 + lt0.tm_min < c.win_to;
-        for (int d = 0; d < 7; d++) p.days[d] = false;
-        p.days[lt0.tm_wday] = today;
-        // The expected watering days on, with the first one's times and minutes (one set for all its days; each
-        // evening's plan refines them). None expected: no day on, the minutes stay, unused.
-        for (size_t k = 0; k < ahead.size(); k++) if (ahead[k].water) p.days[wday[k]] = true;
-        if (next) {
-          for (int k = 0; k < kStarts; k++) p.starts[k] = k < int(next->starts_min.size()) ? next->starts_min[size_t(k)] : kNoStart;
-          for (int k = 0; k < kZoneSlots; k++) p.run_s[k] = 0;
-          for (const ZonePlan& z : next->zones) if (z.zone >= 1 && z.zone <= kZoneSlots) p.run_s[z.zone - 1] = uint32_t(z.cycle_seconds);
-        }
         bool same = was.mode == p.mode && was.seasonal_pct == p.seasonal_pct;
         for (int d = 0; d < 7; d++) same &= was.days[d] == p.days[d];
         for (int k = 0; k < kStarts; k++) same &= was.starts[k] == p.starts[k];
@@ -391,10 +437,20 @@ bool Api::run_smart(int64_t now, bool write, std::vector<std::pair<int, Plan>>& 
     for (auto& pp : plans) smart_plans_[pp.first] = pp.second;
     smart_plan_at_ = now;
     smart_error_.clear();
+    int oldest = 0;
+    struct tm told;
+    local_midnight(now, -6, &told);
+    oldest = yyyymmdd(told);
+    for (auto d = gave.begin(); d != gave.end();) d = d->first < oldest ? gave.erase(d) : std::next(d);
+    smart_gave_ = gave;
+    smart_gave_day_ = yyyymmdd(lt0);
+    for (int n : smart_held_) held_why.erase(n);   // told already
+    smart_held_ = held;
     for (const std::string& e : errors) smart_error_ += (smart_error_.empty() ? "" : "; ") + e;
   }
   save_state();
   for (const std::string& a : actions) log("Smart watering", a);
+  for (auto& h : held_why) alert("held", zone_name(h.first) + " won't be watered", h.second, 0, {{"zone", std::to_string(h.first)}});
   c_.touch();
   return true;
 }
@@ -979,6 +1035,12 @@ std::string Api::smart_line() {   // called with mu_ held
     for (const std::string& a : sp.groups) b += "\t" + a;
     b += "\n";
   }
+  if (smart_gave_day_) {   // sgave \t last day written down \t day:zone:seconds ...
+    b += "sgave\t" + std::to_string(smart_gave_day_);
+    for (auto& d : smart_gave_)
+      for (auto& z : d.second) b += "\t" + std::to_string(d.first) + ":" + std::to_string(z.first) + ":" + std::to_string(z.second);
+    b += "\n";
+  }
   for (const SmartZone& z : smart_.zones)
     b += "szone\t" + std::to_string(z.zone) + "\t" + num(z.rate_in_hr, "%.3f") + "\t" + z.plant + "\t" + z.soil + "\t" + z.sun + "\t" +
          num(z.adjust) + "\t" + num(z.deficit_in, "%.3f") + "\t" + num(z.use_k, "%.3f") + "\t" + num(z.hold_k, "%.3f") + "\t" +
@@ -1007,6 +1069,12 @@ void Api::smart_load(const std::string& line) {   // called with mu_ held, at st
     sp.win_from = std::atoi(f[3].c_str());
     sp.win_to = std::atoi(f[4].c_str());
     for (size_t k = 5; k < f.size(); k++) if (!f[k].empty()) sp.groups.push_back(f[k]);
+  } else if (f[0] == "sgave" && f.size() >= 2) {
+    smart_gave_day_ = std::atoi(f[1].c_str());
+    for (size_t k = 2; k < f.size(); k++) {
+      int d = 0, n = 0, v = 0;
+      if (sscanf(f[k].c_str(), "%d:%d:%d", &d, &n, &v) == 3) smart_gave_[d][n] = v;
+    }
   } else if (f[0] == "szone" && f.size() >= 16) {
     if (f.size() >= 18) {   // saved by a test build before smart watering moved onto programs: on and the group were here
       if (!f[13].empty()) groups_[std::atoi(f[1].c_str())] = f[13];
