@@ -108,7 +108,7 @@ struct FleetView: View {
             }
             .sheet(isPresented: $importing) { ValveImportSheet() }
             .sheet(isPresented: $bulk) { BulkSheet() }
-            .sheet(isPresented: $adding) { AddControllerSheet().presentationDetents([.medium, .large]) }
+            .sheet(isPresented: $adding) { AddControllerSheet() }
         }
     }
 }

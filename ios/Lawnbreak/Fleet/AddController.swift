@@ -38,6 +38,8 @@ struct AddControllerSheet: View {
     @State private var site = ""
     @State private var error: String?
     @State private var working = false
+    /// Half the screen fits everything, unless there are found controllers to list too.
+    private var heights: Set<PresentationDetent> { fleet.found.isEmpty ? [.medium, .large] : [.large] }
     @State private var settingUp = UserDefaults.standard.string(forKey: "debugSetupBase") != nil   // screenshots
 
     var body: some View {
@@ -54,16 +56,16 @@ struct AddControllerSheet: View {
                 }
                 Section {
                     Button { settingUp = true } label: { Label("Set up a new Lawnbreak module", systemImage: "wifi.router") }
-                } footer: { Text("A module fresh out of the box, or one that's been reset: iPhone joins its own Wi-Fi to give it yours.") }
+                } footer: { FootText("Fresh out of the box, or just reset.") }
                 Section {
-                    TextField("192.168.1.220 or pi-tap.local", text: $address)
+                    TextField("For example 192.168.1.50", text: $address)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                         .submitLabel(.go).onSubmit { add() }
                     TextField("Site (optional), e.g. Smith residence", text: $site)
                         .submitLabel(.go).onSubmit { add() }
                 } header: { Text("By address") } footer: {
                     if let error { Text(error).foregroundStyle(Theme.alert) }
-                    else { Text("Controllers on this network show up by themselves. Controllers at other properties arrive with remote access.") }
+                    else { FootText("Ones on this Wi-Fi show up by themselves.") }
                 }
                 if !Demo.ids.allSatisfy({ fleet.record($0) != nil }) {
                     Section {
@@ -72,7 +74,7 @@ struct AddControllerSheet: View {
                             Task { error = await Demo.add(to: fleet, all: true); working = false; if error == nil { dismiss() } }
                         } label: { Label("Try a demo fleet", systemImage: "building.2") }
                         .disabled(working)
-                    } footer: { Text("Three pretend properties, beside your own.") }
+                    }
                 }
             }
             .navigationDestination(isPresented: $settingUp) { ModuleSetupView(closeAll: { dismiss() }) }
@@ -87,6 +89,7 @@ struct AddControllerSheet: View {
                 }
             }
         }
+        .presentationDetents(heights)
     }
 
     private func add() {

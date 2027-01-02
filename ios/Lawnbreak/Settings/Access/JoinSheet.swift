@@ -67,7 +67,7 @@ struct JoinSheet: View {
             Form {
                 Section {
                     HStack(spacing: 14) {
-                        LawnbreakMark(scheme: .dark, small: true).frame(width: 44, height: 44)
+                        LawnbreakMark(scheme: .dark).frame(width: 44, height: 44)
                             .background(Theme.night, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         VStack(alignment: .leading) {
                             Text(invitation.name).font(.lbCardTitle)

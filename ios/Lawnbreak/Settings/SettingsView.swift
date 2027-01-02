@@ -3,7 +3,7 @@ import LawnbreakKit
 
 struct SettingsView: View {
     @Environment(FleetStore.self) private var fleet
-    @State private var adding = UserDefaults.standard.string(forKey: "debugSetupBase") != nil   // -debugSetupBase: the module setup screens
+    @State private var adding = UserDefaults.standard.string(forKey: "debugSetupBase") != nil || UserDefaults.standard.bool(forKey: "debugAdding")   // -debugSetupBase: the module setup screens
     @State private var sheet: SettingsSheet?
     @State private var showAbout = UserDefaults.standard.bool(forKey: "debugAbout")   // -debugAbout YES (screenshots)
     @State private var showPeople = false   // -debugPeople YES opens it (screenshots)
@@ -33,7 +33,7 @@ struct SettingsView: View {
                 Section {
                     NavigationLink { AboutView() } label: {
                         HStack(spacing: 12) {
-                            LawnbreakMark(scheme: .dark, small: true)
+                            LawnbreakMark(scheme: .dark)
                                 .frame(width: 30, height: 30)
                                 .background(Theme.night, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                             Text("About Lawnbreak")
@@ -59,7 +59,7 @@ struct SettingsView: View {
             // all of it now, not as each section scrolls in; again once it's connected
             .task(id: "\(fleet.selected?.id ?? "") \(fleet.selected?.link == .live) \(visit)") { await fleet.selected?.loadSettings() }
             .toolbar { ControllerSwitcher() }
-            .sheet(isPresented: $adding) { AddControllerSheet().presentationDetents([.medium, .large]) }
+            .sheet(isPresented: $adding) { AddControllerSheet() }
             .sheet(item: $sheet) { s in
                 switch s {
                 case .claim(let c, let mode): ClaimSheet(controller: c, mode: mode)
