@@ -136,6 +136,12 @@ button.small{padding:5px 12px;font-size:14px}
     <p style="color:var(--muted);margin:0" id="dialLeft"></p>
   </section>
 
+  <section class="card" id="setupDone" hidden>
+    <p class="eyebrow">New module</p>
+    <div class="big" style="font-weight:800;font-size:26px" id="setupDoneTitle"></div>
+    <p id="setupDoneText"></p>
+  </section>
+
   <section class="card" id="setup" hidden>
     <p class="eyebrow">New module</p>
     <div class="big" style="font-weight:800;font-size:26px">Set up your Lawnbreak module</div>
@@ -301,7 +307,7 @@ let token = null;
 try { token = localStorage.getItem("lb.session"); } catch (e) {}
 const $ = id => document.getElementById(id);
 const authed = (opts = {}) => token ? { ...opts, headers: { ...(opts.headers || {}), Authorization: "Bearer " + token } } : opts;
-const show = (...ids) => { for (const id of ["claimed", "login", "newpw", "dial", "open", "setup"]) $(id).hidden = !ids.includes(id); };
+const show = (...ids) => { for (const id of ["claimed", "login", "newpw", "dial", "open", "setup", "setupDone"]) $(id).hidden = !ids.includes(id); };
 const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const drop = '<svg viewBox="0 0 24 24"><path d="M12 2C14 7 19 10 19 15a7 7 0 0 1-14 0C5 10 10 7 12 2Z"/></svg>';
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], DL = ["S", "M", "T", "W", "T", "F", "S"];
@@ -756,6 +762,30 @@ function setupView() {
   const fresh = W && W.managed && !W.joined && W.own_on;
   $("setupBackWrap").hidden = !(fresh && setupSkipped);
   show(fresh && !setupSkipped ? "setup" : "open");
+  document.querySelector(".live").hidden = fresh && !setupSkipped;   // no controller to reach yet: that's not news here
+  if (fresh && !setupSkipped) watchSetup();
+}
+// The app may be giving it your Wi-Fi meanwhile (over Bluetooth): this screen says so instead of staying put.
+let setupWatch = null;
+function watchSetup() {
+  if (setupWatch) return;
+  let missed = 0;
+  const end = (title, text) => {
+    clearInterval(setupWatch); setupWatch = null;
+    if (es) { es.close(); es = null; }
+    $("setupDoneTitle").textContent = title; $("setupDoneText").textContent = text;
+    show("setupDone");
+  };
+  setupWatch = setInterval(async () => {
+    if ($("setup").hidden) { clearInterval(setupWatch); setupWatch = null; return; }
+    if (sheetOpen()) return;   // the Wi-Fi sheet reports for itself
+    let w = null;
+    try { const q = await fetch("/api/wifi", authed({ signal: AbortSignal.timeout(2500) })); if (q.ok) w = await q.json(); } catch (e) {}
+    if ($("setup").hidden || sheetOpen()) return;
+    if (w && w.joined) return end("It's on your Wi-Fi", "Close this page and finish in the Lawnbreak app.");
+    missed = w ? 0 : missed + 1;
+    if (missed >= 3) end("Its setup network is off", "If you gave it your Wi-Fi in the Lawnbreak app, it's done here: close this page and finish there. If not, press the module's button twice and join its network again.");
+  }, 3000);
 }
 $("setupGo").onclick = () => wifiSheet();
 $("setupSkip").onclick = e => { e.preventDefault(); setupSkipped = true; setupView(); };
@@ -1146,14 +1176,13 @@ async function start() {
   live();
 }
 async function live() {
-  show("open");
+  await loadWifi();   // first: a new module shows its setup screen, without the full page flashing by
+  setupView();
   $("logoutWrap").hidden = !token;
   try { render(await api("GET", "/api/status")); } catch (e) {}
   loadProbe();
   await loadPrograms();
   try { R = await api("GET", "/api/rules"); } catch (e) {}
-  await loadWifi();
-  setupView();
   tab();
   es = new EventSource("/api/events" + (token ? "?session=" + token : ""));
   es.addEventListener("status", e => { const s = JSON.parse(e.data); const restamp = S && s.programs_stamp !== S.programs_stamp; render(s); if (restamp) loadPrograms(); });
