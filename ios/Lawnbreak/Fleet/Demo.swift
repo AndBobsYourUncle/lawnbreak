@@ -63,6 +63,10 @@ enum Demo {
         }
     }
 
+    /// Takes every demo property out of the fleet; real controllers stay.
+    @MainActor
+    static func remove(from fleet: FleetStore) { for id in ids where fleet.record(id) != nil { fleet.remove(id) } }
+
     /// A survey to try the import with: made-up points for the fleet's two properties, as a GPS rover's CSV has them.
     static let survey = """
     point_id,latitude,longitude,controller_id,zone,description,accuracy_m

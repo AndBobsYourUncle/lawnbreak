@@ -14,6 +14,8 @@ struct RootView: View {
     @State private var picked: BluetoothSetup.Nearby?
     @State private var settingUp = UserDefaults.standard.bool(forKey: "debugWelcomeSetup")   // from the first screen, which goes as soon as there's a module
     private var showsFleet: Bool { fleet.records.count > 1 || !fleet.found.isEmpty }
+    /// Hiding the tab you're on is a crash too, so Fleet stays until you leave it.
+    private var keepsFleet: Bool { showsFleet || tab == 0 }
 
     var body: some View {
         shell
@@ -42,9 +44,11 @@ struct RootView: View {
             print("root: debugTab", debugTab as Any, "showsFleet", showsFleet, "-> tab", tab)
             #endif
         }
-        .onChange(of: showsFleet) { _, shown in if !shown && tab == 0 { tab = 1 } }
+        .onChange(of: fleet.records.isEmpty) { _, none in if none { tab = 1 } }   // the next one added opens on Today
         .onChange(of: tab) { old, _ in if old == 3 { settingsVisit += 1 } }
         #if DEBUG
+        // -debugLeaveFleet YES: opens Today after -debugRemoveDemo (the tab hides as it's left)
+        .task { if UserDefaults.standard.bool(forKey: "debugLeaveFleet") { try? await Task.sleep(for: .seconds(20)); tab = 1 } }
         // -debugDemo YES: press "Try the demo" (checks the demo controller end to end)
         .task {
             let all = UserDefaults.standard.bool(forKey: "debugDemoFleet")   // and -debugDemoFleet YES: the fleet, or the rest of it
@@ -184,7 +188,7 @@ struct RootView: View {
             Tab("Fleet", systemImage: "square.grid.2x2.fill", value: 0) {
                 FleetView(open: { id in fleet.selectedID = id; tab = 1 })
             }
-            .hidden(!showsFleet)
+            .hidden(!keepsFleet)
             Tab("Today", systemImage: "drop.fill", value: 1) { controller { TodayView() } }
             Tab("Programs", systemImage: "calendar", value: 2) { controller { ProgramsView() } }
             Tab("Settings", systemImage: "gearshape", value: 3) { SettingsView(visit: settingsVisit) }
@@ -195,7 +199,7 @@ struct RootView: View {
 
     private var sidebarShell: some View {
         NavigationSplitView(columnVisibility: .constant(.all)) {
-            MacSidebar(tab: $tab, showsFleet: showsFleet)
+            MacSidebar(tab: $tab, showsFleet: keepsFleet)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 320)
             .toolbar(removing: .sidebarToggle)   // nothing to toggle: it's always there
         } detail: {

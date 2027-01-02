@@ -182,7 +182,7 @@ private struct ControllerSettings: View {
         .confirmationDialog("Remove \(controller.name) from \(Device.this)?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Remove", role: .destructive) { fleet.remove(controller.id) }
             if demo, fleet.records.filter({ Demo.contains($0.id) }).count > 1 {
-                Button("Remove the whole demo", role: .destructive) { Demo.ids.forEach { fleet.remove($0) } }
+                Button("Remove the whole demo", role: .destructive) { Demo.remove(from: fleet) }
             }
         } message: {
             Text(demo ? "Its settings are forgotten." : "Its schedules keep running. It shows up again under Found if it's on this network.")

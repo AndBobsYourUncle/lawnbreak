@@ -18,6 +18,7 @@ struct FleetView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     FleetHero()
+                    if fleet.records.contains(where: { Demo.contains($0.id) }) { DemoCard() }
                     if !fleet.found.isEmpty { FoundCard() }
                     NearbyCard()
                     if !fleet.records.isEmpty { FleetProgramsSection() }
@@ -90,6 +91,7 @@ struct FleetView: View {
             .task {
                 #if DEBUG
                 if UserDefaults.standard.string(forKey: "debugImport") != nil { try? await Task.sleep(for: .seconds(4)); importing = true }
+                if UserDefaults.standard.bool(forKey: "debugRemoveDemo") { try? await Task.sleep(for: .seconds(8)); Demo.remove(from: fleet) }   // what Remove demo does
                 if UserDefaults.standard.bool(forKey: "debugFleetMap") { try? await Task.sleep(for: .seconds(3)); mapping = true }   // screenshots
                 #endif
                 if let t = UserDefaults.standard.string(forKey: "debugFleetProgram"), path.isEmpty {
@@ -109,6 +111,31 @@ struct FleetView: View {
             .sheet(isPresented: $importing) { ValveImportSheet() }
             .sheet(isPresented: $bulk) { BulkSheet() }
             .sheet(isPresented: $adding) { AddControllerSheet() }
+        }
+    }
+}
+
+/// While the demo is in the fleet: says so, and takes it away.
+struct DemoCard: View {
+    @Environment(FleetStore.self) private var fleet
+    @State private var confirming = false
+    var body: some View {
+        Card(padding: 14) {
+            HStack(spacing: 12) {
+                Image(systemName: "theatermasks").font(.title2).foregroundStyle(Theme.sproutText).frame(width: 34)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Demo").font(.lbCardTitle)
+                    Text("Made-up controllers.").font(.lbCaption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Button("Remove demo", role: .destructive) { confirming = true }
+                    .font(.lbStrong).foregroundStyle(Theme.alert).buttonStyle(.plain)
+            }
+        }
+        .confirmationDialog("Remove the demo?", isPresented: $confirming, titleVisibility: .visible) {
+            Button("Remove demo", role: .destructive) { Demo.remove(from: fleet) }
+        } message: {
+            Text("Changes you made in it are forgotten.")
         }
     }
 }
