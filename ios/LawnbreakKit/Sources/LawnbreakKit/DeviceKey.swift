@@ -16,7 +16,16 @@ public enum DeviceKey {
     public private(set) static var notSaved = false
     /// The widget extension only ever reads the app's key: making one there would replace this phone's identity.
     private static let isExtension = Bundle.main.bundleURL.pathExtension == "appex"
-    private static let key: Key? = load() ?? (isExtension ? nil : create())
+    private static let key: Key? = isTest ? .software(P256.Signing.PrivateKey()) : load() ?? (isExtension ? nil : create())
+    /// `swift test` on a Mac gets a throwaway key: reading the saved one brings up a password window.
+    private static var isTest: Bool {
+        #if DEBUG && os(macOS)
+        let name = ProcessInfo.processInfo.processName
+        return name == "swiftpm-testing-helper" || name == "xctest"
+        #else
+        return false
+        #endif
+    }
 
     /// 64 bytes X||Y as 128 hex characters: what controllers store. Empty if this process has no key.
     public static var publicKeyHex: String {

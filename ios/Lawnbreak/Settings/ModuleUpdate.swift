@@ -217,14 +217,20 @@ struct ModuleUpdateSection: View {
         }
     }
 
-    /// Sends an image over the home network; nil when it went (or probably went), else why not.
+    /// Sends an image over the home network; nil when all of it went, else why not.
     private func send(_ image: Data, _ api: ModuleAPI) async -> String? {
         step = "Sending the update…"
         // if the phone is locked or the app left anyway, iOS is asked for the time to finish sending
         let time = BackgroundTime("Module update")
         defer { time.end() }
-        do { _ = try await api.update(image: image) }
-        catch is URLError {
+        do {
+            _ = try await api.update(image: image) { percent in
+                Task { @MainActor in
+                    guard working, step.hasPrefix("Sending") else { return }
+                    step = percent < 100 ? "Sending… \(percent)%" : "Sent. The module is checking it…"
+                }
+            }
+        } catch ModuleError.noReply {
             // the reply can be lost as the module restarts (seen 2026-12-04: it updated, the app said "timed out"):
             // whether it took is told by the version it comes back with
         } catch {

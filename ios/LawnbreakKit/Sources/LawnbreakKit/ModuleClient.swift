@@ -59,16 +59,37 @@ public final class ModuleBrowser {
     }
 }
 
+/// Counts an upload's bytes as they leave, and passes each new percent on.
+private final class SendProgress: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    private let lock = NSLock(), total: Int, report: @Sendable (Int) -> Void
+    private var sent = 0
+    init(total: Int, _ report: @escaping @Sendable (Int) -> Void) { self.total = total; self.report = report }
+    var done: Bool { lock.withLock { sent >= total } }
+    var percent: Int { lock.withLock { total > 0 ? sent * 100 / total : 0 } }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
+                    totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+        let before = percent
+        lock.withLock { sent = Int(totalBytesSent) }
+        let now = percent
+        if now != before { report(now) }
+    }
+}
+
 private struct ErrorReply: Decodable { public let error: String? }
 
 public enum ModuleError: LocalizedError {
     case refused(String)
     case noAccess(String)
     case badReply
+    case sendStopped(percent: Int, why: String)   // an update that only partly left this phone: the module drops it
+    case noReply                                  // all of it left, but no answer came back: it may be restarting on it
     public var errorDescription: String? {
         switch self {
         case .refused(let m), .noAccess(let m): return m.prefix(1).uppercased() + m.dropFirst()
         case .badReply: return "The module sent something unexpected."
+        case .sendStopped(let percent, let why): return "Sending stopped at \(percent)%, so nothing changed. Try again. (\(why))"
+        case .noReply: return "The module didn't answer."
         }
     }
 }
@@ -274,14 +295,20 @@ public struct ModuleAPI {
 
     /// Sends a firmware image (POST /api/update, owner only). The module writes it, replies, and restarts on it.
     /// Home network only: 1.8 MB is too much for the relay. Returns the version it took.
-    public func update(image: Data) async throws -> String {
+    /// `progress` gets the percent that has left this phone.
+    public func update(image: Data, progress: @escaping @Sendable (Int) -> Void = { _ in }) async throws -> String {
         guard tunnel == nil else { throw ModuleError.refused("Updates go over the home network: try again at home.") }
         var req = URLRequest(url: base.appendingPathComponent("api/update"))
         req.httpMethod = "POST"
         req.timeoutInterval = 120   // the upload, then writing it to flash before the reply
         req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
         for (k, v) in DeviceKey.headers(method: "POST", path: "/api/update", body: image) { req.setValue(v, forHTTPHeaderField: k) }
-        let (data, resp) = try await URLSession.shared.upload(for: req, from: image)
+        let sending = SendProgress(total: image.count, progress)
+        let data: Data, resp: URLResponse
+        do { (data, resp) = try await URLSession.shared.upload(for: req, from: image, delegate: sending) }
+        catch let e as URLError {
+            throw sending.done ? ModuleError.noReply : ModuleError.sendStopped(percent: sending.percent, why: "\(e.localizedDescription) \(e.code.rawValue)")
+        }
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if code >= 400 {
             let msg = (try? JSONDecoder().decode(ErrorReply.self, from: data))?.error ?? "Refused (\(code))"
