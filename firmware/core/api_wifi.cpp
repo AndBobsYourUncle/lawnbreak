@@ -31,8 +31,7 @@ bool Api::app_here() const { return app_here_ms_ && now_ms() - app_here_ms_ < 60
 // Any page asked for on the setup network, other than the module's own.
 Response Api::portal(const std::vector<std::string>& p) {
   bool iphone = p.back() == "hotspot-detect.html" || (p.size() == 3 && p[0] == "library" && p[2] == "success.html");
-  if (iphone) {
-    for (int waited = 0; waited < captive_hold_ms_ && !app_here(); waited += 50) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  if (iphone) {   // answered at once: a wait here (for the app to say hello) may have kept the page from opening by itself
     if (app_here()) return {200, "text/html", "<HTML><HEAD><TITLE>Success</TITLE></HEAD><BODY>Success</BODY></HTML>"};   // word for word what iOS expects
   }
   return {302, "text/plain", "", "http://192.168.4.1/"};

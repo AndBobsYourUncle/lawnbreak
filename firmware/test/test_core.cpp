@@ -1370,15 +1370,14 @@ static void test_controller_and_api() {
       bool own_up = true;
       wh.done = [&] { own_up = false; };
       app.set_wifi(wh);
-      app.set_captive([&] { return own_up; }, 300);
+      app.set_captive([&] { return own_up; });
       r = app.handle("GET", "/hotspot-detect.html", "");
       CHECK(r.status == 302 && r.location == "http://192.168.4.1/" && r.body.empty(), "the setup network: a phone's internet check is sent to the page");
       CHECK(app.handle("GET", "/", "").status == 200, "which is the page itself");
       {
-        std::thread late([&] { std::this_thread::sleep_for(std::chrono::milliseconds(120)); app.handle("POST", "/api/wifi/app", "{}"); });
+        app.handle("POST", "/api/wifi/app", "{}");
         r = app.handle("GET", "/hotspot-detect.html", "");
-        late.join();
-        CHECK(r.status == 200 && r.body.find("<BODY>Success</BODY>") != std::string::npos, "the app joined: an iPhone's check waits for it, and no page pops up");
+        CHECK(r.status == 200 && r.body.find("<BODY>Success</BODY>") != std::string::npos, "the app said it's here: an iPhone's check is content, and no page pops up");
         CHECK(app.handle("GET", "/generate_204", "").status == 302, "other phones' checks still get the page");
       }
       CHECK(app.handle("POST", "/api/wifi/done", "{}").status == 200 && !own_up, "the phone is done: the setup network goes, whoever says so");
